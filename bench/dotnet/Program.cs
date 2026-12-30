@@ -25,7 +25,7 @@ class Program
         if (impl == "ours")
         {
             if (op == "hash")
-                Console.WriteLine(Xml.Hash(xml));
+                Console.WriteLine(Xml.ComputeInvoiceHash(xml));
             else if (op == "sign")
             {
                 using var s = InvoiceSigner.FromDer(cert, key);
@@ -33,10 +33,7 @@ class Program
             }
             else
             {
-                using var r = Xml.ValidateZatca(xml, JsonSerializer.Serialize(new
-                {
-                    previous_invoice_hash = pih
-                }));
+                using var r = Xml.ValidateZatca(xml, new ZatcaValidationOptions { PreviousInvoiceHash = pih });
                 if (!r.IsValid)
                     throw new Exception("invalid");
                 Console.WriteLine("valid");
@@ -93,10 +90,7 @@ class Program
         var oursSigned = signer.SignXml(xml);
         var signed = File.ReadAllText($"{root}/cases/{kind}-invoice/sdk-signed.xml");
         var pih = Doc(xml).SelectSingleNode("//*[local-name()='AdditionalDocumentReference'][*[local-name()='ID']='PIH']//*[local-name()='EmbeddedDocumentBinaryObject']")!.InnerText;
-        var options = JsonSerializer.Serialize(new
-        {
-            previous_invoice_hash = pih
-        });
+        var options = new ZatcaValidationOptions { PreviousInvoiceHash = pih };
         var oh = new EInvoiceHashGenerator();
         var os = new EInvoiceSigner();
         var ov = new EInvoiceValidator();
@@ -106,7 +100,7 @@ class Program
             {
                 if (op == "hash")
                 {
-                    var h = Xml.Hash(xml);
+                    var h = Xml.ComputeInvoiceHash(xml);
                     if (h != expected)
                         throw new Exception("hash mismatch");
                     return h;
@@ -153,7 +147,7 @@ class Program
             if (!osigned.IsValid)
                 throw new Exception("sign preflight");
             var sx = osigned.SignedEInvoice.OuterXml;
-            if (Xml.Hash(sx) != expected || Xml.Hash(oursSigned) != expected)
+            if (Xml.ComputeInvoiceHash(sx) != expected || Xml.ComputeInvoiceHash(oursSigned) != expected)
                 throw new Exception("signed hash differs");
             var a = ov.ValidateEInvoice(Doc(sx), cert, pih);
             var b = ov.ValidateEInvoice(Doc(oursSigned), cert, pih);

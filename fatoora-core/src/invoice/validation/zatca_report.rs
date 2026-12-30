@@ -1,16 +1,16 @@
 //! Explicit coverage, findings, and failures for local ZATCA validation.
 use super::{Severity, ValidationFinding, ValidationLayer, ValidationLocation, ValidationReport};
+use crate::Timestamp;
 use crate::invoice::InvoiceHash;
-use chrono::{DateTime, FixedOffset};
 use serde::{Deserialize, Serialize};
 
 /// Caller context for a local ZATCA validation run.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ZatcaValidationOptions {
-    /// Evaluation instant and implicit timezone; omitted values use the native validator clock.
-    /// Required on WASM, where the host supplies time.
-    pub evaluated_at: Option<DateTime<FixedOffset>>,
+    /// The time for the time-dependent rules; the current time if `None`. Required on WASM,
+    /// which has no clock.
+    pub evaluated_at: Option<Timestamp>,
     /// Expected predecessor invoice hash, when chain context is available.
     pub previous_invoice_hash: Option<InvoiceHash>,
 }
@@ -70,6 +70,39 @@ pub struct ZatcaFinding {
     pub finding: ValidationFinding,
 }
 
+impl ZatcaFinding {
+    /// Library-owned rule identifier, such as `BR-KSA-08`, independent of the wording of the
+    /// message.
+    pub fn code(&self) -> &str {
+        &self.finding.code
+    }
+
+    /// Human-readable text; wording is not a stable API. It can quote values of the invoice.
+    pub fn message(&self) -> &str {
+        &self.finding.message
+    }
+
+    /// Whether the finding is a warning or an error.
+    pub fn severity(&self) -> Severity {
+        self.finding.severity
+    }
+
+    /// Layer that produced the finding.
+    pub fn layer(&self) -> ValidationLayer {
+        self.finding.layer
+    }
+
+    /// Where the finding applies, or `None` when the source cannot say it reliably.
+    pub fn location(&self) -> Option<&ValidationLocation> {
+        self.finding.location.as_ref()
+    }
+
+    /// Identifier of the rule assertion that produced the finding, for business-rule findings.
+    pub fn assertion_site(&self) -> Option<&str> {
+        self.assertion_site.as_deref()
+    }
+}
+
 /// Coverage and findings from one stage, including partial execution results.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ZatcaStageReport {
@@ -89,14 +122,26 @@ pub struct ZatcaStageReport {
 ///
 /// Completion and validity describe only this local profile. They do not
 /// establish acceptance by a remote service or certificate issuer trust.
+///
+/// A report that is dropped can be of an invalid invoice, so that is a warning:
+/// ```compile_fail
+/// #![deny(unused_must_use)]
+/// use fatoora_core::invoice::validation::{Validator, ZatcaValidationError};
+///
+/// fn main() -> Result<(), ZatcaValidationError> {
+///     Validator::new().validate_zatca("<Invoice/>", &Default::default())?;
+///     Ok(())
+/// }
+/// ```
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[must_use = "a report can be of an invalid invoice: check is_valid()"]
 pub struct ZatcaValidationReport {
     /// Version of this report's serialized format.
     pub schema_version: u32,
     /// Identifier of the validation profile (the ZATCA SDK release it mirrors).
     pub profile: String,
-    /// Instant used for time-dependent rules.
-    pub evaluated_at: DateTime<FixedOffset>,
+    /// The time used for time-dependent rules.
+    pub evaluated_at: Timestamp,
     /// One report per [`ZatcaStage`], in stage order.
     pub stages: Vec<ZatcaStageReport>,
 }
@@ -143,7 +188,7 @@ impl ZatcaValidationReport {
             stage
                 .findings
                 .iter()
-                .any(|finding| finding.finding.severity == Severity::Error)
+                .any(|finding| finding.severity() == Severity::Error)
         })
     }
 

@@ -154,6 +154,65 @@ public partial class FinalizedInvoice: IDisposable
     }
 
     /// <exception cref="FatooraException"></exception>
+    public void EnsureChainPosition(ChainPosition position)
+    {
+        unsafe
+        {
+            if (position == null) throw new ArgumentNullException(nameof(position));
+            BorrowLease<Raw.FinalizedInvoice>? selfLease = null;
+            BorrowLease<Raw.ChainPosition>? positionLease = null;
+            try
+            {
+                selfLease = _diplomatHandle.Lease(BorrowKind.Shared);
+                positionLease = position._diplomatHandle.Lease(BorrowKind.Shared);
+                var result = Raw.FinalizedInvoice.EnsureChainPosition(selfLease!.Ptr, positionLease!.Ptr);
+                if (!result.IsOk)
+                {
+                    throw FatooraException.FromNative(new BindingError(result.Err));
+                }
+                return;
+            }
+            finally
+            {
+                selfLease?.Release();
+                positionLease?.Release();
+            }
+        }
+    }
+
+    /// <exception cref="FatooraException"></exception>
+    public string ComputeInvoiceHash()
+    {
+        unsafe
+        {
+            BorrowLease<Raw.FinalizedInvoice>? selfLease = null;
+            try
+            {
+                selfLease = _diplomatHandle.Lease(BorrowKind.Shared);
+                DiplomatWrite writeable = new DiplomatWrite();
+                try
+                {
+                    var result = Raw.FinalizedInvoice.ComputeInvoiceHash(selfLease!.Ptr, &writeable);
+                    if (!result.IsOk)
+                    {
+                        throw FatooraException.FromNative(new BindingError(result.Err));
+                    }
+                    return writeable.ToUnicode();
+                }
+                finally
+                {
+                    writeable.Dispose();
+                }
+            }
+            finally
+            {
+                selfLease?.Release();
+            }
+        }
+    }
+
+    /// <exception cref="FatooraException"></exception>
+    [Obsolete("Renamed to ComputeInvoiceHash.")]
     public string Hash
     {
         get
@@ -242,6 +301,41 @@ public partial class FinalizedInvoice: IDisposable
                     throw FatooraException.FromNative(new BindingError(result.Err));
                 }
                 return new PendingInvoiceSignature(result.Ok);
+            }
+            finally
+            {
+                selfLease?.Release();
+                certificateLease?.Release();
+            }
+        }
+    }
+
+    /// <exception cref="FatooraException"></exception>
+    /// <returns>
+    /// A <c>PendingInvoiceSignature</c> allocated on Rust side.
+    /// </returns>
+    private PendingInvoiceSignature BeginSigningAtText(Certificate certificate, string signingTime)
+    {
+        unsafe
+        {
+            if (certificate == null) throw new ArgumentNullException(nameof(certificate));
+            if (signingTime == null) throw new ArgumentNullException(nameof(signingTime));
+            byte[] signingTimeBytes = Diplomat.Utf8.Clone(signingTime);
+            BorrowLease<Raw.FinalizedInvoice>? selfLease = null;
+            BorrowLease<Raw.Certificate>? certificateLease = null;
+            try
+            {
+                selfLease = _diplomatHandle.Lease(BorrowKind.Shared);
+                certificateLease = certificate._diplomatHandle.Lease(BorrowKind.Shared);
+                fixed (byte* signingTimePtr = signingTimeBytes)
+                {
+                    var result = Raw.FinalizedInvoice.BeginSigningAt(selfLease!.Ptr, certificateLease!.Ptr, new DiplomatSliceU8 { Ptr = signingTimePtr, Len = (nuint)signingTimeBytes.Length });
+                    if (!result.IsOk)
+                    {
+                        throw FatooraException.FromNative(new BindingError(result.Err));
+                    }
+                    return new PendingInvoiceSignature(result.Ok);
+                }
             }
             finally
             {

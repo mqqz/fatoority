@@ -1,14 +1,22 @@
 
 
+export { ClearedInvoice } from "./ClearedInvoice.mjs"
+
 export { ComplianceCsid } from "./ComplianceCsid.mjs"
 
 export { ComplianceRequest } from "./ComplianceRequest.mjs"
+
+export { HttpResponse } from "./HttpResponse.mjs"
 
 export { InvoiceRequest } from "./InvoiceRequest.mjs"
 
 export { ProductionCsid } from "./ProductionCsid.mjs"
 
 export { ProductionRequest } from "./ProductionRequest.mjs"
+
+export { RenewalOutcome } from "./RenewalOutcome.mjs"
+
+export { RenewalRequest } from "./RenewalRequest.mjs"
 
 export { ValidationMessage } from "./ValidationMessage.mjs"
 
@@ -17,6 +25,8 @@ export { ValidationResponse } from "./ValidationResponse.mjs"
 export { ValidationResults } from "./ValidationResults.mjs"
 
 export { ZatcaClient } from "./ZatcaClient.mjs"
+
+export { ZatcaClientBuilder } from "./ZatcaClientBuilder.mjs"
 
 export { BindingError } from "./BindingError.mjs"
 
@@ -50,6 +60,8 @@ export { Adjustment } from "./Adjustment.mjs"
 
 export { AllowanceCharge } from "./AllowanceCharge.mjs"
 
+export { ChainPosition } from "./ChainPosition.mjs"
+
 export { FinalizedInvoice } from "./FinalizedInvoice.mjs"
 
 export { InvoiceBuilder } from "./InvoiceBuilder.mjs"
@@ -82,6 +94,10 @@ export { VatId } from "./VatId.mjs"
 
 export { Xml } from "./Xml.mjs"
 
+export { IssuanceReport } from "./IssuanceReport.mjs"
+
+export { LocallyValidatedInvoice } from "./LocallyValidatedInvoice.mjs"
+
 export { ZatcaFinding } from "./ZatcaFinding.mjs"
 
 export { ZatcaRuleSource } from "./ZatcaRuleSource.mjs"
@@ -90,9 +106,9 @@ export { ZatcaStageReport } from "./ZatcaStageReport.mjs"
 
 export { ZatcaValidationReport } from "./ZatcaValidationReport.mjs"
 
-export { ClearanceMode } from "./ClearanceMode.mjs"
-
 export { ClearanceStatus } from "./ClearanceStatus.mjs"
+
+export { InvoiceOperation } from "./InvoiceOperation.mjs"
 
 export { InvoiceOutcome } from "./InvoiceOutcome.mjs"
 
@@ -113,6 +129,8 @@ export { InvoiceSubType } from "./InvoiceSubType.mjs"
 export { InvoiceTypeKind } from "./InvoiceTypeKind.mjs"
 
 export { VatCategory } from "./VatCategory.mjs"
+
+export { IssuanceOutcome } from "./IssuanceOutcome.mjs"
 
 export { Severity } from "./Severity.mjs"
 

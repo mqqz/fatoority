@@ -4,16 +4,16 @@ import java.nio.charset.StandardCharsets;
 
 public class Main {
     static String read(String path) throws java.io.IOException {
-        return new String(Files.readAllBytes(Paths.get(path)), StandardCharsets.UTF_8);
+        byte[] bytes = Files.readAllBytes(Paths.get(path));
+        return new String(bytes, StandardCharsets.UTF_8);
     }
     static void write(String path, String text) throws java.io.IOException {
         Files.write(Paths.get(path), text.getBytes(StandardCharsets.UTF_8));
     }
     public static void main(String[] args) throws Exception {
-        try (InvoiceSigner signer = InvoiceSigner.fromPem(read("certificate.pem"), read("private-key.pem"));
-             FinalizedInvoice invoice = FinalizedInvoice.fromXml(read("invoice.xml"));
-             SignedInvoice signed = signer.sign(invoice)) {
-            write("signed.xml", signed.intoXml());
+        try (InvoiceSigner signer = InvoiceSigner.fromPem(
+                read("certificate.pem"), read("private-key.pem"))) {
+            write("signed.xml", signer.signXml(read("invoice.xml")));
         }
         System.out.println("Saved signed.xml");
     }

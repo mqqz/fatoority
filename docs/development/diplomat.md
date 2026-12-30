@@ -16,6 +16,31 @@ Use this page when changing the shared bridge or a language package. Installatio
 
 Preserve exact decimals, absent versus empty values, structured errors and ownership on failure. Test consumed objects, returned children after parent disposal, and concurrent close where relevant. Test HTTP behavior against a local server.
 
+### Rename or deprecate a method
+
+Keep the old bridge method, let it call the new one, and add it to `DEPRECATED` in `scripts/deprecations.py`. If no single method replaces it, add it to `UNREPLACED` with a text that says what to do. The generators then mark it as deprecated in JavaScript, C#, Kotlin, Dart and the C header. Mark the handwritten Python, JavaScript and Dart members yourself.
+
+A zero-argument method that returns a value becomes a property. A name that starts with `compute` stays a method, which tells the reader that it does work on each call.
+
+### Return a list
+
+The bridge has no lists of objects. Give it an `x_len` method and a method for the item at an index, and add the pair to
+`scripts/bridge_lists.py`; the generators stop without it. C#, Kotlin and Java then have one read-only list, and JavaScript a method that returns an array. The
+length and the index are marked as deprecated there, and stay the interface in C and C++. Python and Dart build their
+lists in their own facades.
+
+In C# and Kotlin the items are plain copies, so nobody has to release them. A new kind of item, or of an object inside
+one, also goes into `DATA`, which generates its `<Class>Data`. Its members get their documentation from the bridge or
+from `scripts/dart_docs.py`.
+
+A method that takes one of these objects gets an overload for the copy, so an item can go into another invoice. For
+this the copy keeps the exact value, from `to_json` in the bridge. Such a class needs `to_json` and `from_json` there.
+
+### Take a time
+
+A time argument is RFC 3339 text in the bridge. C#, Kotlin and JavaScript convert their own time type to it and leave
+the rules, such as Riyadh time and whole seconds for the issue time, to Rust.
+
 ### Return strings
 
 Strings leave the bridge through a `&mut DiplomatWrite` argument; no binding sees a string handle.
@@ -104,6 +129,10 @@ The combined check covers all generators, including C#, Kotlin and Dart. It skip
     ```
 
     Use the build script so optimization and artifact-size checks run consistently. The checks cover declarations, runtime behavior, browser loading and an installed npm package.
+
+    `bindings/js/http.mjs` replaces the generated `HttpResponse` with a plain object, and makes both decoders of a `RenewalRequest` return the union of the package root.
+
+    In the generated classes `new` throws a `TypeError` that names the factories, or the methods that return such an object. `scripts/generate_bindings.py` writes it for every class with a handle, so a new one needs nothing. Only if the way to make a new object is a method of another object, such as `InvoiceBuilder.build`, add it to `MAIN_PRODUCERS` in `scripts/generate_js_facade.py`.
 
     `scripts/generate_bindings.py` also runs `scripts/generate_js_facade.py`, which derives `bindings/js/members.mjs` (the property and optional-string tables `patch.mjs` applies) and `bindings/js/raw.d.mts` (the adapted declarations) from the generated JavaScript. Change that script, not its output, to adjust which getters are properties.
 

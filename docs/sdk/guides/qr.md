@@ -26,9 +26,10 @@ a signed invoice. Use [your own](invoice-signing.md) or this sample:
     {{ example("qr") }}
 
 {% if slug == "cli" %}
-`qr.txt` now holds the text, which starts with `AQ` and looks like random letters.
+`qr.txt` now holds the text. It starts with `AQ` and looks like random letters.
 {% else %}
-The program prints the text and saves it in `qr.txt`. It starts with `AQ` and looks like random letters.
+The program prints the text, which starts with `AQ` and looks like random letters, and saves it in
+`qr.txt`.
 {% endif %}
 
 ## Draw the image
@@ -70,7 +71,8 @@ decode it or encode it again.
     ```csharp
     using QRCoder;
 
-    byte[] png = PngByteQRCodeHelper.GetQRCode(File.ReadAllText("qr.txt").Trim(), QRCodeGenerator.ECCLevel.M, 10);
+    byte[] png = PngByteQRCodeHelper.GetQRCode(
+        File.ReadAllText("qr.txt").Trim(), QRCodeGenerator.ECCLevel.M, 10);
     File.WriteAllBytes("qr.png", png);
     ```
 
@@ -85,7 +87,8 @@ decode it or encode it again.
     import java.io.File
 
     fun main() {
-        val image = QRCodeWriter().encode(File("qr.txt").readText().trim(), BarcodeFormat.QR_CODE, 400, 400)
+        val text = File("qr.txt").readText().trim()
+        val image = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 400, 400)
         MatrixToImageWriter.writeToPath(image, "PNG", File("qr.png").toPath())
     }
     ```
@@ -104,9 +107,11 @@ decode it or encode it again.
 
     public class Main {
         public static void main(String[] args) throws Exception {
-            String text = new String(Files.readAllBytes(Paths.get("qr.txt"))).trim();
+            byte[] bytes = Files.readAllBytes(Paths.get("qr.txt"));
+            String text = new String(bytes).trim();
             MatrixToImageWriter.writeToPath(
-                new QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 400, 400), "PNG", Paths.get("qr.png"));
+                new QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 400, 400),
+                "PNG", Paths.get("qr.png"));
         }
     }
     ```
@@ -151,7 +156,7 @@ decode it or encode it again.
     ```
 
 To see what is inside a code, paste the text into the
-[QR code decoder](https://fatoority.com/tools/). It runs in your browser and uploads nothing.
+[QR code decoder](https://fatoority.com/tools/qr-decoder/). It runs in your browser and uploads nothing.
 
 {% if slug == "cli" %}
 ## Make a QR code without signing

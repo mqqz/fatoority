@@ -7,9 +7,12 @@ import com.sun.jna.Structure
 
 internal interface ValidationResponseLib: Library {
     fun fatoora_ValidationResponse_destroy(handle: Pointer)
+    fun fatoora_ValidationResponse_decode_response(operation: Int, response: Pointer): ResultPointerPointer
     fun fatoora_ValidationResponse_http_status(handle: Pointer): OptionFFIUint16
     fun fatoora_ValidationResponse_outcome(handle: Pointer): Int
+    fun fatoora_ValidationResponse_should_resend_to_confirm(handle: Pointer): Byte
     fun fatoora_ValidationResponse_ensure_accepted(handle: Pointer): ResultUnitPointer
+    fun fatoora_ValidationResponse_match_cleared_invoice(handle: Pointer, submitted: Pointer): ResultPointerPointer
     fun fatoora_ValidationResponse_cleared_invoice_xml_present(handle: Pointer): Byte
     fun fatoora_ValidationResponse_cleared_invoice_xml(handle: Pointer, write: Pointer): ResultUnitPointer
     fun fatoora_ValidationResponse_validation_results(handle: Pointer): ResultPointerPointer
@@ -50,6 +53,31 @@ class ValidationResponse internal constructor (
     companion object {
         internal val libClass: Class<ValidationResponseLib> = ValidationResponseLib::class.java
         internal val lib: ValidationResponseLib = Native.load("fatoora_ffi", libClass)
+        @JvmStatic
+
+        /**
+         * Decode the response to `operation`, for example one stored before a restart. The
+         * result is the same as from the client or the prepared request. A status or operation
+         * inside the body is ignored. An incomplete response is never accepted and never a
+         * duplicate: it is a network error if the body matters, and otherwise the error of its
+         * status.
+         */
+        fun decodeResponse(operation: InvoiceOperation, response: ZatcaHttpResponse): Result<ValidationResponse> {
+
+            val returnVal = lib.fatoora_ValidationResponse_decode_response(operation.toNative(), response.handle);
+            val nativeOkVal = returnVal.getNativeOk();
+            if (nativeOkVal != null) {
+                val selfEdges: List<Any> = listOf()
+                val handle = nativeOkVal
+                val returnOpaque = ValidationResponse(handle, selfEdges, true)
+                return returnOpaque.ok()
+            } else {
+                val selfEdges: List<Any> = listOf()
+                val handle = returnVal.getNativeErr()!!
+                val returnOpaque = BindingError(handle, selfEdges, true)
+                return returnOpaque.err()
+            }
+        }
     }
 
     fun httpStatus(): UShort? {
@@ -62,6 +90,19 @@ class ValidationResponse internal constructor (
 
         val returnVal = lib.fatoora_ValidationResponse_outcome(handle);
         return (InvoiceOutcome.fromNative(returnVal))
+    }
+
+    /**
+     * Whether ZATCA may have the reported or cleared invoice, and sending the same signed
+     * XML again is the way to find out: the outcome is unknown. If the second answer is the
+     * same, look into it yourself. ZATCA only recognises a duplicate for 24 hours. False
+     * for a compliance check, which neither reports nor clears the invoice. The library
+     * never sends anything again on its own.
+     */
+    fun shouldResendToConfirm(): Boolean {
+
+        val returnVal = lib.fatoora_ValidationResponse_should_resend_to_confirm(handle);
+        return (returnVal > 0)
     }
 
     fun ensureAccepted(): Result<Unit> {
@@ -79,7 +120,36 @@ class ValidationResponse internal constructor (
     }
 
     /**
-     * Whether the response carries a cleared invoice.
+     * Get the cleared invoice, after checking that ZATCA accepted it and that it is the
+     * submitted one.
+     *
+     * Null means that ZATCA accepted the invoice and did not return it. Look for the cleared
+     * invoice in an earlier response, and do not give the buyer the XML that you submitted.
+     *
+     * Fails unless ZATCA accepted the clearance request, and the returned invoice has the
+     * same UUID and invoice hash, a new signature, and a QR code that belongs to both. A
+     * duplicate works too, and fails if its body cannot be read. An error of the details type
+     * `api_cleared_invoice` does not mean that ZATCA rejected the invoice.
+     */
+    fun matchClearedInvoice(submitted: SignedInvoice): Result<ClearedInvoice?> {
+
+        val returnVal = lib.fatoora_ValidationResponse_match_cleared_invoice(handle, submitted.handle);
+        val nativeOkVal = returnVal.getNativeOk();
+        if (returnVal.isOk == 1.toByte()) {
+            val selfEdges: List<Any> = listOf()
+            val handle = nativeOkVal ?: return Result.success(null)
+            val returnOpaque = ClearedInvoice(handle, selfEdges, true)
+            return returnOpaque.ok()
+        } else {
+            val selfEdges: List<Any> = listOf()
+            val handle = returnVal.getNativeErr()!!
+            val returnOpaque = BindingError(handle, selfEdges, true)
+            return returnOpaque.err()
+        }
+    }
+
+    /**
+     * Whether the response carries a cleared invoice, or one that cannot be read.
      */
     fun clearedInvoiceXmlPresent(): Boolean {
 
@@ -89,7 +159,8 @@ class ValidationResponse internal constructor (
 
     /**
      * The decoded cleared invoice, or null when the response has none.
-     * Fails when the content is not base64-encoded UTF-8 text without NUL.
+     * Fails when the content is not base64-encoded UTF-8 text without NUL, or when the body
+     * of a duplicate cannot be read.
      */
     fun clearedInvoiceXml(): Result<String> {
         val write = DW.lib.diplomat_buffer_write_create(0)

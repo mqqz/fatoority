@@ -1,10 +1,11 @@
 //! Submission through the public client against a local HTTP server.
 //! A child process isolates the base-URL environment variable from other tests.
 use fatoora_core::api::{
-    ClearanceMode, Compliance, CsidCredentials, InvoiceOutcome, Production, ZatcaClient, ZatcaError,
+    Compliance, CsidCredentials, InvoiceOutcome, Production, ZatcaClient, ZatcaError,
 };
-use fatoora_core::config::{Config, Environment};
-use fatoora_core::invoice::xml::parse::parse_signed_invoice_xml;
+use fatoora_core::config::Environment;
+use fatoora_core::invoice::ChainPosition;
+use fatoora_core::invoice::SignedInvoice;
 use httpmock::{Method::POST, MockServer};
 use serde_json::json;
 
@@ -52,7 +53,7 @@ fn public_submission_contract() {
             json!({"validationResults": {"status": "PASS"}}),
         ),
     ] {
-        let invoice = parse_signed_invoice_xml(if case == "clearance" {
+        let invoice = SignedInvoice::from_xml(if case == "clearance" {
             STANDARD
         } else {
             SIMPLIFIED
@@ -72,7 +73,7 @@ fn public_submission_contract() {
         });
         let output = std::process::Command::new(std::env::current_exe().unwrap())
             .args(["--exact", "submission_worker", "--ignored", "--nocapture"])
-            .env("FATOORA_ZATCA_BASE_URL", server.base_url())
+            .env("FATOORA_CONTRACT_ENDPOINT", server.base_url())
             .env("FATOORA_CONTRACT_CASE", case)
             .output()
             .unwrap();
@@ -92,9 +93,12 @@ fn public_submission_contract() {
 fn submission_worker() {
     let case = std::env::var("FATOORA_CONTRACT_CASE").expect("parent supplies scenario");
     let env = Environment::NonProduction;
-    let client = ZatcaClient::new(Config::new(env)).unwrap();
+    let client = ZatcaClient::builder(env)
+        .endpoint(std::env::var("FATOORA_CONTRACT_ENDPOINT").expect("parent supplies endpoint"))
+        .build()
+        .unwrap();
     let credentials = CsidCredentials::<Production>::new(env, None, "token", "secret");
-    let invoice = parse_signed_invoice_xml(if case == "clearance" {
+    let invoice = SignedInvoice::from_xml(if case == "clearance" {
         STANDARD
     } else {
         SIMPLIFIED
@@ -105,12 +109,7 @@ fn submission_worker() {
         let result = match case.as_str() {
             "clearance" => {
                 client
-                    .clear_standard_invoice(
-                        &invoice,
-                        &credentials,
-                        ClearanceMode::Enabled,
-                        Some("en"),
-                    )
+                    .clear_standard_invoice(&invoice, &credentials, Some("en"))
                     .await
             }
             "compliance" => {
@@ -123,15 +122,16 @@ fn submission_worker() {
             }
             _ => {
                 client
-                    .report_simplified_invoice(
-                        &invoice,
-                        &credentials,
-                        ClearanceMode::Disabled,
-                        Some("en"),
-                    )
+                    .report_simplified_invoice(&invoice, &credentials, Some("en"))
                     .await
             }
         };
+        if matches!(case.as_str(), "http_error" | "rejected") {
+            // A rejected invoice keeps its place, so the next one follows it.
+            let next = ChainPosition::after_invoice(&invoice).unwrap();
+            assert_eq!(next.invoice_counter(), invoice.data().invoice_counter() + 1);
+            assert_eq!(next.previous_invoice_hash(), invoice.invoice_hash());
+        }
         if case == "http_error" {
             let ZatcaError::Response(error) = result.unwrap_err() else {
                 panic!("expected HTTP response error")

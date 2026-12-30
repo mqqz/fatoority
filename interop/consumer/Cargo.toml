@@ -1,0 +1,93 @@
+[package]
+name = "fatoora-consumer"
+version = "0.0.0"
+publish = false
+edition = "2024"
+description = "Uses fatoora-core as an application does: public API only, against a local gateway"
+
+# Outside the repository's workspace and without a lockfile, like a new project of a user.
+[workspace]
+
+[dependencies]
+axum = "0.8"
+fatoora-core = { path = "../../fatoora-core", features = ["uuid"] }
+k256 = { version = "0.14", features = ["ecdsa", "pkcs8"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread"] }
+uuid = { version = "1", features = ["v4"] }
+
+[dev-dependencies]
+base64ct = { version = "1", features = ["alloc"] }
+# The date libraries that an application can already have.
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+jiff = { version = "1", default-features = false, features = ["std"] }
+tempfile = "3"
+time = "0.3"
+# Plays ZATCA's certificate authority.
+x509-cert = { version = "0.3", features = ["builder", "pem"] }
+
+[[test]]
+name = "workflows"
+path = "tests/workflows/main.rs"
+
+# The programs that the guides show. `tests/workflows/examples.rs` runs those that send nothing.
+[[bin]]
+name = "api"
+path = "../../docs/assets/examples/rust/api.rs"
+test = false
+
+[[bin]]
+name = "axum"
+path = "../../docs/assets/examples/sdk/rust/axum.rs"
+test = false
+
+[[bin]]
+name = "creation"
+path = "../../docs/assets/examples/rust/creation.rs"
+test = false
+
+[[bin]]
+name = "csr"
+path = "../../docs/assets/examples/rust/csr.rs"
+test = false
+
+[[bin]]
+name = "external-signing"
+path = "../../docs/assets/examples/rust/external-signing.rs"
+test = false
+
+[[bin]]
+name = "journey"
+path = "../../docs/assets/examples/journey/rust/src/main.rs"
+test = false
+
+[[bin]]
+name = "qr"
+path = "../../docs/assets/examples/rust/qr.rs"
+test = false
+
+[[bin]]
+name = "quickstart"
+path = "../../docs/assets/examples/sdk/rust/main.rs"
+test = false
+
+[[bin]]
+name = "recipes"
+path = "../../docs/assets/examples/rust/recipes.rs"
+test = false
+
+[[bin]]
+name = "recovery"
+path = "../../docs/assets/examples/rust/recovery.rs"
+test = false
+
+[[bin]]
+name = "signing"
+path = "../../docs/assets/examples/rust/signing.rs"
+test = false
+
+[[bin]]
+name = "validation"
+path = "../../docs/assets/examples/rust/validation.rs"
+test = false

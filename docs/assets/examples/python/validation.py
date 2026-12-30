@@ -5,7 +5,8 @@ from fatoora import validate_xml, validate_zatca
 xml = Path("invoice.xml").read_text(encoding="utf-8")
 if "--zatca" in sys.argv:
     report = validate_zatca(
-        xml, previous_invoice_hash=Path("previous-hash.txt").read_text().strip(),
+        xml,
+        previous_invoice_hash=Path("previous-hash.txt").read_text().strip(),
     )
     for finding in report.findings:
         print(finding.severity.value, finding.code, finding.message)

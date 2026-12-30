@@ -1,0 +1,3 @@
+# The test files share one process. The memory check in contracts_test.dart cannot
+# tell a leak from the work of another file, so only one runs at a time.
+concurrency: 1

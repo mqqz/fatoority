@@ -3,6 +3,7 @@ import { Address } from "./Address.mjs"
 import { Adjustment } from "./Adjustment.mjs"
 import { AllowanceCharge } from "./AllowanceCharge.mjs"
 import { BindingError } from "./BindingError.mjs"
+import { ChainPosition } from "./ChainPosition.mjs"
 import { FinalizedInvoice } from "./FinalizedInvoice.mjs"
 import { InvoiceLineItem } from "./InvoiceLineItem.mjs"
 import { InvoiceSubType } from "./InvoiceSubType.mjs"
@@ -29,8 +30,7 @@ export class InvoiceBuilder {
 
     #internalConstructor(symbol, ptr, selfEdge) {
         if (symbol !== diplomatRuntime.internalConstructor) {
-            console.error("InvoiceBuilder is an Opaque type. You cannot call its constructor.");
-            return;
+            throw new TypeError("InvoiceBuilder has no public constructor; use InvoiceBuilder.create or InvoiceBuilder.newWithReference");
         }
         this.#ptr = ptr;
         this.#selfEdge = selfEdge;
@@ -48,6 +48,12 @@ export class InvoiceBuilder {
     }
 
 
+    /**
+     * Add another identifier to the seller that is set.
+     *
+     * It belongs to that seller: setting the seller again replaces it too.
+     * Fails if no seller is set yet.
+     */
     addSellerIdentifier(value, scheme) {
         let functionCleanupArena = new diplomatRuntime.CleanupArena();
 
@@ -72,6 +78,12 @@ export class InvoiceBuilder {
         }
     }
 
+    /**
+     * Add another identifier to the buyer that is set.
+     *
+     * It belongs to that buyer: setting the buyer again replaces it too.
+     * Fails if no buyer is set yet.
+     */
     addBuyerIdentifier(value, scheme) {
         let functionCleanupArena = new diplomatRuntime.CleanupArena();
 
@@ -100,7 +112,7 @@ export class InvoiceBuilder {
         const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
 
 
-        const result = wasm.fatoora_InvoiceBuilder_add_vat_breakdown(diplomatReceive.buffer, this.ffiValue, value instanceof VatBreakdown ? value.ffiValue : typeError('value', 'VatBreakdown'));
+        const result = wasm.fatoora_InvoiceBuilder_add_vat_breakdown(diplomatReceive.buffer, this.ffiValue, value instanceof VatBreakdown ? value.ffiValue : diplomatRuntime.typeError('value', 'VatBreakdown'));
 
         try {
             if (!diplomatReceive.resultFlag) {
@@ -119,7 +131,7 @@ export class InvoiceBuilder {
         const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
 
 
-        const result = wasm.fatoora_InvoiceBuilder_add_payment_means(diplomatReceive.buffer, this.ffiValue, value instanceof PaymentMeans ? value.ffiValue : typeError('value', 'PaymentMeans'));
+        const result = wasm.fatoora_InvoiceBuilder_add_payment_means(diplomatReceive.buffer, this.ffiValue, value instanceof PaymentMeans ? value.ffiValue : diplomatRuntime.typeError('value', 'PaymentMeans'));
 
         try {
             if (!diplomatReceive.resultFlag) {
@@ -168,7 +180,7 @@ export class InvoiceBuilder {
         const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
 
 
-        const result = wasm.fatoora_InvoiceBuilder_add_allowance(diplomatReceive.buffer, this.ffiValue, value instanceof Adjustment ? value.ffiValue : typeError('value', 'Adjustment'), new VatCategory(category).ffiValue, rateSlice.ptr, exemption instanceof TaxExemption ? exemption.ffiValue : typeError('exemption', 'TaxExemption'));
+        const result = wasm.fatoora_InvoiceBuilder_add_allowance(diplomatReceive.buffer, this.ffiValue, value instanceof Adjustment ? value.ffiValue : diplomatRuntime.typeError('value', 'Adjustment'), new VatCategory(category).ffiValue, rateSlice.ptr, exemption instanceof TaxExemption ? exemption.ffiValue : diplomatRuntime.typeError('exemption', 'TaxExemption'));
 
         try {
             if (!diplomatReceive.resultFlag) {
@@ -195,7 +207,7 @@ export class InvoiceBuilder {
         const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
 
 
-        const result = wasm.fatoora_InvoiceBuilder_add_charge(diplomatReceive.buffer, this.ffiValue, value instanceof Adjustment ? value.ffiValue : typeError('value', 'Adjustment'), new VatCategory(category).ffiValue, rateSlice.ptr, exemption instanceof TaxExemption ? exemption.ffiValue : typeError('exemption', 'TaxExemption'));
+        const result = wasm.fatoora_InvoiceBuilder_add_charge(diplomatReceive.buffer, this.ffiValue, value instanceof Adjustment ? value.ffiValue : diplomatRuntime.typeError('value', 'Adjustment'), new VatCategory(category).ffiValue, rateSlice.ptr, exemption instanceof TaxExemption ? exemption.ffiValue : diplomatRuntime.typeError('exemption', 'TaxExemption'));
 
         try {
             if (!diplomatReceive.resultFlag) {
@@ -246,7 +258,7 @@ export class InvoiceBuilder {
         const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
 
 
-        const result = wasm.fatoora_InvoiceBuilder_new_with_reference(diplomatReceive.buffer, new InvoiceTypeKind(kind).ffiValue, new InvoiceSubType(subtype).ffiValue, reference instanceof OriginalInvoiceRef ? reference.ffiValue : typeError('reference', 'OriginalInvoiceRef'), reasonSlice.ptr);
+        const result = wasm.fatoora_InvoiceBuilder_new_with_reference(diplomatReceive.buffer, new InvoiceTypeKind(kind).ffiValue, new InvoiceSubType(subtype).ffiValue, reference instanceof OriginalInvoiceRef ? reference.ffiValue : diplomatRuntime.typeError('reference', 'OriginalInvoiceRef'), reasonSlice.ptr);
 
         try {
             if (!diplomatReceive.resultFlag) {
@@ -264,6 +276,14 @@ export class InvoiceBuilder {
         }
     }
 
+    /**
+     * Sets the reason for a credit or debit note: the first note of every payment means,
+     * as ZATCA wants a note on each one (BR-KSA-17). In other invoices it only goes on the
+     * first payment means. The payment means can be added before or after this call, and
+     * their own notes follow. If a payment means already starts with the same text, it is
+     * not repeated there. Replaces the note of an earlier call and the reason given to the
+     * constructor, but no note of a payment means.
+     */
     setPaymentInstruction(instruction) {
         let functionCleanupArena = new diplomatRuntime.CleanupArena();
 
@@ -288,6 +308,11 @@ export class InvoiceBuilder {
         }
     }
 
+    /**
+     * Sets the prepaid amount, which reduces the amount to pay. Not needed with prepayment
+     * lines: building adds up what they state. An amount that is set, also zero, must be
+     * equal to that sum.
+     */
     setPrepaidAmount(amount) {
         let functionCleanupArena = new diplomatRuntime.CleanupArena();
 
@@ -391,7 +416,7 @@ export class InvoiceBuilder {
         const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
 
 
-        const result = wasm.fatoora_InvoiceBuilder_add_tax_exemption(diplomatReceive.buffer, this.ffiValue, new VatCategory(category).ffiValue, rateSlice.ptr, exemption instanceof TaxExemption ? exemption.ffiValue : typeError('exemption', 'TaxExemption'));
+        const result = wasm.fatoora_InvoiceBuilder_add_tax_exemption(diplomatReceive.buffer, this.ffiValue, new VatCategory(category).ffiValue, rateSlice.ptr, exemption instanceof TaxExemption ? exemption.ffiValue : diplomatRuntime.typeError('exemption', 'TaxExemption'));
 
         try {
             if (!diplomatReceive.resultFlag) {
@@ -412,7 +437,7 @@ export class InvoiceBuilder {
         const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
 
 
-        const result = wasm.fatoora_InvoiceBuilder_add_adjustment(diplomatReceive.buffer, this.ffiValue, adjustment instanceof AllowanceCharge ? adjustment.ffiValue : typeError('adjustment', 'AllowanceCharge'));
+        const result = wasm.fatoora_InvoiceBuilder_add_adjustment(diplomatReceive.buffer, this.ffiValue, adjustment instanceof AllowanceCharge ? adjustment.ffiValue : diplomatRuntime.typeError('adjustment', 'AllowanceCharge'));
 
         try {
             if (!diplomatReceive.resultFlag) {
@@ -431,7 +456,7 @@ export class InvoiceBuilder {
         const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
 
 
-        const result = wasm.fatoora_InvoiceBuilder_add_item(diplomatReceive.buffer, this.ffiValue, item instanceof InvoiceLineItem ? item.ffiValue : typeError('item', 'InvoiceLineItem'));
+        const result = wasm.fatoora_InvoiceBuilder_add_item(diplomatReceive.buffer, this.ffiValue, item instanceof InvoiceLineItem ? item.ffiValue : diplomatRuntime.typeError('item', 'InvoiceLineItem'));
 
         try {
             if (!diplomatReceive.resultFlag) {
@@ -474,7 +499,7 @@ export class InvoiceBuilder {
         const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
 
 
-        const result = wasm.fatoora_InvoiceBuilder_add_billing_reference(diplomatReceive.buffer, this.ffiValue, value instanceof OriginalInvoiceRef ? value.ffiValue : typeError('value', 'OriginalInvoiceRef'));
+        const result = wasm.fatoora_InvoiceBuilder_add_billing_reference(diplomatReceive.buffer, this.ffiValue, value instanceof OriginalInvoiceRef ? value.ffiValue : diplomatRuntime.typeError('value', 'OriginalInvoiceRef'));
 
         try {
             if (!diplomatReceive.resultFlag) {
@@ -585,6 +610,12 @@ export class InvoiceBuilder {
         }
     }
 
+    /**
+     * Sets the issue time: `YYYY-MM-DDTHH:MM:SS` in Riyadh time, or with a final `Z` in
+     * UTC. The invoice states the same clock. Between 00:00 and 03:00 in Riyadh, the UTC
+     * date is the day before, which can be in another tax period. Riyadh time can also end
+     * with `+03:00`; another offset is an error.
+     */
     setIssueDatetime(value) {
         let functionCleanupArena = new diplomatRuntime.CleanupArena();
 
@@ -593,6 +624,35 @@ export class InvoiceBuilder {
 
 
         const result = wasm.fatoora_InvoiceBuilder_set_issue_datetime(diplomatReceive.buffer, this.ffiValue, valueSlice.ptr);
+
+        try {
+            if (!diplomatReceive.resultFlag) {
+                const cause = new BindingError(diplomatRuntime.internalConstructor, diplomatRuntime.ptrRead(wasm, diplomatReceive.buffer), []);
+                throw new globalThis.Error('BindingError: ' + cause.toString(), { cause });
+            }
+        }
+
+        finally {
+            diplomatRuntime.FUNCTION_PARAM_ALLOC.clean();
+            functionCleanupArena.free();
+
+            diplomatReceive.free();
+        }
+    }
+
+    /**
+     * `set_issue_datetime` for a time type of the language, as RFC 3339 text with any
+     * offset and fraction. The invoice states it in Riyadh time and whole seconds: a
+     * fraction of a second is dropped, not rounded.
+     */
+    setIssueDatetimeRfc3339(value) {
+        let functionCleanupArena = new diplomatRuntime.CleanupArena();
+
+        const valueSlice = functionCleanupArena.alloc(diplomatRuntime.DiplomatBuf.sliceWrapper(wasm, diplomatRuntime.DiplomatBuf.str8(wasm, value)));
+        const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
+
+
+        const result = wasm.fatoora_InvoiceBuilder_set_issue_datetime_rfc3339(diplomatReceive.buffer, this.ffiValue, valueSlice.ptr);
 
         try {
             if (!diplomatReceive.resultFlag) {
@@ -633,6 +693,10 @@ export class InvoiceBuilder {
         }
     }
 
+    /**
+     * Sets the hash of the invoice issued before this one, in Base64. It is not a checksum
+     * of the previous XML file, and the builder does not check it.
+     */
     setPreviousInvoiceHash(value) {
         let functionCleanupArena = new diplomatRuntime.CleanupArena();
 
@@ -676,6 +740,33 @@ export class InvoiceBuilder {
         }
     }
 
+    /**
+     * Set the invoice counter and the previous invoice hash together.
+     *
+     * Building fails if either was also set on its own to another value.
+     */
+    setChainPosition(value) {
+        const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
+
+
+        const result = wasm.fatoora_InvoiceBuilder_set_chain_position(diplomatReceive.buffer, this.ffiValue, value instanceof ChainPosition ? value.ffiValue : diplomatRuntime.typeError('value', 'ChainPosition'));
+
+        try {
+            if (!diplomatReceive.resultFlag) {
+                const cause = new BindingError(diplomatRuntime.internalConstructor, diplomatRuntime.ptrRead(wasm, diplomatReceive.buffer), []);
+                throw new globalThis.Error('BindingError: ' + cause.toString(), { cause });
+            }
+        }
+
+        finally {
+            diplomatRuntime.FUNCTION_PARAM_ALLOC.clean();
+            diplomatReceive.free();
+        }
+    }
+
+    /**
+     * Does nothing: every line has its own VAT category.
+     */
     setVatCategory(value) {
         const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
 
@@ -722,7 +813,7 @@ export class InvoiceBuilder {
         const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
 
 
-        const result = wasm.fatoora_InvoiceBuilder_set_seller(diplomatReceive.buffer, this.ffiValue, nameSlice.ptr, address instanceof Address ? address.ffiValue : typeError('address', 'Address'), vatIdSlice.ptr, diplomatRuntime.optionToBufferForCalling(wasm, otherId, 8, 4, functionCleanupArena, (arrayBuffer, offset, jsValue) => [functionCleanupArena.alloc(diplomatRuntime.DiplomatBuf.str8(wasm, jsValue)).writePtrLenToArrayBuffer(arrayBuffer, offset + 0)]), diplomatRuntime.optionToBufferForCalling(wasm, scheme, 8, 4, functionCleanupArena, (arrayBuffer, offset, jsValue) => [functionCleanupArena.alloc(diplomatRuntime.DiplomatBuf.str8(wasm, jsValue)).writePtrLenToArrayBuffer(arrayBuffer, offset + 0)]));
+        const result = wasm.fatoora_InvoiceBuilder_set_seller(diplomatReceive.buffer, this.ffiValue, nameSlice.ptr, address instanceof Address ? address.ffiValue : diplomatRuntime.typeError('address', 'Address'), vatIdSlice.ptr, diplomatRuntime.optionToBufferForCalling(wasm, otherId, 8, 4, functionCleanupArena, (arrayBuffer, offset, jsValue) => [functionCleanupArena.alloc(diplomatRuntime.DiplomatBuf.str8(wasm, jsValue)).writePtrLenToArrayBuffer(arrayBuffer, offset + 0)]), diplomatRuntime.optionToBufferForCalling(wasm, scheme, 8, 4, functionCleanupArena, (arrayBuffer, offset, jsValue) => [functionCleanupArena.alloc(diplomatRuntime.DiplomatBuf.str8(wasm, jsValue)).writePtrLenToArrayBuffer(arrayBuffer, offset + 0)]));
 
         try {
             if (!diplomatReceive.resultFlag) {
@@ -746,7 +837,7 @@ export class InvoiceBuilder {
         const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
 
 
-        const result = wasm.fatoora_InvoiceBuilder_set_buyer(diplomatReceive.buffer, this.ffiValue, nameSlice.ptr, address instanceof Address ? address.ffiValue : typeError('address', 'Address'), diplomatRuntime.optionToBufferForCalling(wasm, vatId, 8, 4, functionCleanupArena, (arrayBuffer, offset, jsValue) => [functionCleanupArena.alloc(diplomatRuntime.DiplomatBuf.str8(wasm, jsValue)).writePtrLenToArrayBuffer(arrayBuffer, offset + 0)]), diplomatRuntime.optionToBufferForCalling(wasm, otherId, 8, 4, functionCleanupArena, (arrayBuffer, offset, jsValue) => [functionCleanupArena.alloc(diplomatRuntime.DiplomatBuf.str8(wasm, jsValue)).writePtrLenToArrayBuffer(arrayBuffer, offset + 0)]), diplomatRuntime.optionToBufferForCalling(wasm, scheme, 8, 4, functionCleanupArena, (arrayBuffer, offset, jsValue) => [functionCleanupArena.alloc(diplomatRuntime.DiplomatBuf.str8(wasm, jsValue)).writePtrLenToArrayBuffer(arrayBuffer, offset + 0)]));
+        const result = wasm.fatoora_InvoiceBuilder_set_buyer(diplomatReceive.buffer, this.ffiValue, nameSlice.ptr, address instanceof Address ? address.ffiValue : diplomatRuntime.typeError('address', 'Address'), diplomatRuntime.optionToBufferForCalling(wasm, vatId, 8, 4, functionCleanupArena, (arrayBuffer, offset, jsValue) => [functionCleanupArena.alloc(diplomatRuntime.DiplomatBuf.str8(wasm, jsValue)).writePtrLenToArrayBuffer(arrayBuffer, offset + 0)]), diplomatRuntime.optionToBufferForCalling(wasm, otherId, 8, 4, functionCleanupArena, (arrayBuffer, offset, jsValue) => [functionCleanupArena.alloc(diplomatRuntime.DiplomatBuf.str8(wasm, jsValue)).writePtrLenToArrayBuffer(arrayBuffer, offset + 0)]), diplomatRuntime.optionToBufferForCalling(wasm, scheme, 8, 4, functionCleanupArena, (arrayBuffer, offset, jsValue) => [functionCleanupArena.alloc(diplomatRuntime.DiplomatBuf.str8(wasm, jsValue)).writePtrLenToArrayBuffer(arrayBuffer, offset + 0)]));
 
         try {
             if (!diplomatReceive.resultFlag) {

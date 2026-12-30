@@ -3,16 +3,16 @@ import { randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 import {
-  Address, ClearanceMode, Config, Environment, FatooraError, InvoiceBuilder, InvoiceSigner,
-  InvoiceSubType, InvoiceTypeKind, PaymentMeans, ProductionCsid, VatCategory, Xml, ZatcaClient,
-  type ValidationResponse, type ValidationMessage, type ZatcaValidationReport,
+  Address, ChainPosition, Config, Environment, FatooraError, InvoiceBuilder,
+  InvoiceSigner, InvoiceSubType, InvoiceTypeKind, IssuanceValidationError, PaymentMeans,
+  ProductionCsid, VatCategory, ZatcaClient, type SignedInvoice, type ValidationResponse,
+  type ValidationMessage,
 } from 'fatoority';
 
 const ENVIRONMENT = Environment.NonProduction; // Integration Sandbox only.
 interface Input {
   invoice_id: string;
-  invoice_counter: string;
-  previous_invoice_hash: string;
+  last_invoice: { counter: string; hash: string } | null;
   seller: { name: string; vat_id: string; crn: string; city: string; street: string;
     building_number: string; postal_code: string; additional_number: string; district: string };
 }
@@ -24,11 +24,8 @@ function required(name: string): string {
 function saveJson(path: string, value: unknown): void {
   writeFileSync(path, JSON.stringify(value, null, 2) + '\n');
 }
-function messages(count: number, get: (index: number) => ValidationMessage) {
-  return Array.from({ length: count }, (_, index) => {
-    const item = get(index);
-    return { code: item.code, message: item.message };
-  });
+function messages(items: ValidationMessage[]) {
+  return items.map(({ code, message }) => ({ code, message }));
 }
 export function handleResponse(response: ValidationResponse, output: string): void {
   const results = response.validationResults();
@@ -36,9 +33,9 @@ export function handleResponse(response: ValidationResponse, output: string): vo
     http_status: response.httpStatus, outcome: response.outcome.value,
     reporting_status: response.reportingStatusRaw,
     validation_status: results.statusRaw,
-    info: messages(results.infoLen, i => results.infoMessage(i)),
-    warnings: messages(results.warningLen, i => results.warningMessage(i)),
-    errors: messages(results.errorLen, i => results.errorMessage(i)),
+    info: messages(results.infos()),
+    warnings: messages(results.warnings()),
+    errors: messages(results.errors()),
   };
   saveJson(`${output}/response.json`, summary);
   console.log(JSON.stringify(summary, null, 2));
@@ -46,11 +43,18 @@ export function handleResponse(response: ValidationResponse, output: string): vo
   console.log('Sandbox reporting accepted. Keep any warnings in response.json.');
 }
 
-function printFindings(report: ZatcaValidationReport): void {
-  for (const stage of report.stages) {
-    for (const finding of stage.findings) {
-      console.log(`${finding.severity} ${stage.stage}/${finding.code}: ${finding.message}`);
+/** Check the invoice strictly and keep its report, whether it passed or not. */
+function validate(signed: SignedInvoice, position: ChainPosition, output: string): void {
+  try {
+    const validated = signed.validateForIssuance(position);
+    saveJson(`${output}/validation.json`, validated.report());
+    for (const warning of validated.warnings()) console.log(`Warning ${warning.code}: ${warning.message}`);
+  } catch (error) {
+    if (error instanceof IssuanceValidationError) {
+      saveJson(`${output}/validation.json`, error.report);
+      for (const finding of error.findings) console.log(`${finding.severity} ${finding.code}: ${finding.message}`);
     }
+    throw error;
   }
 }
 
@@ -71,15 +75,17 @@ export async function run(inputPath: string, submit: boolean, transport?: typeof
   };
   saveJson(`${output}/state.json`, state);
   try {
-    const builder = InvoiceBuilder.create(InvoiceTypeKind.Tax, InvoiceSubType.Simplified, null, null, null, null);
+    const last = data.last_invoice; // null: there is none.
+    if (last === undefined) throw new Error('Missing input field: last_invoice');
+    const position = last === null ? ChainPosition.first() : ChainPosition.after(BigInt(last.counter), last.hash);
+    state.invoice_counter = String(position.invoiceCounter);
+    const builder = InvoiceBuilder.create(InvoiceTypeKind.Tax, InvoiceSubType.Simplified);
     builder.setId(data.invoice_id);
     builder.setUuid(uuid);
-    builder.setIssueDatetime(new Date().toISOString().replace(/\.\d{3}Z$/, 'Z'));
+    builder.setIssueDatetime(new Date());
     builder.setCurrency('SAR');
-    builder.setInvoiceCounter(BigInt(data.invoice_counter));
-    builder.setPreviousInvoiceHash(data.previous_invoice_hash);
-    builder.addPaymentMeans(PaymentMeans.create('10', null));
-    builder.setVatCategory(VatCategory.Standard);
+    builder.setChainPosition(position);
+    builder.addPaymentMeans(PaymentMeans.create('10'));
     const address = Address.create('SA', seller.city, seller.street, seller.building_number,
       seller.postal_code, null, seller.additional_number, seller.district);
     builder.setSeller(seller.name, address, seller.vat_id, seller.crn, 'CRN');
@@ -89,16 +95,10 @@ export async function run(inputPath: string, submit: boolean, transport?: typeof
     console.log('Created: SAR 100 net + SAR 15 VAT = SAR 115 payable');
     state.stage = 'sign';
     const signed = InvoiceSigner.fromPem(certificate, key).sign(invoice);
-    const signedXml = signed.xml;
-    writeFileSync(`${output}/signed.xml`, signedXml);
+    writeFileSync(`${output}/signed.xml`, signed.xml);
     state.invoice_hash = signed.invoiceHash;
     state.stage = 'validate';
-    const report = Xml.validateZatca(signedXml, {
-      previousInvoiceHash: data.previous_invoice_hash,
-    });
-    saveJson(`${output}/validation.json`, report);
-    printFindings(report);
-    if (!report.isValid) throw new Error('Local validation failed; inspect validation.json. Nothing was submitted.');
+    validate(signed, position, output);
     console.log('Local validation passed; inspect validation.json for warnings');
     if (!submit) {
       state.stage = 'local_only';
@@ -110,7 +110,7 @@ export async function run(inputPath: string, submit: boolean, transport?: typeof
     saveJson(`${output}/state.json`, state);
     const client = new ZatcaClient(Config.create(ENVIRONMENT), transport ? { fetch: transport } : {});
     const credentials = ProductionCsid.create(ENVIRONMENT, null, token, secret);
-    const response = await client.reportSimplifiedInvoice(signed, credentials, ClearanceMode.Disabled, 'en');
+    const response = await client.reportSimplifiedInvoice(signed, credentials, 'en');
     handleResponse(response, output);
     state.stage = 'accepted';
   } catch (error) {

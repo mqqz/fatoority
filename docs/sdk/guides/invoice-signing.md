@@ -30,12 +30,10 @@ three files. These are public samples, for practice only:
     {{ example("signing", output="Saved signed.xml") }}
 
 {% if slug != "cli" %}
-{% if slug == "c" %}
-Signing uses up the unsigned invoice, so read what you need from it first. You
-still have to free its handle.
-{% else %}
-Signing uses up the unsigned invoice, so read what you need from it first.
-{% endif %}
+{% set sign = {"rust": "invoice.sign(&signer)", "python": "invoice.sign(signer)", "csharp": "signer.Sign(invoice)", "c": "fatoora_invoice_signer_sign"}.get(slug, "signer.sign(invoice)") %}
+An invoice that you just built needs no XML first: sign it with `{{ sign }}`. That uses it up, so
+read what you need from it before.{% if slug == "c" %} You still have to free its handle.{% endif %}
+
 {% endif %}
 
 !!! warning "Keep the signed XML as it is"
@@ -45,7 +43,8 @@ Signing uses up the unsigned invoice, so read what you need from it first.
 ## Use your own certificate
 
 The certificate comes from ZATCA, issued for the private key you made with your
-[CSR](csr.md). Load both from a secret store. If the key must stay in an HSM or a
+[CSR](csr.md). It is part of your credentials, so you can
+[create the signer from them](api.md#use-the-certificate). If the key must stay in an HSM or a
 cloud KMS, [sign with an external key](external-signing.md).
 
 ## Next

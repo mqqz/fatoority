@@ -2,7 +2,7 @@
 use super::{
     FailureKind,
     decimal::{ExactDecimal, FormattedNumber, parse_double, round_double},
-    structural::indicator,
+    structural::{decimal, indicator},
     xml::{CAC, NodeId, UBL, XmlView, a, b},
 };
 #[derive(Debug, Clone, Copy)]
@@ -54,7 +54,7 @@ impl KsaArithmeticCheck {
         use KsaArithmeticCheck::*;
         Ok(match self {
             LineInclusive => {
-                let line = xml.node(node).parent.expect("tax total parent");
+                let line = xml.parent(node).expect("tax total parent");
                 let actual = double(xml, &xml.path(node, &[b("RoundingAmount")]))?;
                 let tax = double(xml, &xml.path(node, &[b("TaxAmount")]))?;
                 let net = double(xml, &xml.path(line, &[b("LineExtensionAmount")]))?;
@@ -117,15 +117,6 @@ fn positive(xml: &XmlView, nodes: &[NodeId]) -> Result<bool, FailureKind> {
         }
     }
     Ok(false)
-}
-fn decimal(
-    xml: &XmlView,
-    nodes: &[NodeId],
-    digits: usize,
-) -> Result<Option<ExactDecimal>, FailureKind> {
-    xml.singleton_text(nodes)?
-        .map(|v| ExactDecimal::parse(v, digits))
-        .transpose()
 }
 fn line_net(xml: &XmlView, line: NodeId, digits: usize) -> Result<bool, FailureKind> {
     let Some(net) = decimal(xml, &xml.path(line, &[b("LineExtensionAmount")]), digits)? else {

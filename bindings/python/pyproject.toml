@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "fatoority"
-version = "0.8.0"
+version = "0.9.0"
 description = "ZATCA Phase 2 e-invoicing SDK for Python: generate, sign, validate and submit Saudi Arabian (Fatoora) invoices without Java or the official SDK."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -15,7 +15,7 @@ dependencies = []
 keywords = [
   "zatca", "zatca-sdk", "zatca-phase-2", "zatca-integration", "zatca-api",
   "fatoora", "saudi-arabia", "ksa", "e-invoicing", "einvoicing", "e-invoice",
-  "invoice", "invoice-signing", "ubl", "xades", "qr-code", "csr", "vat",
+  "invoice", "invoice-signing", "ubl", "xades", "qr-code", "csr", "vat", "django", "fastapi",
 ]
 classifiers = [
   "Programming Language :: Python :: 3",
@@ -38,7 +38,7 @@ classifiers = [
 ]
 
 [project.urls]
-Homepage = "https://docs.fatoority.com"
+Homepage = "https://fatoority.com"
 Repository = "https://github.com/mqqz/fatoority"
 Documentation = "https://docs.fatoority.com/python/"
 Issues = "https://github.com/mqqz/fatoority/issues"

@@ -44,22 +44,23 @@ put both in one module.
 
     ```kotlin
     // One lock per device, shared by every screen that issues invoices.
-    object InvoiceChain { val lock = Mutex() }   // kotlinx.coroutines.sync.Mutex
+    // Mutex is in kotlinx.coroutines.sync.
+    object InvoiceChain { val lock = Mutex() }
 
-    class CheckoutViewModel(private val issuer: InvoiceIssuer, private val store: InvoiceStore) : ViewModel() {
+    class CheckoutViewModel(
+        private val issuer: InvoiceIssuer,
+        private val store: InvoiceStore,
+    ) : ViewModel() {
         val receipt = MutableStateFlow<IssuedInvoice?>(null)
 
         fun checkout(lines: List<SaleLine>) = viewModelScope.launch {
             receipt.value = withContext(Dispatchers.Default) {
                 InvoiceChain.lock.withLock {
-                    val device = store.chainState()      // Counter and previous hash, from Room.
-                    val issued = issuer.issue(
-                        invoiceId = "INV-${device.counter + 1}",
-                        lines = lines,
-                        counter = device.counter + 1,
-                        previousHash = device.previousHash,
-                    )
-                    store.save(issued, counter = device.counter + 1)   // One transaction.
+                    // From Room. Null for the first invoice.
+                    val last = store.lastInvoice()
+                    val number = (last?.counter ?: 0) + 1
+                    val issued = issuer.issue("INV-$number", lines, last)
+                    store.save(issued)
                     issued
                 }
             }
@@ -94,7 +95,8 @@ put both in one module.
     private static final ExecutorService INVOICES = Executors.newSingleThreadExecutor();
 
     INVOICES.execute(() -> {
-        IssuedInvoice issued = issueAndSave(sale);   // Your code: build, sign, save in one transaction.
+        // Your code: build, sign, and save in one transaction.
+        IssuedInvoice issued = issueAndSave(sale);
         runOnUiThread(() -> showReceipt(issued));
     });
     ```
@@ -108,7 +110,8 @@ Save the signed XML in a queue and send exactly that text later. See
 
 === "Kotlin"
 
-    In a coroutine, use `reportSimplifiedInvoiceAsync`.
+    In a coroutine, use `reportSimplifiedInvoiceAsync`. Every call to ZATCA has such a version, which
+    [does not block the thread](../reference/package.md#coroutines).
 
 === "Java"
 

@@ -4,7 +4,11 @@
 #include <stdio.h>
 #include <string.h>
 
-#define TRY(call) do { status = (call); if (status != FATOORA_OK) goto cleanup; } while (0)
+#define TRY(call) \
+    do { \
+        status = (call); \
+        if (status != FATOORA_OK) goto cleanup; \
+    } while (0)
 
 /* --8<-- [start:price-per-pack] */
 static FatooraStatus add_pack_line(FatooraInvoiceBuilder *builder, FatooraError **error) {
@@ -80,27 +84,22 @@ static FatooraStatus new_credit_note(FatooraInvoiceBuilder **builder, FatooraErr
 
 /* --8<-- [start:prepayment] */
 static FatooraStatus add_advance(FatooraInvoiceBuilder *builder, FatooraError **error) {
-    FatooraInvoiceLineItem *line = NULL, *referenced = NULL, *advance = NULL;
+    FatooraInvoiceLineItem *advance = NULL;
     FatooraOriginalInvoiceRef *original = NULL;
     FatooraTaxExemption *none = NULL;
     FatooraVatBreakdown *paid = NULL;
     FatooraStatus status = FATOORA_OK;
-    TRY(fatoora_invoice_line_item_new("Advance payment", "0", "PCE", "0", "15", FATOORA_VAT_STANDARD, &line, error));
     TRY(fatoora_original_invoice_ref_new("PRE-1001", "b2a43c49-3aab-4e3b-9d67-0da45a5e33cc",
-        "2026-10-25", "09:00:00Z", "386", &original, error));
-    TRY(fatoora_invoice_line_item_with_document_reference(line, original, &referenced, error));
+        "2026-10-25", "09:00:00Z", NULL, &original, error));
     TRY(fatoora_tax_exemption_new(NULL, NULL, &none, error));
     TRY(fatoora_vat_breakdown_new(FATOORA_VAT_STANDARD, "15", "20", "3", none, &paid, error));
-    TRY(fatoora_invoice_line_item_with_tax_subtotal(referenced, paid, &advance, error));
+    TRY(fatoora_invoice_line_item_prepayment("Advance payment", original, paid, &advance, error));
     TRY(fatoora_invoice_builder_add_item(builder, advance, error));
-    TRY(fatoora_invoice_builder_set_prepaid_amount(builder, "23", error));
 cleanup:
     fatoora_vat_breakdown_free(paid);
     fatoora_tax_exemption_free(none);
     fatoora_original_invoice_ref_free(original);
     fatoora_invoice_line_item_free(advance);
-    fatoora_invoice_line_item_free(referenced);
-    fatoora_invoice_line_item_free(line);
     return status;
 }
 /* --8<-- [end:prepayment] */
@@ -114,11 +113,14 @@ static FatooraStatus add_notebooks(FatooraInvoiceBuilder *builder, FatooraError 
 }
 
 static FatooraStatus new_invoice(FatooraInvoiceBuilder **builder, FatooraError **error) {
-    FatooraInvoiceOptions options = {.kind = FATOORA_TAX, .subtype = FATOORA_SIMPLIFIED};
+    FatooraInvoiceOptions options = {
+        .kind = FATOORA_TAX, .subtype = FATOORA_SIMPLIFIED
+    };
     return fatoora_invoice_builder_new(&options, builder, error);
 }
 
 static FatooraStatus set_header(FatooraInvoiceBuilder *builder, FatooraError **error) {
+    FatooraChainPosition *position = NULL;
     FatooraAddress *address = NULL;
     FatooraPaymentMeans *cash = NULL;
     FatooraStatus status = FATOORA_OK;
@@ -129,12 +131,11 @@ static FatooraStatus set_header(FatooraInvoiceBuilder *builder, FatooraError **e
     };
     TRY(fatoora_invoice_builder_set_id(builder, "INV-1002", error));
     TRY(fatoora_invoice_builder_set_uuid(builder, "0a1f4f6e-6c0a-4b0f-9b53-6a3f0f6f2c11", error));
-    TRY(fatoora_invoice_builder_set_issue_datetime(builder, "2026-10-26T09:30:00Z", error));
+    TRY(fatoora_invoice_builder_set_issue_datetime(builder, "2026-10-26T12:30:00", error));
     TRY(fatoora_invoice_builder_set_currency(builder, "SAR", error));
-    TRY(fatoora_invoice_builder_set_invoice_counter(builder, 2, error));
-    TRY(fatoora_invoice_builder_set_previous_invoice_hash(builder,
-        "NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ==", error));
-    TRY(fatoora_invoice_builder_set_vat_category(builder, FATOORA_VAT_STANDARD, error));
+    /* INV-1001 from creation.c came before this one. Use the counter and hash you stored. */
+    TRY(fatoora_chain_position_after(1, "nLj2Twaqy+N9jwxfSZSpu6e/UpdJu+06nwp/rk9hY84=", &position, error));
+    TRY(fatoora_invoice_builder_set_chain_position(builder, position, error));
     TRY(fatoora_address_new(&location, &address, error));
     FatooraPartyOptions seller = {.name = "Example Store", .address = address, .vat_id = "399999999900003"};
     TRY(fatoora_invoice_builder_set_seller(builder, &seller, error));
@@ -143,6 +144,7 @@ static FatooraStatus set_header(FatooraInvoiceBuilder *builder, FatooraError **e
 cleanup:
     fatoora_payment_means_free(cash);
     fatoora_address_free(address);
+    fatoora_chain_position_free(position);
     return status;
 }
 

@@ -1,7 +1,9 @@
-// Pricing, VAT, credit note and prepayment recipes. Each section adds to creation.kt.
+// Pricing, VAT, credit note and prepayment recipes. Each
+// section adds to creation.kt.
 import com.fatoora.*
 import java.math.BigDecimal
 import java.math.BigInteger
+import java.time.OffsetDateTime
 
 fun pricePerPack(builder: InvoiceBuilder) {
     // --8<-- [start:price-per-pack]
@@ -35,8 +37,10 @@ fun documentDiscount(builder: InvoiceBuilder) {
 }
 
 fun mixedVat(builder: InvoiceBuilder) {
-    builder.addLineItem("Notebook", BigDecimal("2"), "PCE", BigDecimal("50"), BigDecimal("15"),
-        VatCategory.Standard)
+    builder.addLineItem(
+        "Notebook", BigDecimal("2"), "PCE",
+        BigDecimal("50"), BigDecimal("15"), VatCategory.Standard,
+    )
     // --8<-- [start:mixed-vat]
     builder.addLineItem("Medicine", BigDecimal("1"), "PCE", BigDecimal("50"), BigDecimal("0"),
         VatCategory.Zero)
@@ -59,39 +63,36 @@ fun newCreditNote(): InvoiceBuilder {
 fun prepayment(builder: InvoiceBuilder) {
     addNotebooks(builder)
     // --8<-- [start:prepayment]
-    LineItemBuilder.create().use { line ->
-        line.setItemName("Advance payment")
-        line.setInvoicedQuantity(BigDecimal("0"))
-        line.setInvoicedQuantityUnitCode("PCE")
-        line.setItemNetPrice(BigDecimal("0"))
-        line.setVatCategory(VatCategory.Standard)
-        line.setVatRate(BigDecimal("15"))
-        OriginalInvoiceRef.create("PRE-1001", "b2a43c49-3aab-4e3b-9d67-0da45a5e33cc",
-            "2026-10-25", "09:00:00Z", "386").use { line.addDocumentReference(it) }
+    OriginalInvoiceRef.create("PRE-1001", "b2a43c49-3aab-4e3b-9d67-0da45a5e33cc",
+        "2026-10-25", "09:00:00Z").use { original ->
         TaxExemption.create().use { none ->
             VatBreakdown.create(VatCategory.Standard, BigDecimal("15"), BigDecimal("20"),
-                BigDecimal("3"), none).use { line.addTaxSubtotal(it) }
+                BigDecimal("3"), none).use { paid ->
+                InvoiceLineItem.prepayment("Advance payment", original, paid)
+                    .use { builder.addItem(it) }
+            }
         }
-        line.build().use { advance -> builder.addItem(advance) }
     }
-    builder.setPrepaidAmount(BigDecimal("23"))
     // --8<-- [end:prepayment]
 }
 
 fun addNotebooks(builder: InvoiceBuilder) =
-    builder.addLineItem("Notebook", BigDecimal("2"), "PCE", BigDecimal("50"), BigDecimal("15"),
-        VatCategory.Standard)
+    builder.addLineItem(
+        "Notebook", BigDecimal("2"), "PCE",
+        BigDecimal("50"), BigDecimal("15"), VatCategory.Standard,
+    )
 
 fun newInvoice() = InvoiceBuilder.create(InvoiceTypeKind.Tax, InvoiceSubType.Simplified)
 
 fun setHeader(builder: InvoiceBuilder) {
     builder.setId("INV-1002")
     builder.setUuid("0a1f4f6e-6c0a-4b0f-9b53-6a3f0f6f2c11")
-    builder.setIssueDatetime("2026-10-26T09:30:00Z")
+    builder.setIssueDatetime(OffsetDateTime.parse("2026-10-26T12:30:00+03:00"))
     builder.setCurrency("SAR")
-    builder.setInvoiceCounter(BigInteger.TWO)
-    builder.setPreviousInvoiceHash("NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ==")
-    builder.setVatCategory(VatCategory.Standard)
+    // INV-1001 from creation.kt came before this one. Use the
+    // counter and hash you stored.
+    ChainPosition.after(BigInteger.ONE, "nLj2Twaqy+N9jwxfSZSpu6e/UpdJu+06nwp/rk9hY84=")
+        .use { builder.setChainPosition(it) }
     Address.create("SA", "Riyadh", "King Fahd Road", "1234", "12222",
         additionalNumber = "5678", district = "Olaya").use {
         builder.setSeller("Example Store", it, "399999999900003")

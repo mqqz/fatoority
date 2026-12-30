@@ -2,17 +2,20 @@
 //!
 //! XSD checks do not run builder field checks, business rules, or signature
 //! verification. Signed imports separately check local signature and QR integrity.
-mod decimal_lexical;
 pub(crate) mod integrity;
 mod integrity_xml;
 #[cfg(test)]
 mod integrity_xml_tests;
+mod issuance;
 mod report;
 mod schemas;
 mod zatca;
 mod zatca_report;
 #[cfg(test)]
 mod zatca_tests;
+pub use issuance::{
+    IssuanceOutcome, IssuanceReport, IssuanceValidationError, LocallyValidatedInvoice,
+};
 pub use zatca_report::{
     ZatcaFailureKind, ZatcaFinding, ZatcaRuleSource, ZatcaStage, ZatcaStageReport,
     ZatcaStageStatus, ZatcaValidationError, ZatcaValidationOptions, ZatcaValidationReport,
@@ -76,11 +79,21 @@ impl XmlValidationError {
 /// affect the result. Construct one with [`Validator::new`] (or
 /// [`Validator::default`]) and reuse it freely; it is `Copy`.
 ///
-/// | Method | Checks |
-/// | --- | --- |
-/// | [`validate_xml`](Self::validate_xml) | UBL XSD only, pass/fail |
-/// | [`validate_xml_report`](Self::validate_xml_report) | UBL XSD only, as a [`ValidationReport`] |
-/// | [`validate_zatca`](Self::validate_zatca) | full local ZATCA profile (XSD, CEN, KSA, signature, QR, PIH) |
+/// The first validation on a thread is much slower than the later ones, because each
+/// thread prepares the schemas for itself when it first needs them. To keep that away from
+/// the first real invoice, validate any small invoice on the thread beforehand. Doing so
+/// on one thread does not prepare the others.
+///
+/// Before you send an invoice, use [`validate_for_issuance`](Self::validate_for_issuance): it is
+/// the only method whose `Ok` means that the invoice passed. The others are for inspection, and
+/// return what they found for you to read.
+///
+/// | Method | Use | `Ok` means |
+/// | --- | --- | --- |
+/// | [`validate_for_issuance`](Self::validate_for_issuance) | An invoice you are about to send | It passed the full profile, the chain position and the certificate checks |
+/// | [`validate_zatca`](Self::validate_zatca) | Inspect any XML against the full local ZATCA profile (XSD, CEN, KSA, signature, QR, PIH) | The run finished; read [`is_valid`](ZatcaValidationReport::is_valid) |
+/// | [`validate_xml_report`](Self::validate_xml_report) | UBL XSD only, as a [`ValidationReport`] | The schema check ran; read [`has_errors`](ValidationReport::has_errors) |
+/// | [`validate_xml`](Self::validate_xml) | UBL XSD only | The XML conforms to the schema, and nothing more |
 ///
 /// # Examples
 /// ```rust
@@ -115,6 +128,8 @@ impl Validator {
     /// signature authenticity. See [`Validator::validate_xml_report`] for
     /// explicit coverage and [`Validator::validate_zatca`] for the full rule set.
     ///
+    /// The check stops after 1,000 errors, or 8 MiB of messages, and its last error says so.
+    ///
     /// # Errors
     /// Returns [`XmlValidationError`] if the XML is invalid or validation fails.
     pub fn validate_xml(&self, xml: &str) -> ValidationResult {
@@ -126,7 +141,8 @@ impl Validator {
     /// Schema violations return `Ok(report)` with error findings. Only the XSD
     /// layer is marked checked, even when the input contains a signature. Source
     /// locations are included only when supplied by the backend. Fatal
-    /// diagnostics are errors.
+    /// diagnostics are errors. The check stops after 1,000 errors, or 8 MiB of
+    /// messages, and its last finding says so.
     ///
     /// # Errors
     /// Returns [`XmlValidationError`] when the schema cannot be loaded or parsed,
@@ -144,8 +160,11 @@ impl Validator {
     /// `report.is_valid()` requires every applicable stage to complete without
     /// errors; an empty finding list alone never establishes success.
     ///
-    /// The default clock is UTC, captured once. Supply `evaluated_at` to
-    /// reproduce a result or specify an implicit timezone. `previous_invoice_hash`
+    /// The default clock is the current time, captured once. Supply `evaluated_at` to
+    /// reproduce a result. Dates and times without a zone are read as Riyadh time, as in
+    /// [`validate_for_issuance`](Self::validate_for_issuance).
+    /// ZATCA's SDK reads them in the time zone of the computer that it runs on.
+    /// `previous_invoice_hash`
     /// is required to verify chain continuity; omitting it leaves that stage
     /// `context_required`. The SDK profile omits signature/QR checks for standard
     /// invoices. Local signature checks establish content/key integrity, not
@@ -160,6 +179,77 @@ impl Validator {
         options: &ZatcaValidationOptions,
     ) -> Result<ZatcaValidationReport, ZatcaValidationError> {
         zatca::validate_zatca(self, xml, options)
+    }
+
+    /// Check a signed invoice strictly, as the last step before you issue and send it.
+    ///
+    /// Unlike [`validate_zatca`](Self::validate_zatca), an invoice that is not valid is an
+    /// error, and the chain position cannot be left out. `Ok` means that:
+    ///
+    /// - every stage of the ZATCA profile that applies to the invoice completed, without an
+    ///   error;
+    /// - the invoice has the counter and the previous hash of `position`;
+    /// - the certificate in the invoice has the seller's VAT number (the buyer's, for a
+    ///   self-billed invoice), permits this type of invoice, and is within its validity period
+    ///   at `evaluated_at`. A certificate that does not state one of the first two gives a
+    ///   warning, not an error.
+    ///
+    /// The counter and certificate checks are not part of the profile, so `validate_zatca` does
+    /// not have them. The invoice hash, the signature and the QR code need no further check
+    /// here: every [`SignedInvoice`](crate::invoice::SignedInvoice) was verified when it was
+    /// signed or parsed, also a standard one, for which the profile skips these stages.
+    ///
+    /// `evaluated_at` is the time for the time-dependent rules and the certificate; pass
+    /// [`Timestamp::now()`](crate::Timestamp::now) when you issue the invoice now. Dates and
+    /// times without a zone are read as Riyadh time. The same arguments always give the same
+    /// result.
+    ///
+    /// Success is a statement about these local checks only. ZATCA can still reject the
+    /// invoice, and nothing here tells whether the certificate is trusted or revoked.
+    ///
+    /// The result keeps a copy of the invoice, so `invoice` stays usable after an error.
+    ///
+    /// Both results have a [`report`](LocallyValidatedInvoice::report), an [`IssuanceReport`],
+    /// with the [outcome](IssuanceOutcome) of the whole run and every finding. Store that one as
+    /// evidence. Its [`profile_report`](IssuanceReport::profile_report) is the narrower report
+    /// of `validate_zatca`, which knows nothing about the counter or the certificate.
+    ///
+    /// # Errors
+    /// Returns [`IssuanceValidationError::Invalid`] with all findings if a check found an
+    /// error, and [`IssuanceValidationError::Execution`] if validation could not be completed.
+    ///
+    /// # Examples
+    /// ```rust,no_run
+    /// use fatoora_core::Timestamp;
+    /// use fatoora_core::invoice::validation::{IssuanceValidationError, Validator};
+    /// use fatoora_core::invoice::{ChainPosition, SignedInvoice};
+    ///
+    /// # fn run(signed: SignedInvoice, position: ChainPosition) -> Result<(), IssuanceValidationError> {
+    /// match Validator::new().validate_for_issuance(&signed, &position, Timestamp::now()) {
+    ///     Ok(validated) => {
+    ///         for warning in validated.warnings() {
+    ///             println!("{}: {}", warning.code(), warning.message());
+    ///         }
+    ///         // Store validated.invoice().xml() and validated.report(), then send
+    ///         // validated.invoice().
+    ///     }
+    ///     Err(error) => {
+    ///         // error.report() has the same shape, with the outcome `rejected` or `incomplete`.
+    ///         for finding in error.findings() {
+    ///             println!("{}: {}", finding.code(), finding.message());
+    ///         }
+    ///         return Err(error);
+    ///     }
+    /// }
+    /// # Ok(()) }
+    /// ```
+    pub fn validate_for_issuance(
+        &self,
+        invoice: &crate::invoice::SignedInvoice,
+        position: &crate::invoice::ChainPosition,
+        evaluated_at: crate::Timestamp,
+    ) -> Result<LocallyValidatedInvoice, IssuanceValidationError> {
+        issuance::validate(self, invoice, position, evaluated_at)
     }
 }
 
@@ -236,17 +326,17 @@ mod schema_report_tests {
     #[test]
     fn schema_report_preserves_backend_source_coordinates() {
         for column in [0, 7] {
-            let diagnostic =
-                crate::Diagnostic::from_schema(xsd_schema::validation::ValidationError {
-                    constraint: "cvc-type.3.1.3",
-                    message: "invalid decimal".into(),
-                    location: Some(xsd_schema::parser::location::SourceLocation {
-                        base_uri: "invoice.xml".into(),
-                        line: 12,
-                        column,
-                    }),
-                    element_path: Some("/Invoice/Quantity".into()),
-                });
+            let error = xsd_schema::validation::error(
+                "cvc-type.3.1.3",
+                "invalid decimal",
+                Some(xsd_schema::parser::location::SourceLocation {
+                    base_uri: "invoice.xml".into(),
+                    line: 12,
+                    column,
+                }),
+            )
+            .with_path("/Invoice/Quantity");
+            let diagnostic = crate::Diagnostic::from_schema(error);
             let message = diagnostic.message().to_owned();
             let report = schema_validation_report(Err(XmlValidationError::SchemaValidation {
                 errors: vec![diagnostic],

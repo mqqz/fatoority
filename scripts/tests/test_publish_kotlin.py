@@ -306,8 +306,12 @@ class SigningTests(unittest.TestCase):
                     check=True,
                 )
                 if primary_usage == "cert":
+                    # `command` reads a passphrase from stdin. Without one, gpg waits for
+                    # somebody to type it, if the tests run in a terminal.
                     listing = subprocess.check_output(
-                        [*command, "--with-colons", "--list-secret-keys"], text=True
+                        [*command, "--with-colons", "--list-secret-keys"],
+                        input=password.decode(),
+                        text=True,
                     )
                     fingerprint = next(
                         line.split(":")[9]

@@ -1,5 +1,4 @@
 using System;
-using System.Text.Json;
 using Fatoora;
 
 public static class SdkExamples
@@ -18,9 +17,7 @@ public static class SdkExamples
     public static string SignInvoice(string xml, string certificatePem, string keyPem)
     {
         using var signer = InvoiceSigner.FromPem(certificatePem, keyPem);
-        using var invoice = FinalizedInvoice.FromXml(xml);
-        using var signed = signer.Sign(invoice); // Consumes invoice's inner state.
-        return signed.IntoXml();
+        return signer.SignXml(xml);
     }
     // --8<-- [end:signing]
 
@@ -36,18 +33,10 @@ public static class SdkExamples
     // --8<-- [end:external-signing]
 
     // --8<-- [start:validation]
-    public static ZatcaValidationReport ValidateInvoice(
-        string xml, string previousHash, string evaluatedAt)
-    {
-        var options = JsonSerializer.Serialize(new
-        {
-            previous_invoice_hash = previousHash,
-            evaluated_at = evaluatedAt
-        });
-        return Xml.ValidateZatca(xml, options);
-    }
+    public static ZatcaValidationReport ValidateInvoice(string xml, string previousHash) =>
+        Xml.ValidateZatca(xml, new ZatcaValidationOptions { PreviousInvoiceHash = previousHash });
     // The caller disposes the report and inspects IsValid, IsComplete and
-    // Stage(i); ToJson() returns the same report as JSON.
+    // Stages; ToJson() returns the same report as JSON.
     // --8<-- [end:validation]
 
     // --8<-- [start:qr]
@@ -66,7 +55,7 @@ public static class SdkExamples
         using var credentials = ProductionCsid.Create(ZatcaEnvironment.Production, null, token, secret);
         using var invoice = SignedInvoice.FromXml(signedXml);
         using var response = client.ReportSimplifiedInvoice(
-            invoice, credentials, ClearanceMode.Disabled, "en");
+            invoice, credentials, "en");
         response.EnsureAccepted(); // HTTP success alone does not mean acceptance.
         Console.WriteLine(response.Outcome);
     }

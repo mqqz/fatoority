@@ -5,6 +5,7 @@ from uuid import UUID
 
 from fatoora import (
     Address,
+    ChainPosition,
     FinalizedInvoice,
     InvoiceBuilder,
     InvoiceSubType,
@@ -22,9 +23,8 @@ def main() -> None:
         uuid=UUID("123e4567-e89b-12d3-a456-426614174000"),
         issue_datetime=datetime(2023, 11, 14, 22, 13, 20, tzinfo=timezone.utc),
         currency="SAR",
-        previous_invoice_hash="hash",
-        invoice_counter=42,
-        vat_category=VatCategory.STANDARD,
+        # After invoice 41, whose counter and hash you stored.
+        chain_position=ChainPosition.after(41, "2F8o6QJsKIIA4rfVz8negGoDCr5FYgZh6A1rUAxIl5o="),
     )
     address = Address("SAU", "Riyadh", "King Fahd", "1234", "12222")
     invoice = (

@@ -186,9 +186,36 @@ public partial class ProductionRequest: IDisposable
     }
 
     /// <exception cref="FatooraException"></exception>
+    public ZatcaEnvironment Env
+    {
+        get
+        {
+            unsafe
+            {
+                BorrowLease<Raw.ProductionRequest>? selfLease = null;
+                try
+                {
+                    selfLease = _diplomatHandle.Lease(BorrowKind.Shared);
+                    var result = Raw.ProductionRequest.Env(selfLease!.Ptr);
+                    if (!result.IsOk)
+                    {
+                        throw FatooraException.FromNative(new BindingError(result.Err));
+                    }
+                    return result.Ok;
+                }
+                finally
+                {
+                    selfLease?.Release();
+                }
+            }
+        }
+    }
+
+    /// <exception cref="FatooraException"></exception>
     /// <returns>
     /// A <c>ProductionCsid</c> allocated on Rust side.
     /// </returns>
+    [Obsolete("Decode the whole HTTP response. A status and a body do not say if a part is missing, or how long to wait.")]
     public ProductionCsid Decode(ushort status, byte[] body)
     {
         unsafe
@@ -211,6 +238,36 @@ public partial class ProductionRequest: IDisposable
             finally
             {
                 selfLease?.Release();
+            }
+        }
+    }
+
+    /// <exception cref="FatooraException"></exception>
+    /// <returns>
+    /// A <c>ProductionCsid</c> allocated on Rust side.
+    /// </returns>
+    public ProductionCsid DecodeResponse(ZatcaHttpResponse response)
+    {
+        unsafe
+        {
+            if (response == null) throw new ArgumentNullException(nameof(response));
+            BorrowLease<Raw.ProductionRequest>? selfLease = null;
+            BorrowLease<Raw.ZatcaHttpResponse>? responseLease = null;
+            try
+            {
+                selfLease = _diplomatHandle.Lease(BorrowKind.Shared);
+                responseLease = response._diplomatHandle.Lease(BorrowKind.Shared);
+                var result = Raw.ProductionRequest.DecodeResponse(selfLease!.Ptr, responseLease!.Ptr);
+                if (!result.IsOk)
+                {
+                    throw FatooraException.FromNative(new BindingError(result.Err));
+                }
+                return new ProductionCsid(result.Ok);
+            }
+            finally
+            {
+                selfLease?.Release();
+                responseLease?.Release();
             }
         }
     }

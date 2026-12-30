@@ -21,10 +21,6 @@ typedef enum FatooraAdjustmentKind {
     FATOORA_ADJUSTMENT_ALLOWANCE = 0,
     FATOORA_ADJUSTMENT_CHARGE = 1
 } FatooraAdjustmentKind;
-typedef enum FatooraClearanceMode {
-    FATOORA_CLEARANCE_DISABLED = 0,
-    FATOORA_CLEARANCE_ENABLED = 1
-} FatooraClearanceMode;
 typedef enum FatooraClearanceStatus {
     FATOORA_CLEARANCE_STATUS_UNKNOWN = 0,
     FATOORA_CLEARANCE_STATUS_CLEARED = 1,
@@ -42,6 +38,12 @@ typedef enum FatooraInvoiceFlag {
     FATOORA_FLAG_SUMMARY = 8,
     FATOORA_FLAG_SELF_BILLED = 16
 } FatooraInvoiceFlag;
+typedef enum FatooraInvoiceOperation {
+    FATOORA_OPERATION_REPORTING = 0,
+    FATOORA_OPERATION_CLEARANCE = 1,
+    FATOORA_OPERATION_COMPLIANCE = 2,
+    FATOORA_OPERATION_STANDARD_REPORTING = 3
+} FatooraInvoiceOperation;
 typedef enum FatooraInvoiceOutcome {
     FATOORA_OUTCOME_UNKNOWN = 0,
     FATOORA_OUTCOME_ACCEPTED = 1,
@@ -58,6 +60,11 @@ typedef enum FatooraInvoiceTypeKind {
     FATOORA_CREDIT_NOTE = 2,
     FATOORA_DEBIT_NOTE = 3
 } FatooraInvoiceTypeKind;
+typedef enum FatooraIssuanceOutcome {
+    FATOORA_ISSUANCE_INCOMPLETE = 0,
+    FATOORA_ISSUANCE_PASSED = 1,
+    FATOORA_ISSUANCE_REJECTED = 2
+} FatooraIssuanceOutcome;
 typedef enum FatooraMessageType {
     FATOORA_MESSAGE_TYPE_UNKNOWN = 0,
     FATOORA_MESSAGE_TYPE_INFO = 1,
@@ -80,7 +87,9 @@ typedef enum FatooraValidationLayer {
     FATOORA_VALIDATION_LAYER_BUSINESS_RULES = 3,
     FATOORA_VALIDATION_LAYER_SIGNATURE = 4,
     FATOORA_VALIDATION_LAYER_QR = 5,
-    FATOORA_VALIDATION_LAYER_PREVIOUS_INVOICE_HASH = 6
+    FATOORA_VALIDATION_LAYER_PREVIOUS_INVOICE_HASH = 6,
+    FATOORA_VALIDATION_LAYER_INVOICE_COUNTER = 7,
+    FATOORA_VALIDATION_LAYER_CERTIFICATE = 8
 } FatooraValidationLayer;
 typedef enum FatooraValidationLocationKind {
     FATOORA_LOCATION_UNKNOWN = 0,
@@ -124,6 +133,41 @@ void fatoora_error_free(FatooraError *error);
 FatooraStatus fatoora_error_code(const FatooraError *error);
 const char *fatoora_error_message(const FatooraError *error);
 const char *fatoora_error_details_json(const FatooraError *error);
+/* For an error of the client. The HTTP status is 0 when no response arrived. A transient
+ * error may not happen again for the same request, which says nothing about this one. An
+ * unsent request certainly never left; false does not mean that ZATCA received it. An
+ * error that is not from a request, such as one from loading an invoice, is false too.
+ * retry_after returns whether the server asked to wait, and for how long. */
+uint16_t fatoora_error_http_status(const FatooraError *error);
+bool fatoora_error_is_transient(const FatooraError *error);
+bool fatoora_error_is_unsent(const FatooraError *error);
+bool fatoora_error_retry_after_seconds(const FatooraError *error, uint32_t *out);
+/* Whether ZATCA may have the reported or cleared invoice, and sending the same signed XML
+ * again is the way to find out: no answer, HTTP 429 or 5xx, a successful answer that broke
+ * off, is too large or cannot be read, or an unknown outcome. If it is too large, raise
+ * the limit with fatoora_zatca_client_builder_set_max_response_bytes first. False does not
+ * mean that the outcome is known, or that there is nothing to send: an unsent request has
+ * nothing to confirm, but send it later if it is transient. A standard invoice that was
+ * reported with HTTP 409 may be reported already, but sending it again does not settle
+ * that. ZATCA only recognises a duplicate for 24 hours. Only ask about the error of a
+ * report or a clearance. Nothing is sent again for you.
+ * fatoora_validation_response_should_resend_to_confirm asks the same of a response: true
+ * if its outcome is unknown, and always false for a compliance check. */
+bool fatoora_error_should_resend_to_confirm(const FatooraError *error);
+/* Whether ZATCA answered a clearance with its message that clearance is disabled. The
+ * invoice is neither cleared nor reported: pass the same signed invoice to
+ * fatoora_zatca_client_report_standard_invoice. False for any other HTTP 303, and for a
+ * message that is not in English: when you clear, pass NULL or "en" as accept_language.
+ * HTTP 409 for that report is FATOORA_API, although the invoice may already be reported. */
+bool fatoora_error_is_clearance_disabled(const FatooraError *error);
+/* What ZATCA decided about the invoice, if this error is an answer of ZATCA that could be
+ * read: the same value as fatoora_validation_response_outcome. A rejection with HTTP 400 is
+ * FATOORA_OUTCOME_REJECTED, like one with HTTP 200, so ask both in the same way.
+ * FATOORA_OUTCOME_UNKNOWN means that ZATCA answered and did not clearly say what it decided.
+ * Returns false, and sets out to FATOORA_OUTCOME_UNKNOWN, if there is no answer to read:
+ * nothing arrived, it broke off, or it had another error status than 400, whatever its body says. See
+ * fatoora_error_should_resend_to_confirm then. out may be NULL. */
+bool fatoora_error_outcome(const FatooraError *error, FatooraInvoiceOutcome *out);
 
 /* UTF-8 inputs are NUL-terminated. Nullable inputs represent optional values.
  * Decimal inputs/outputs are exact decimal strings. All output pointers are
@@ -132,6 +176,8 @@ const char *fatoora_error_details_json(const FatooraError *error);
  * outputs are owned; NULL optional output means absence, not an empty string.
  * Byte views borrow their immutable owner. Free functions accept NULL.
  * build/sign/into_xml consume inner state; the outer handle still needs free.
+ * accept_language is the language of ZATCA's messages: "en", also for NULL, or "ar",
+ * with or without a region. Another value is FATOORA_INVALID_INPUT.
  * See https://docs.fatoority.com/c/reference/package/ for consumption and synchronization rules. */
 
 typedef struct Address FatooraAddress;
@@ -140,12 +186,15 @@ typedef struct AllowanceCharge FatooraAllowanceCharge;
 typedef struct Bytes FatooraBytes;
 typedef struct BytesList FatooraBytesList;
 typedef struct Certificate FatooraCertificate;
+typedef struct ChainPosition FatooraChainPosition;
+typedef struct ClearedInvoice FatooraClearedInvoice;
 typedef struct ComplianceCsid FatooraComplianceCsid;
 typedef struct ComplianceRequest FatooraComplianceRequest;
 typedef struct Config FatooraConfig;
 typedef struct Csr FatooraCsr;
 typedef struct CsrProperties FatooraCsrProperties;
 typedef struct FinalizedInvoice FatooraFinalizedInvoice;
+typedef struct HttpResponse FatooraHttpResponse;
 typedef struct InvoiceBuilder FatooraInvoiceBuilder;
 typedef struct InvoiceData FatooraInvoiceData;
 typedef struct InvoiceLineItem FatooraInvoiceLineItem;
@@ -153,7 +202,9 @@ typedef struct InvoiceNote FatooraInvoiceNote;
 typedef struct InvoiceRequest FatooraInvoiceRequest;
 typedef struct InvoiceSigner FatooraInvoiceSigner;
 typedef struct InvoiceTotals FatooraInvoiceTotals;
+typedef struct IssuanceReport FatooraIssuanceReport;
 typedef struct LineItemBuilder FatooraLineItemBuilder;
+typedef struct LocallyValidatedInvoice FatooraLocallyValidatedInvoice;
 typedef struct OriginalInvoiceRef FatooraOriginalInvoiceRef;
 typedef struct OtherId FatooraOtherId;
 typedef struct Party FatooraParty;
@@ -164,6 +215,8 @@ typedef struct PendingXmlSignature FatooraPendingXmlSignature;
 typedef struct ProductionCsid FatooraProductionCsid;
 typedef struct ProductionRequest FatooraProductionRequest;
 typedef struct PublicKey FatooraPublicKey;
+typedef struct RenewalOutcome FatooraRenewalOutcome;
+typedef struct RenewalRequest FatooraRenewalRequest;
 typedef struct SignedInvoice FatooraSignedInvoice;
 typedef struct SigningKey FatooraSigningKey;
 typedef struct TaxExemption FatooraTaxExemption;
@@ -173,6 +226,7 @@ typedef struct ValidationResults FatooraValidationResults;
 typedef struct VatBreakdown FatooraVatBreakdown;
 typedef struct VatId FatooraVatId;
 typedef struct ZatcaClient FatooraZatcaClient;
+typedef struct ZatcaClientBuilder FatooraZatcaClientBuilder;
 typedef struct ZatcaFinding FatooraZatcaFinding;
 typedef struct ZatcaRuleSource FatooraZatcaRuleSource;
 typedef struct ZatcaStageReport FatooraZatcaStageReport;
@@ -370,6 +424,9 @@ FatooraStatus fatoora_certificate_from_der(const uint8_t *der,
     size_t der_len,
     FatooraCertificate **out,
     FatooraError **error);
+FatooraStatus fatoora_certificate_from_binary_security_token(const char *token,
+    FatooraCertificate **out,
+    FatooraError **error);
 FatooraStatus fatoora_certificate_to_der(const FatooraCertificate *self,
     FatooraBytes **out,
     FatooraError **error);
@@ -403,11 +460,55 @@ FatooraStatus fatoora_certificate_permits_standard_invoices(const FatooraCertifi
 FatooraStatus fatoora_certificate_permits_simplified_invoices(const FatooraCertificate *self,
     bool *out,
     FatooraError **error);
+FatooraStatus fatoora_certificate_public_key_spki_der(const FatooraCertificate *self,
+    FatooraBytes **out,
+    FatooraError **error);
+FatooraStatus fatoora_certificate_public_key(const FatooraCertificate *self,
+    FatooraPublicKey **out,
+    FatooraError **error);
 void fatoora_certificate_free(FatooraCertificate *self);
+FatooraStatus fatoora_chain_position_first(FatooraChainPosition **out,
+    FatooraError **error);
+FatooraStatus fatoora_chain_position_after(uint64_t previous_counter,
+    const char *previous_hash,
+    FatooraChainPosition **out,
+    FatooraError **error);
+FatooraStatus fatoora_chain_position_after_invoice(const FatooraSignedInvoice *previous,
+    FatooraChainPosition **out,
+    FatooraError **error);
+FatooraStatus fatoora_chain_position_invoice_counter(const FatooraChainPosition *self,
+    uint64_t *out,
+    FatooraError **error);
+FatooraStatus fatoora_chain_position_previous_invoice_hash(const FatooraChainPosition *self,
+    char **out,
+    FatooraError **error);
+void fatoora_chain_position_free(FatooraChainPosition *self);
+FatooraStatus fatoora_cleared_invoice_xml(const FatooraClearedInvoice *self,
+    char **out,
+    FatooraError **error);
+FatooraStatus fatoora_cleared_invoice_uuid(const FatooraClearedInvoice *self,
+    char **out,
+    FatooraError **error);
+FatooraStatus fatoora_cleared_invoice_invoice_hash(const FatooraClearedInvoice *self,
+    char **out,
+    FatooraError **error);
+FatooraStatus fatoora_cleared_invoice_qr_code(const FatooraClearedInvoice *self,
+    char **out,
+    FatooraError **error);
+FatooraStatus fatoora_cleared_invoice_verify_signature(const FatooraClearedInvoice *self,
+    FatooraError **error);
+FatooraStatus fatoora_cleared_invoice_signer_certificate(const FatooraClearedInvoice *self,
+    FatooraCertificate **out,
+    FatooraError **error);
+void fatoora_cleared_invoice_free(FatooraClearedInvoice *self);
 FatooraStatus fatoora_compliance_csid_new(FatooraEnvironment environment,
     const char *request_id,
     const char *token,
     const char *secret,
+    FatooraComplianceCsid **out,
+    FatooraError **error);
+FatooraStatus fatoora_compliance_csid_decode_response(FatooraEnvironment environment,
+    const FatooraHttpResponse *response,
     FatooraComplianceCsid **out,
     FatooraError **error);
 FatooraStatus fatoora_compliance_csid_env(const FatooraComplianceCsid *self,
@@ -422,6 +523,9 @@ FatooraStatus fatoora_compliance_csid_binary_security_token(const FatooraComplia
 FatooraStatus fatoora_compliance_csid_secret(const FatooraComplianceCsid *self,
     char **out,
     FatooraError **error);
+FatooraStatus fatoora_compliance_csid_certificate(const FatooraComplianceCsid *self,
+    FatooraCertificate **out,
+    FatooraError **error);
 void fatoora_compliance_csid_free(FatooraComplianceCsid *self);
 FatooraStatus fatoora_compliance_request_method(const FatooraComplianceRequest *self,
     char **out,
@@ -435,10 +539,18 @@ FatooraStatus fatoora_compliance_request_headers_json(const FatooraComplianceReq
 FatooraStatus fatoora_compliance_request_body(const FatooraComplianceRequest *self,
     FatooraBytes **out,
     FatooraError **error);
+FatooraStatus fatoora_compliance_request_env(const FatooraComplianceRequest *self,
+    FatooraEnvironment *out,
+    FatooraError **error);
+/* Deprecated: Decode the whole HTTP response. A status and a body do not say if a part is missing, or how long to wait. */
 FatooraStatus fatoora_compliance_request_decode(const FatooraComplianceRequest *self,
     uint16_t status,
     const uint8_t *body,
     size_t body_len,
+    FatooraComplianceCsid **out,
+    FatooraError **error);
+FatooraStatus fatoora_compliance_request_decode_response(const FatooraComplianceRequest *self,
+    const FatooraHttpResponse *response,
     FatooraComplianceCsid **out,
     FatooraError **error);
 void fatoora_compliance_request_free(FatooraComplianceRequest *self);
@@ -451,6 +563,9 @@ FatooraStatus fatoora_config_env(const FatooraConfig *self,
 void fatoora_config_free(FatooraConfig *self);
 FatooraStatus fatoora_csr_from_der(const uint8_t *der,
     size_t der_len,
+    FatooraCsr **out,
+    FatooraError **error);
+FatooraStatus fatoora_csr_from_pem(const char *pem,
     FatooraCsr **out,
     FatooraError **error);
 FatooraStatus fatoora_csr_to_der(const FatooraCsr *self,
@@ -470,6 +585,11 @@ FatooraStatus fatoora_csr_subject_string(const FatooraCsr *self,
     FatooraError **error);
 FatooraStatus fatoora_csr_extension_values_der(const FatooraCsr *self,
     FatooraBytesList **out,
+    FatooraError **error);
+FatooraStatus fatoora_csr_public_key(const FatooraCsr *self,
+    FatooraPublicKey **out,
+    FatooraError **error);
+FatooraStatus fatoora_csr_verify(const FatooraCsr *self,
     FatooraError **error);
 void fatoora_csr_free(FatooraCsr *self);
 FatooraStatus fatoora_csr_properties_new(const FatooraCsrOptions *options,
@@ -504,6 +624,13 @@ FatooraStatus fatoora_finalized_invoice_data(const FatooraFinalizedInvoice *self
 FatooraStatus fatoora_finalized_invoice_totals(const FatooraFinalizedInvoice *self,
     FatooraInvoiceTotals **out,
     FatooraError **error);
+FatooraStatus fatoora_finalized_invoice_ensure_chain_position(const FatooraFinalizedInvoice *self,
+    const FatooraChainPosition *position,
+    FatooraError **error);
+FatooraStatus fatoora_finalized_invoice_compute_invoice_hash(const FatooraFinalizedInvoice *self,
+    char **out,
+    FatooraError **error);
+/* Deprecated: renamed to fatoora_finalized_invoice_compute_invoice_hash. */
 FatooraStatus fatoora_finalized_invoice_hash(const FatooraFinalizedInvoice *self,
     char **out,
     FatooraError **error);
@@ -514,7 +641,51 @@ FatooraStatus fatoora_finalized_invoice_begin_signing(const FatooraFinalizedInvo
     const FatooraCertificate *certificate,
     FatooraPendingInvoiceSignature **out,
     FatooraError **error);
+FatooraStatus fatoora_finalized_invoice_begin_signing_at(const FatooraFinalizedInvoice *self,
+    const FatooraCertificate *certificate,
+    const char *signing_time,
+    FatooraPendingInvoiceSignature **out,
+    FatooraError **error);
 void fatoora_finalized_invoice_free(FatooraFinalizedInvoice *self);
+FatooraStatus fatoora_http_response_new(uint16_t status,
+    const uint8_t *body,
+    size_t body_len,
+    FatooraHttpResponse **out,
+    FatooraError **error);
+FatooraStatus fatoora_http_response_add_header(FatooraHttpResponse *self,
+    const char *name,
+    const char *value,
+    FatooraError **error);
+FatooraStatus fatoora_http_response_mark_incomplete(FatooraHttpResponse *self,
+    FatooraError **error);
+FatooraStatus fatoora_http_response_mark_too_large(FatooraHttpResponse *self,
+    uint32_t limit,
+    FatooraError **error);
+FatooraStatus fatoora_http_response_status(const FatooraHttpResponse *self,
+    uint16_t *out,
+    FatooraError **error);
+FatooraStatus fatoora_http_response_headers_json(const FatooraHttpResponse *self,
+    char **out,
+    FatooraError **error);
+FatooraStatus fatoora_http_response_header(const FatooraHttpResponse *self,
+    const char *name,
+    char **out,
+    FatooraError **error);
+FatooraStatus fatoora_http_response_body(const FatooraHttpResponse *self,
+    FatooraBytes **out,
+    FatooraError **error);
+FatooraStatus fatoora_http_response_is_complete(const FatooraHttpResponse *self,
+    bool *out,
+    FatooraError **error);
+FatooraStatus fatoora_http_response_exceeded_limit(const FatooraHttpResponse *self,
+    uint32_t *out,
+    bool *has_value,
+    FatooraError **error);
+FatooraStatus fatoora_http_response_retry_after_seconds(const FatooraHttpResponse *self,
+    uint32_t *out,
+    bool *has_value,
+    FatooraError **error);
+void fatoora_http_response_free(FatooraHttpResponse *self);
 FatooraStatus fatoora_invoice_builder_add_seller_identifier(FatooraInvoiceBuilder *self,
     const char *value,
     const char *scheme,
@@ -615,6 +786,10 @@ FatooraStatus fatoora_invoice_builder_set_previous_invoice_hash(FatooraInvoiceBu
 FatooraStatus fatoora_invoice_builder_set_invoice_counter(FatooraInvoiceBuilder *self,
     uint64_t value,
     FatooraError **error);
+FatooraStatus fatoora_invoice_builder_set_chain_position(FatooraInvoiceBuilder *self,
+    const FatooraChainPosition *value,
+    FatooraError **error);
+/* Deprecated: Remove the call. It has no effect: every line has its own VAT category. */
 FatooraStatus fatoora_invoice_builder_set_vat_category(FatooraInvoiceBuilder *self,
     FatooraVatCategory value,
     FatooraError **error);
@@ -690,6 +865,9 @@ FatooraStatus fatoora_invoice_data_payment_means_code(const FatooraInvoiceData *
 FatooraStatus fatoora_invoice_data_currency(const FatooraInvoiceData *self,
     char **out,
     FatooraError **error);
+/* The issue time on the clock that the invoice states: 2026-03-01T00:30:00+03:00 for Riyadh time,
+ * or with a final Z for UTC. The builder takes this text. An imported time of 24:00:00 reads as
+ * 00:00:00 on the next day. */
 FatooraStatus fatoora_invoice_data_issue_datetime(const FatooraInvoiceData *self,
     char **out,
     FatooraError **error);
@@ -705,6 +883,7 @@ FatooraStatus fatoora_invoice_data_allowance_reason(const FatooraInvoiceData *se
 FatooraStatus fatoora_invoice_data_invoice_counter(const FatooraInvoiceData *self,
     uint64_t *out,
     FatooraError **error);
+/* Deprecated: Read the VAT breakdown of the totals. This is only the category of the first line. */
 FatooraStatus fatoora_invoice_data_vat_category(const FatooraInvoiceData *self,
     FatooraVatCategory *out,
     FatooraError **error);
@@ -786,6 +965,11 @@ FatooraStatus fatoora_invoice_line_item_item_buyer_identifier(const FatooraInvoi
 FatooraStatus fatoora_invoice_line_item_item_standard_identifier(const FatooraInvoiceLineItem *self,
     FatooraOtherId **out,
     FatooraError **error);
+FatooraStatus fatoora_invoice_line_item_prepayment(const char *description,
+    const FatooraOriginalInvoiceRef *reference,
+    const FatooraVatBreakdown *paid,
+    FatooraInvoiceLineItem **out,
+    FatooraError **error);
 FatooraStatus fatoora_invoice_line_item_with_document_reference(const FatooraInvoiceLineItem *self,
     const FatooraOriginalInvoiceRef *reference,
     FatooraInvoiceLineItem **out,
@@ -857,6 +1041,9 @@ FatooraStatus fatoora_invoice_line_item_has_tax_total(const FatooraInvoiceLineIt
 FatooraStatus fatoora_invoice_line_item_has_gross_amount(const FatooraInvoiceLineItem *self,
     bool *out,
     FatooraError **error);
+FatooraStatus fatoora_invoice_line_item_gross_amount(const FatooraInvoiceLineItem *self,
+    char **out,
+    FatooraError **error);
 FatooraStatus fatoora_invoice_line_item_vat_category(const FatooraInvoiceLineItem *self,
     FatooraVatCategory *out,
     FatooraError **error);
@@ -883,10 +1070,18 @@ FatooraStatus fatoora_invoice_request_headers_json(const FatooraInvoiceRequest *
 FatooraStatus fatoora_invoice_request_body(const FatooraInvoiceRequest *self,
     FatooraBytes **out,
     FatooraError **error);
+FatooraStatus fatoora_invoice_request_operation(const FatooraInvoiceRequest *self,
+    FatooraInvoiceOperation *out,
+    FatooraError **error);
+/* Deprecated: Decode the whole HTTP response. A status and a body do not say if a part is missing, or how long to wait. */
 FatooraStatus fatoora_invoice_request_decode(const FatooraInvoiceRequest *self,
     uint16_t status,
     const uint8_t *body,
     size_t body_len,
+    FatooraValidationResponse **out,
+    FatooraError **error);
+FatooraStatus fatoora_invoice_request_decode_response(const FatooraInvoiceRequest *self,
+    const FatooraHttpResponse *response,
     FatooraValidationResponse **out,
     FatooraError **error);
 void fatoora_invoice_request_free(FatooraInvoiceRequest *self);
@@ -911,8 +1106,18 @@ FatooraStatus fatoora_invoice_signer_sign(const FatooraInvoiceSigner *self,
     FatooraFinalizedInvoice *invoice,
     FatooraSignedInvoice **out,
     FatooraError **error);
+FatooraStatus fatoora_invoice_signer_sign_at(const FatooraInvoiceSigner *self,
+    FatooraFinalizedInvoice *invoice,
+    const char *signing_time,
+    FatooraSignedInvoice **out,
+    FatooraError **error);
 FatooraStatus fatoora_invoice_signer_sign_xml(const FatooraInvoiceSigner *self,
     const char *xml,
+    char **out,
+    FatooraError **error);
+FatooraStatus fatoora_invoice_signer_sign_xml_at(const FatooraInvoiceSigner *self,
+    const char *xml,
+    const char *signing_time,
     char **out,
     FatooraError **error);
 void fatoora_invoice_signer_free(FatooraInvoiceSigner *self);
@@ -951,6 +1156,23 @@ FatooraStatus fatoora_invoice_totals_payable_amount(const FatooraInvoiceTotals *
     char **out,
     FatooraError **error);
 void fatoora_invoice_totals_free(FatooraInvoiceTotals *self);
+FatooraStatus fatoora_issuance_report_outcome(const FatooraIssuanceReport *self,
+    FatooraIssuanceOutcome *out,
+    FatooraError **error);
+FatooraStatus fatoora_issuance_report_profile_report(const FatooraIssuanceReport *self,
+    FatooraZatcaValidationReport **out,
+    FatooraError **error);
+FatooraStatus fatoora_issuance_report_additional_findings_len(const FatooraIssuanceReport *self,
+    size_t *out,
+    FatooraError **error);
+FatooraStatus fatoora_issuance_report_additional_finding(const FatooraIssuanceReport *self,
+    size_t index,
+    FatooraZatcaFinding **out,
+    FatooraError **error);
+FatooraStatus fatoora_issuance_report_to_json(const FatooraIssuanceReport *self,
+    char **out,
+    FatooraError **error);
+void fatoora_issuance_report_free(FatooraIssuanceReport *self);
 FatooraStatus fatoora_line_item_builder_set_tax_total_present(FatooraLineItemBuilder *self,
     bool present,
     FatooraError **error);
@@ -1032,6 +1254,20 @@ FatooraStatus fatoora_line_item_builder_set_item_standard_identifier(FatooraLine
     const char *scheme,
     FatooraError **error);
 void fatoora_line_item_builder_free(FatooraLineItemBuilder *self);
+FatooraStatus fatoora_locally_validated_invoice_invoice(const FatooraLocallyValidatedInvoice *self,
+    FatooraSignedInvoice **out,
+    FatooraError **error);
+FatooraStatus fatoora_locally_validated_invoice_report(const FatooraLocallyValidatedInvoice *self,
+    FatooraIssuanceReport **out,
+    FatooraError **error);
+FatooraStatus fatoora_locally_validated_invoice_warnings_len(const FatooraLocallyValidatedInvoice *self,
+    size_t *out,
+    FatooraError **error);
+FatooraStatus fatoora_locally_validated_invoice_warning(const FatooraLocallyValidatedInvoice *self,
+    size_t index,
+    FatooraZatcaFinding **out,
+    FatooraError **error);
+void fatoora_locally_validated_invoice_free(FatooraLocallyValidatedInvoice *self);
 FatooraStatus fatoora_original_invoice_ref_new(const char *id,
     const char *uuid,
     const char *date,
@@ -1166,6 +1402,10 @@ FatooraStatus fatoora_production_csid_new(FatooraEnvironment environment,
     const char *secret,
     FatooraProductionCsid **out,
     FatooraError **error);
+FatooraStatus fatoora_production_csid_decode_response(FatooraEnvironment environment,
+    const FatooraHttpResponse *response,
+    FatooraProductionCsid **out,
+    FatooraError **error);
 FatooraStatus fatoora_production_csid_env(const FatooraProductionCsid *self,
     FatooraEnvironment *out,
     FatooraError **error);
@@ -1177,6 +1417,9 @@ FatooraStatus fatoora_production_csid_binary_security_token(const FatooraProduct
     FatooraError **error);
 FatooraStatus fatoora_production_csid_secret(const FatooraProductionCsid *self,
     char **out,
+    FatooraError **error);
+FatooraStatus fatoora_production_csid_certificate(const FatooraProductionCsid *self,
+    FatooraCertificate **out,
     FatooraError **error);
 void fatoora_production_csid_free(FatooraProductionCsid *self);
 FatooraStatus fatoora_production_request_method(const FatooraProductionRequest *self,
@@ -1191,10 +1434,18 @@ FatooraStatus fatoora_production_request_headers_json(const FatooraProductionReq
 FatooraStatus fatoora_production_request_body(const FatooraProductionRequest *self,
     FatooraBytes **out,
     FatooraError **error);
+FatooraStatus fatoora_production_request_env(const FatooraProductionRequest *self,
+    FatooraEnvironment *out,
+    FatooraError **error);
+/* Deprecated: Decode the whole HTTP response. A status and a body do not say if a part is missing, or how long to wait. */
 FatooraStatus fatoora_production_request_decode(const FatooraProductionRequest *self,
     uint16_t status,
     const uint8_t *body,
     size_t body_len,
+    FatooraProductionCsid **out,
+    FatooraError **error);
+FatooraStatus fatoora_production_request_decode_response(const FatooraProductionRequest *self,
+    const FatooraHttpResponse *response,
     FatooraProductionCsid **out,
     FatooraError **error);
 void fatoora_production_request_free(FatooraProductionRequest *self);
@@ -1209,11 +1460,61 @@ FatooraStatus fatoora_public_key_from_sec1(const uint8_t *point,
     size_t point_len,
     FatooraPublicKey **out,
     FatooraError **error);
+FatooraStatus fatoora_public_key_to_spki_der(const FatooraPublicKey *self,
+    FatooraBytes **out,
+    FatooraError **error);
+FatooraStatus fatoora_public_key_to_spki_pem(const FatooraPublicKey *self,
+    char **out,
+    FatooraError **error);
+FatooraStatus fatoora_public_key_to_sec1(const FatooraPublicKey *self,
+    FatooraBytes **out,
+    FatooraError **error);
 void fatoora_public_key_free(FatooraPublicKey *self);
+FatooraStatus fatoora_renewal_outcome_decode_response(FatooraEnvironment environment,
+    const FatooraHttpResponse *response,
+    FatooraRenewalOutcome **out,
+    FatooraError **error);
+FatooraStatus fatoora_renewal_outcome_compliance_csid(const FatooraRenewalOutcome *self,
+    FatooraComplianceCsid **out,
+    FatooraError **error);
+FatooraStatus fatoora_renewal_outcome_production_csid(const FatooraRenewalOutcome *self,
+    FatooraProductionCsid **out,
+    FatooraError **error);
+void fatoora_renewal_outcome_free(FatooraRenewalOutcome *self);
+FatooraStatus fatoora_renewal_request_method(const FatooraRenewalRequest *self,
+    char **out,
+    FatooraError **error);
+FatooraStatus fatoora_renewal_request_url(const FatooraRenewalRequest *self,
+    char **out,
+    FatooraError **error);
+FatooraStatus fatoora_renewal_request_headers_json(const FatooraRenewalRequest *self,
+    char **out,
+    FatooraError **error);
+FatooraStatus fatoora_renewal_request_body(const FatooraRenewalRequest *self,
+    FatooraBytes **out,
+    FatooraError **error);
+FatooraStatus fatoora_renewal_request_env(const FatooraRenewalRequest *self,
+    FatooraEnvironment *out,
+    FatooraError **error);
+/* Deprecated: Decode the whole HTTP response. A status and a body do not say if a part is missing, or how long to wait. */
+FatooraStatus fatoora_renewal_request_decode(const FatooraRenewalRequest *self,
+    uint16_t status,
+    const uint8_t *body,
+    size_t body_len,
+    FatooraRenewalOutcome **out,
+    FatooraError **error);
+FatooraStatus fatoora_renewal_request_decode_response(const FatooraRenewalRequest *self,
+    const FatooraHttpResponse *response,
+    FatooraRenewalOutcome **out,
+    FatooraError **error);
+void fatoora_renewal_request_free(FatooraRenewalRequest *self);
 FatooraStatus fatoora_signed_invoice_from_xml(const char *value,
     FatooraSignedInvoice **out,
     FatooraError **error);
 FatooraStatus fatoora_signed_invoice_from_file(const char *value,
+    FatooraSignedInvoice **out,
+    FatooraError **error);
+FatooraStatus fatoora_signed_invoice_from_submission_json(const char *json,
     FatooraSignedInvoice **out,
     FatooraError **error);
 FatooraStatus fatoora_signed_invoice_data(const FatooraSignedInvoice *self,
@@ -1222,6 +1523,18 @@ FatooraStatus fatoora_signed_invoice_data(const FatooraSignedInvoice *self,
 FatooraStatus fatoora_signed_invoice_totals(const FatooraSignedInvoice *self,
     FatooraInvoiceTotals **out,
     FatooraError **error);
+FatooraStatus fatoora_signed_invoice_ensure_chain_position(const FatooraSignedInvoice *self,
+    const FatooraChainPosition *position,
+    FatooraError **error);
+FatooraStatus fatoora_signed_invoice_validate_for_issuance(const FatooraSignedInvoice *self,
+    const FatooraChainPosition *position,
+    const char *evaluated_at,
+    FatooraLocallyValidatedInvoice **out,
+    FatooraError **error);
+FatooraStatus fatoora_signed_invoice_compute_invoice_hash(const FatooraSignedInvoice *self,
+    char **out,
+    FatooraError **error);
+/* Deprecated: renamed to fatoora_signed_invoice_compute_invoice_hash. */
 FatooraStatus fatoora_signed_invoice_hash(const FatooraSignedInvoice *self,
     char **out,
     FatooraError **error);
@@ -1241,6 +1554,9 @@ FatooraStatus fatoora_signed_invoice_invoice_hash(const FatooraSignedInvoice *se
     char **out,
     FatooraError **error);
 FatooraStatus fatoora_signed_invoice_to_xml_base64(const FatooraSignedInvoice *self,
+    char **out,
+    FatooraError **error);
+FatooraStatus fatoora_signed_invoice_to_submission_json(const FatooraSignedInvoice *self,
     char **out,
     FatooraError **error);
 FatooraStatus fatoora_signed_invoice_issuer(const FatooraSignedInvoice *self,
@@ -1280,6 +1596,9 @@ FatooraStatus fatoora_signing_key_to_pem(const FatooraSigningKey *self,
 FatooraStatus fatoora_signing_key_to_der(const FatooraSigningKey *self,
     FatooraBytes **out,
     FatooraError **error);
+FatooraStatus fatoora_signing_key_public_key(const FatooraSigningKey *self,
+    FatooraPublicKey **out,
+    FatooraError **error);
 void fatoora_signing_key_free(FatooraSigningKey *self);
 FatooraStatus fatoora_tax_exemption_new(const char *code,
     const char *reason,
@@ -1316,6 +1635,10 @@ FatooraStatus fatoora_validation_message_status_raw(const FatooraValidationMessa
     char **out,
     FatooraError **error);
 void fatoora_validation_message_free(FatooraValidationMessage *self);
+FatooraStatus fatoora_validation_response_decode_response(FatooraInvoiceOperation operation,
+    const FatooraHttpResponse *response,
+    FatooraValidationResponse **out,
+    FatooraError **error);
 FatooraStatus fatoora_validation_response_http_status(const FatooraValidationResponse *self,
     uint16_t *out,
     bool *has_value,
@@ -1323,7 +1646,16 @@ FatooraStatus fatoora_validation_response_http_status(const FatooraValidationRes
 FatooraStatus fatoora_validation_response_outcome(const FatooraValidationResponse *self,
     FatooraInvoiceOutcome *out,
     FatooraError **error);
+FatooraStatus fatoora_validation_response_should_resend_to_confirm(const FatooraValidationResponse *self,
+    bool *out,
+    FatooraError **error);
 FatooraStatus fatoora_validation_response_ensure_accepted(const FatooraValidationResponse *self,
+    FatooraError **error);
+/* The cleared invoice, after checking that ZATCA accepted it and that it is the submitted one.
+ * FATOORA_OK with NULL in *out means that ZATCA accepted the invoice and did not return it. */
+FatooraStatus fatoora_validation_response_match_cleared_invoice(const FatooraValidationResponse *self,
+    const FatooraSignedInvoice *submitted,
+    FatooraClearedInvoice **out,
     FatooraError **error);
 FatooraStatus fatoora_validation_response_cleared_invoice_xml(const FatooraValidationResponse *self,
     char **out,
@@ -1421,13 +1753,31 @@ FatooraStatus fatoora_xml_begin_signing(const char *xml,
     const FatooraCertificate *certificate,
     FatooraPendingXmlSignature **out,
     FatooraError **error);
+FatooraStatus fatoora_xml_begin_signing_at(const char *xml,
+    const FatooraCertificate *certificate,
+    const char *signing_time,
+    FatooraPendingXmlSignature **out,
+    FatooraError **error);
+/* Run the ZATCA check with its options as JSON text, such as from a file: an object with
+ * "previous_invoice_hash" and "evaluated_at", or NULL. The next function takes the two as arguments. */
 FatooraStatus fatoora_xml_validate_zatca(const char *xml,
     const char *options_json,
+    FatooraZatcaValidationReport **out,
+    FatooraError **error);
+/* Run the ZATCA check. previous_invoice_hash is the hash of the invoice before this one:
+ * with NULL the report is incomplete. evaluated_at is the RFC 3339 time to check against: now, if NULL. */
+FatooraStatus fatoora_xml_validate_zatca_with_previous_invoice_hash(const char *xml,
+    const char *previous_invoice_hash,
+    const char *evaluated_at,
     FatooraZatcaValidationReport **out,
     FatooraError **error);
 FatooraStatus fatoora_xml_validate(const char *xml,
     bool *out,
     FatooraError **error);
+FatooraStatus fatoora_xml_compute_invoice_hash(const char *xml,
+    char **out,
+    FatooraError **error);
+/* Deprecated: renamed to fatoora_xml_compute_invoice_hash. */
 FatooraStatus fatoora_xml_hash(const char *xml,
     char **out,
     FatooraError **error);
@@ -1452,7 +1802,7 @@ FatooraStatus fatoora_zatca_client_renew_csid(const FatooraZatcaClient *self,
     const FatooraCsr *csr,
     const char *otp,
     const char *accept_language,
-    FatooraProductionCsid **out,
+    FatooraRenewalOutcome **out,
     FatooraError **error);
 FatooraStatus fatoora_zatca_client_check_invoice_compliance(const FatooraZatcaClient *self,
     const FatooraSignedInvoice *invoice,
@@ -1462,16 +1812,36 @@ FatooraStatus fatoora_zatca_client_check_invoice_compliance(const FatooraZatcaCl
 FatooraStatus fatoora_zatca_client_report_simplified_invoice(const FatooraZatcaClient *self,
     const FatooraSignedInvoice *invoice,
     const FatooraProductionCsid *credentials,
-    FatooraClearanceMode clearance_mode,
     const char *accept_language,
     FatooraValidationResponse **out,
     FatooraError **error);
 FatooraStatus fatoora_zatca_client_clear_standard_invoice(const FatooraZatcaClient *self,
     const FatooraSignedInvoice *invoice,
     const FatooraProductionCsid *credentials,
-    FatooraClearanceMode clearance_mode,
     const char *accept_language,
     FatooraValidationResponse **out,
+    FatooraError **error);
+FatooraStatus fatoora_zatca_client_report_standard_invoice(const FatooraZatcaClient *self,
+    const FatooraSignedInvoice *invoice,
+    const FatooraProductionCsid *credentials,
+    const char *accept_language,
+    FatooraValidationResponse **out,
+    FatooraError **error);
+FatooraStatus fatoora_zatca_client_send_invoice_request(const FatooraZatcaClient *self,
+    const FatooraInvoiceRequest *request,
+    FatooraHttpResponse **out,
+    FatooraError **error);
+FatooraStatus fatoora_zatca_client_send_compliance_request(const FatooraZatcaClient *self,
+    const FatooraComplianceRequest *request,
+    FatooraHttpResponse **out,
+    FatooraError **error);
+FatooraStatus fatoora_zatca_client_send_production_request(const FatooraZatcaClient *self,
+    const FatooraProductionRequest *request,
+    FatooraHttpResponse **out,
+    FatooraError **error);
+FatooraStatus fatoora_zatca_client_send_renewal_request(const FatooraZatcaClient *self,
+    const FatooraRenewalRequest *request,
+    FatooraHttpResponse **out,
     FatooraError **error);
 FatooraStatus fatoora_zatca_client_prepare_request_compliance_csid(const FatooraZatcaClient *self,
     const FatooraCsr *csr,
@@ -1487,7 +1857,7 @@ FatooraStatus fatoora_zatca_client_prepare_renew_csid(const FatooraZatcaClient *
     const FatooraCsr *csr,
     const char *otp,
     const char *accept_language,
-    FatooraProductionRequest **out,
+    FatooraRenewalRequest **out,
     FatooraError **error);
 FatooraStatus fatoora_zatca_client_prepare_check_invoice_compliance(const FatooraZatcaClient *self,
     const FatooraSignedInvoice *invoice,
@@ -1497,18 +1867,48 @@ FatooraStatus fatoora_zatca_client_prepare_check_invoice_compliance(const Fatoor
 FatooraStatus fatoora_zatca_client_prepare_report_simplified_invoice(const FatooraZatcaClient *self,
     const FatooraSignedInvoice *invoice,
     const FatooraProductionCsid *credentials,
-    FatooraClearanceMode clearance_mode,
     const char *accept_language,
     FatooraInvoiceRequest **out,
     FatooraError **error);
 FatooraStatus fatoora_zatca_client_prepare_clear_standard_invoice(const FatooraZatcaClient *self,
     const FatooraSignedInvoice *invoice,
     const FatooraProductionCsid *credentials,
-    FatooraClearanceMode clearance_mode,
+    const char *accept_language,
+    FatooraInvoiceRequest **out,
+    FatooraError **error);
+FatooraStatus fatoora_zatca_client_prepare_report_standard_invoice(const FatooraZatcaClient *self,
+    const FatooraSignedInvoice *invoice,
+    const FatooraProductionCsid *credentials,
     const char *accept_language,
     FatooraInvoiceRequest **out,
     FatooraError **error);
 void fatoora_zatca_client_free(FatooraZatcaClient *self);
+FatooraStatus fatoora_zatca_client_builder_new(const FatooraConfig *config,
+    FatooraZatcaClientBuilder **out,
+    FatooraError **error);
+FatooraStatus fatoora_zatca_client_builder_set_timeout(FatooraZatcaClientBuilder *self,
+    uint32_t timeout_ms,
+    FatooraError **error);
+FatooraStatus fatoora_zatca_client_builder_set_connect_timeout(FatooraZatcaClientBuilder *self,
+    uint32_t timeout_ms,
+    FatooraError **error);
+FatooraStatus fatoora_zatca_client_builder_set_max_response_bytes(FatooraZatcaClientBuilder *self,
+    uint32_t bytes,
+    FatooraError **error);
+FatooraStatus fatoora_zatca_client_builder_set_endpoint(FatooraZatcaClientBuilder *self,
+    const char *url,
+    FatooraError **error);
+FatooraStatus fatoora_zatca_client_builder_set_proxy(FatooraZatcaClientBuilder *self,
+    const char *url,
+    FatooraError **error);
+FatooraStatus fatoora_zatca_client_builder_disable_proxy(FatooraZatcaClientBuilder *self,
+    FatooraError **error);
+FatooraStatus fatoora_zatca_client_builder_disable_sandbox_clearance(FatooraZatcaClientBuilder *self,
+    FatooraError **error);
+FatooraStatus fatoora_zatca_client_builder_build(const FatooraZatcaClientBuilder *self,
+    FatooraZatcaClient **out,
+    FatooraError **error);
+void fatoora_zatca_client_builder_free(FatooraZatcaClientBuilder *self);
 FatooraStatus fatoora_zatca_finding_assertion_site(const FatooraZatcaFinding *self,
     char **out,
     FatooraError **error);

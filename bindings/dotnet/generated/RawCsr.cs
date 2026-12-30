@@ -12,6 +12,9 @@ internal partial struct Csr
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_Csr_from_der", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatResultCsrBindingError FromDer(DiplomatSliceU8 der);
 
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_Csr_from_pem", CallingConvention = CallingConvention.Cdecl)]
+    internal static unsafe extern DiplomatResultCsrBindingError FromPem(DiplomatSliceU8 pem);
+
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_Csr_to_der", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatResultBytesBindingError ToDer(Csr* handle);
 
@@ -29,6 +32,12 @@ internal partial struct Csr
 
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_Csr_extension_values_der", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatResultBytesListBindingError ExtensionValuesDer(Csr* handle);
+
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_Csr_public_key", CallingConvention = CallingConvention.Cdecl)]
+    internal static unsafe extern DiplomatResultPublicKeyBindingError PublicKey(Csr* handle);
+
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_Csr_verify", CallingConvention = CallingConvention.Cdecl)]
+    internal static unsafe extern DiplomatResultVoidBindingError Verify(Csr* handle);
 
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_Csr_destroy", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern void Destroy(Csr* handle);

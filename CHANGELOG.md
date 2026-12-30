@@ -1,66 +1,210 @@
 # Changelog
 
-## Unreleased
+## [0.9.0] - Unreleased
+
+Invoices now state their issue time in Riyadh time. In UTC, a sale between 00:00 and 03:00 has the date of the day before.
+A renewal of production credentials says whether you got compliance or production credentials.
+The API client has time and size limits, and its errors say whether ZATCA can have the invoice.
+A new strict check fails if a signed invoice is not ready to send.
+This release has breaking changes: [what to change in your language](https://docs.fatoority.com/guides/migrate-0.9/).
+
+Names are in the spelling of Rust and Python. What is above the language sections applies to every language, and what
+concerns XML also to the command line.
+
+### Security and action needed
+
+- **Renewed with 0.8?** In simulation and production ZATCA normally answers a renewal with compliance credentials (HTTP 428).
+  0.8 returned them as production credentials, but they cannot report or clear invoices. Create a `ComplianceCsid` from the
+  same request ID, token and secret, check your sample invoices, and request the production credentials.
+- **Logged errors about credentials?** Their messages could have the token and the secret of an unexpected response. Treat
+  those credentials as leaked. Errors no longer have them.
+- **Created a key with `fatoora csr --private-key`?** Other users of the computer could often read the file. Run
+  `chmod 600 key.pem`. New files can only be read by their owner. On Windows they have the permissions of their folder.
+- The error details no longer have the cleared invoice.
+- `quick-xml` 0.42 fixes RUSTSEC-2026-0194 and RUSTSEC-2026-0195, `roxmltree` is updated to 0.21.3, and `chrono`
+  (RUSTSEC-2026-0543) is gone. The other built-in dependencies are updated past their known advisories.
+- XML has [more limits](https://docs.fatoority.com/rust/reference/invoice-validation/#limits), far above any real invoice. The
+  schema check stops after 1,000 errors or 8 MiB of messages, and the memory that it keeps between documents has a limit.
+
+### Breaking changes
+
+#### API client
+
+- `renew_csid` returns an outcome with compliance or production credentials, and `prepare_renew_csid` a `RenewalRequest`. A
+  response with a status and `dispositionMessage` that do not agree, or with a missing value, is an error, `api_renewal_response`.
+- `ClearanceMode` is removed. The call decides the `Clearance-Status` header.
+- `FATOORA_ZATCA_BASE_URL` no longer changes the address. While it is set, a client without an endpoint is an error.
+- A request ends after 60 seconds, a connection attempt after 10 (not in JavaScript), and a response can have at most 16 MiB.
+- `accept_language` takes `en` or `ar`, also as `AR` or `ar-SA`. Another language, which silently meant English, is an error.
+- A refused request for credentials is an API error with the HTTP status, and HTTP 401 an unauthorized error. Both were parse errors.
+- An error of a request with an OTP is never transient, because ZATCA takes an OTP once. Without a complete response, its type
+  is `api_credentials_response_lost`.
+- A request that does not fit, such as one with credentials of another environment, is an invalid-input error with a
+  `reason`, not an internal error.
+- A successful response that is not UTF-8 is a parse error, `api_response_encoding`. A clearance with HTTP 208 stays a duplicate.
+- If the body of an error response breaks off, the status decides the error. HTTP 400 and 409, and 303 for a clearance, stay
+  read errors.
+- HTTP 303 for a disabled clearance has the type `api_clearance_disabled`.
+- If the body of a clearance duplicate cannot be read, reading the cleared invoice is an error. It was empty.
+- `invalid_timeout` in the error details is `client_config` with a `reason`.
+
+#### Dates and times
+
+- The issue time is written in Riyadh time, also from text without a `Z`. Text with a `Z` stays in UTC. Read back, it has the
+  offset of the invoice, except in Dart.
+- Dates and times must have the exact form, also in XML. `2026-3-1`, `23:59:60` and `evaluated_at` with `+0300` are errors.
+- The ZATCA check reads dates in Riyadh time, and states `evaluated_at` with `+03:00`. `BR-KSA-04` and `BR-KSA-98` were three
+  hours off with a UTC clock.
+- A time without an offset in a QR code is Riyadh time. A code that is three hours later than the invoice is `QR_TIMESTAMP`.
+- The signing time is the time when you sign. It was the issue time, so signing twice no longer gives the same XML.
+
+#### Building and reading invoices
+
+- `CsrProperties` checks the formats of ZATCA's guideline: VAT number, serial number, invoice type, and the TIN of a VAT group member.
+- Set the seller or buyer before you add an identifier to it. Another party replaces it with its identifiers, which used to
+  stay on the invoice.
+- The reason of a credit or debit note is the first note of every payment means, and setting it late no longer deletes notes. Some
+  notes that pass ZATCA's check gain one. Without payment means, the error kind is `missing` instead of `empty`.
+- Building refuses a VAT amount above zero on a line without VAT, a VAT amount of an advance payment that does not fit its rate,
+  and an invoice on which every line deducts an advance payment (`BR-CO-18`).
+- It also refuses a blank purchase order, contract, identifier or seller name, and characters that XML cannot have. Spaces around
+  identifiers, unit codes and payment codes are removed. So every invoice that you build can be read again, and is equal.
+- An invoice has no VAT category of its own. The one that you read is the category of the first line.
+- Validation errors name the field to correct, with [new names](https://docs.fatoority.com/guides/migrate-0.9/#error-fields).
+  A price base quantity of zero or less is a validation error.
+- [Other changed errors](https://docs.fatoority.com/guides/migrate-0.9/#changed-errors): a signed invoice that was changed is `invoice_integrity`, a CSR that
+  cannot be read `csr_decode`, and an invoice above a size limit `invoice_too_large`. Missing lines are `InvoiceLine`, and a missing or
+  unknown VAT category on the first line `LineVatCategory`; both were `VatCategory`.
+
+#### Validation
+
+- Refused: a currency code with characters of a regular expression (`USD|SAR`), white space between elements that XML does
+  not know, and `24:00:00` with a tiny fraction.
+- XML errors: `xmlns:p=""`, a processing instruction named `XML` or with a colon in its name, and a reference such as `&#xD800;`, which was
+  read as `U+FFFD`.
+- `ValidationLayer` has two new values, for the invoice counter and the certificate.
+
+### Added
+
+- `validate_for_issuance`: the strict check. Besides the ZATCA check, it compares the counter, the previous hash and the certificate. The
+  result and the error have a report to store.
+- `ChainPosition`: the counter and previous hash of the next invoice, with `chain_position` on the builder and `ensure_chain_position` on an invoice.
+- Client settings: timeout, connect timeout, largest response, endpoint, proxy, and `disable_sandbox_clearance`, with which the
+  sandbox answers as if clearance were disabled. A production client only takes `https`, or `http` to the same machine.
+- `should_resend_to_confirm` on errors and responses: true if sending the same signed XML again
+  shows whether ZATCA has the invoice.
+- Errors have the HTTP status, `is_unsent`, `is_transient`, `retry_after`, and an `outcome` if ZATCA decided about the invoice.
+- `send` returns ZATCA's response as it came. `decode_response` reads it without the request, for example after a
+  restart, also if the body is incomplete. The prepared request has the `operation` or environment to store with it.
+- `match_cleared_invoice` checks that the cleared invoice is the one you sent. `verify_signature` checks its new signature, and
+  `signer_certificate` shows who signed.
+- `report_standard_invoice`, for the time that ZATCA has disabled clearance. It follows ZATCA's documents and the sandbox;
+  [simulation and production could not be checked](https://docs.fatoority.com/development/clearance-disabled-evidence/).
+- `certificate` on credentials, and `Certificate.from_binary_security_token`.
+- `to_submission_json` and `from_submission_json`: the JSON that ZATCA receives.
+- `prepayment` makes the line that deducts an advance payment. `build` adds up the prepaid amount if you do not set it.
+- `sign_at`, `sign_xml_at` and `begin_signing_at` sign at a time that you give. `gross_amount` is the amount of a line with VAT.
+- `Csr.from_pem`, `Csr.verify`, and `public_key` on a CSR, a signing key and a certificate, to see that saved files belong
+  together. `PublicKey` can be written as SPKI or SEC1, and `public_key_spki_der` works for any certificate.
+- Signed build provenance for the npm package and the archives: `gh attestation verify FILE --repo mqqz/fatoority`.
+
+### Fixed
+
+- Signed invoices with a blank note, buyer name or part of an address can be read again.
+- The ZATCA check accepts more than 315 standard-rated lines, and reports a problem with a VAT category once.
+  It also gives findings for issue dates in years up to 999999.
+- Checking is much faster: about 0.13 ms instead of 4.8 ms for a repeated schema check of a sample. Large invoices gain too.
+- The schema check accepts Base64 that is wrapped in lines, and times with very long fractions. The message for a wrong amount has the value and its place.
+- Signing works with certificates that state a default value, such as `critical FALSE`.
+- The invoice hash is right for XML with rare line ends: an old Mac line end next to a reference, or a CR in a processing
+  instruction. Invoices from the builder were always right.
+- Very large amounts with zeros at the end can be read. Validation errors have the line and the amounts in more cases.
+- The native client sends one request for each call, also if an HTTP/2 server refuses it, and never uses the system proxy for a plain
+  `http` address. `NO_PROXY` ignores the case of host names, and Windows proxy settings for each protocol and with wildcards work.
+- The native client offers post-quantum key exchange first, except on Android. The first TLS message is about 1.5 KB, which a
+  few old firewalls cannot handle.
+
+### Deprecated
+
+These still work and give the same values, and a later release will remove them. See
+[the replacements](https://docs.fatoority.com/guides/migrate-0.9/#deprecated).
+
+- `hash` on an invoice, and `hash_xml`: use `compute_invoice_hash`
+- `decode(status, body)` on prepared requests: use `decode_response`
+- `vat_category` of an invoice and its builder: read the VAT breakdown
 
 ### Rust (`fatoora-core`)
 
-#### Changed
+- Breaking: `fatoora_core::Timestamp` and `IssueTimestamp` replace `InvoiceTimestamp` and the types of `chrono`. The feature
+  `chrono` is removed.
+- Breaking: saved credentials have a `kind` and only load as that. Formats without field names, such as `bincode`, need `LegacyCsidCredentials`
+  for records of 0.8.
+- Breaking: `InvoiceData` of 0.6 or earlier with a discount or charge may not load. JSON of the invoice types needs every
+  field that is not optional, and an issue date and time that fit the moment. Saved `evaluated_at` is in Riyadh time.
+- Breaking in `ZatcaError`: `InvalidTimeout` is `ClientConfig`, `ClientState` and `ClearedInvoice` have a typed problem, a
+  failed connection is `ConnectFailed`, and `ResponseEncoding`, `ResponseTooLarge`, `RenewalResponse`, `CredentialsResponseLost` and `ClearanceDisabled` are new.
+- Breaking: `ParseError::Integrity`, `CsrError::Decode` and `SigningError::TooLarge` replace less exact errors.
+- Breaking: `HttpResponseError::validation_response()` is never accepted. Only a 2xx status can be, and HTTP 400 can only be rejected or unknown.
+- Breaking: `info_messages` returns a slice, and `MessageList` is removed. `ZatcaClient::new` also takes an `Environment`, so an argument with an
+  inferred type needs one.
+- Breaking: removed are `From<AllowanceCharge> for DocumentAdjustment` (use `InvoiceBuilder::adjustment`), the default of `XmlFormat` and
+  `invoice::QrPayload`. `to_xml` refuses more than 100,000 elements. `InvoiceField` has new variants, so its order and numbers changed.
+- `ValidationResponse`, `ZatcaValidationReport` and `ValidationReport` are `#[must_use]`.
+- Added: `from_xml` and `from_file` on both invoice types, `ZatcaError::code`, and fields of `ZatcaFinding`. `InvoiceType` is `Copy`.
+- `Debug` of invoices, builders, pending signatures, responses and HTTP errors no longer has invoices or bodies. Of an `IssuanceValidationError` it has
+  each finding, not the whole report. A `NetworkError` names its cause.
+- Deprecated: the parse functions in `invoice::xml::parse`, the identifier methods of `InvoiceBuilder` (use `Party::identifier`),
+  `LineItem::from_totals` and `LineItem::try_from_parts` (use `LineItem::builder`).
 
-- Schema validation is much faster. A thread's repeat validations of a sample
-  simplified invoice take about 0.25 ms instead of 4.8 ms, because the prepared
-  UBL content models are kept instead of rebuilt for every document. A new
-  thread reuses the compiled schemas of a thread that has exited. Every binding
-  benefits.
+### Python
 
-#### Security
+- Breaking: equal `PublicKey` objects compare equal, so a set or dict keeps one. `add_item` also checks a line that was read from another invoice.
+- Added: prepared requests on both clients, `Party(identifiers=...)` in place of the deprecated `add_seller_identifier` and
+  `add_buyer_identifier`, and wheels for CPython 3.14.
+- Fixed: `AsyncZatcaClient` keeps the HTTP status if a response breaks off. Building from source works with `CARGO_TARGET_DIR`.
 
-- `quick-xml` is updated to 0.41, which fixes excessive CPU and memory use on a
-  crafted XML tag with a huge number of attributes or namespace declarations
-  (RUSTSEC-2026-0194, RUSTSEC-2026-0195). The other dependencies built into the
-  packages are updated past their known advisories.
+### JavaScript and TypeScript
 
-### CLI and C/C++ archives
+- Breaking: `new` throws a `TypeError` for a class without a public constructor. It gave an empty object.
+- Breaking for TypeScript: classes and enums with the same shape no longer stand in for each other, so test doubles need a cast. `.value` of
+  an enum has a string-literal type.
+- Breaking: a redirect is an `ApiError` with its status. In a browser it is a `NetworkError` that is not transient.
+- Breaking: reading 0.8 properties, such as `secret`, from a renewal outcome throws an error that has the outcome.
+- Breaking: these throw instead of giving a wrong result: a counter outside 64 bits, an `ArrayBuffer` for bytes, a
+  status outside 0 to 65535, and a wrong `evaluatedAt` or a `Date` as the options of `Xml.validateZatca`.
+- Added: lists such as `results.warnings()`, a `Date` as the issue time, prepared requests on the ordinary client, default arguments, and
+  `types` in `package.json`. The lengths and index methods are deprecated.
+- Fixed: large counters are no longer negative, and a wrong argument is named in the error.
+- The first schema check takes 0.17 instead of 0.4 seconds. The WASM file has 1.70 MB with gzip, up from 1.61 MB. The `license` field is
+  `MIT OR Apache-2.0`; the ZATCA rules keep [their own terms](THIRD_PARTY_NOTICES.md).
 
-#### Added
+### C#, Kotlin and Java
 
-- Signed build provenance for the archives on the GitHub release. Check a
-  download with `gh attestation verify FILE --repo mqqz/fatoority`.
+- Breaking: `ValidateZatca` takes `ZatcaValidationOptions` instead of JSON text.
+- Breaking in C#: a number that is not in an enum is an `ArgumentOutOfRangeException`. It could be taken for production.
+- Added: lists of plain copies, such as `results.Warnings`. The lengths and index methods are deprecated.
+- Added: the issue time as `DateTimeOffset` or `OffsetDateTime`. In C# also default arguments and documentation in the editor.
 
-### Python (`fatoority` on PyPI)
+### Dart and Flutter
 
-#### Added
+- Breaking: `ZatcaClient.timeout` is never null.
+- `SignedInvoice.invoiceHash` replaces the deprecated `signedHash`. A response that breaks off keeps its HTTP status.
+- `LICENSE` has only the MIT and Apache 2.0 licenses. The other notices are in `NOTICES`.
 
-- Wheels for CPython 3.14.
+### C and C++
 
-### JavaScript / TypeScript (`fatoority` on npm)
+- Breaking: the constants `FATOORA_CLEARANCE_DISABLED` and `FATOORA_CLEARANCE_ENABLED` are removed. The renewal outcome is an opaque
+  `FatooraRenewalOutcome`.
+- Added: `fatoora_xml_validate_zatca_with_previous_invoice_hash`, without JSON, and one `send` function for each kind of request.
+- Fixed: an empty `{}` for bytes no longer aborts a C++17 program. The archives have `examples/c/external_signing.c`.
+- The Linux archive needs glibc 2.28 instead of 2.38, so it also works on Ubuntu 20.04 and 22.04, Debian 12 and RHEL 8.
 
-#### Added
+### CLI (`fatoora-cli`)
 
-- `package.json` has a top-level `types` field, for tools that do not read the
-  types from `exports`.
-- Signed build provenance, shown on the package's npm page.
-
-#### Changed
-
-- The `license` field is `MIT OR Apache-2.0`, which covers the project's own
-  code. The rules derived from ZATCA's SDK keep their own terms, as before; see
-  `THIRD_PARTY_NOTICES.md` in the package.
-- Declarations no longer let one class stand in for another with the same shape.
-  Passing a `ComplianceCsid` as a `ProductionCsid`, one enum as another, or an
-  arbitrary value as a `PublicKey` is now a compile error. Code that passes
-  look-alike objects, such as test doubles, needs a cast. Runtime behavior is
-  unchanged.
-- An enum's `.value` has its string-literal union type, such as
-  `VatCategoryValue`, instead of `string`. The unions are also exported from
-  `fatoority/raw`.
-
-### Dart / Flutter (`fatoority` on pub.dev)
-
-#### Changed
-
-- The package's `LICENSE` has only the MIT and Apache 2.0 licenses, so pub.dev
-  recognizes them. The third-party notices moved to `NOTICES`, which Flutter's
-  license page shows instead.
+- [What a script has to change](https://docs.fatoority.com/cli/upgrading/0.9/), such as a comparison of signed files.
+- Added: `cert-info --credentials credentials.json --format pem` saves the certificate from ZATCA's response, and never prints the token or the secret.
+- `--help` describes every command.
+- The Linux archive needs glibc 2.28 instead of 2.34.
 
 ## [0.8.0] - 2026-12-24
 

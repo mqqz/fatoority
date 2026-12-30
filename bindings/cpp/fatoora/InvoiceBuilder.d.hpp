@@ -20,6 +20,8 @@ namespace capi { struct AllowanceCharge; }
 class AllowanceCharge;
 namespace capi { struct BindingError; }
 class BindingError;
+namespace capi { struct ChainPosition; }
+class ChainPosition;
 namespace capi { struct FinalizedInvoice; }
 class FinalizedInvoice;
 namespace capi { struct InvoiceBuilder; }
@@ -52,8 +54,20 @@ namespace fatoora {
 class InvoiceBuilder {
 public:
 
+  /**
+   * Add another identifier to the seller that is set.
+   *
+   * It belongs to that seller: setting the seller again replaces it too.
+   * Fails if no seller is set yet.
+   */
   inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> add_seller_identifier(std::string_view value, std::optional<std::string_view> scheme);
 
+  /**
+   * Add another identifier to the buyer that is set.
+   *
+   * It belongs to that buyer: setting the buyer again replaces it too.
+   * Fails if no buyer is set yet.
+   */
   inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> add_buyer_identifier(std::string_view value, std::optional<std::string_view> scheme);
 
   inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> add_vat_breakdown(const fatoora::VatBreakdown& value);
@@ -79,8 +93,21 @@ public:
    */
   inline static diplomat::result<std::unique_ptr<fatoora::InvoiceBuilder>, std::unique_ptr<fatoora::BindingError>> new_with_reference(fatoora::InvoiceTypeKind kind, fatoora::InvoiceSubType subtype, const fatoora::OriginalInvoiceRef& reference, std::string_view reason);
 
+  /**
+   * Sets the reason for a credit or debit note: the first note of every payment means,
+   * as ZATCA wants a note on each one (BR-KSA-17). In other invoices it only goes on the
+   * first payment means. The payment means can be added before or after this call, and
+   * their own notes follow. If a payment means already starts with the same text, it is
+   * not repeated there. Replaces the note of an earlier call and the reason given to the
+   * constructor, but no note of a payment means.
+   */
   inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> set_payment_instruction(std::string_view instruction);
 
+  /**
+   * Sets the prepaid amount, which reduces the amount to pay. Not needed with prepayment
+   * lines: building adds up what they state. An amount that is set, also zero, must be
+   * equal to that sum.
+   */
   inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> set_prepaid_amount(std::string_view amount);
 
   inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> set_payable_rounding_amount(std::string_view amount);
@@ -107,14 +134,34 @@ public:
 
   inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> set_uuid(std::string_view value);
 
+  /**
+   * Sets the issue time: `YYYY-MM-DDTHH:MM:SS` in Riyadh time, or with a final `Z` in
+   * UTC. The invoice states the same clock. Between 00:00 and 03:00 in Riyadh, the UTC
+   * date is the day before, which can be in another tax period. Riyadh time can also end
+   * with `+03:00`; another offset is an error.
+   */
   inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> set_issue_datetime(std::string_view value);
 
   inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> set_currency(std::string_view value);
 
+  /**
+   * Sets the hash of the invoice issued before this one, in Base64. It is not a checksum
+   * of the previous XML file, and the builder does not check it.
+   */
   inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> set_previous_invoice_hash(std::string_view value);
 
   inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> set_invoice_counter(uint64_t value);
 
+  /**
+   * Set the invoice counter and the previous invoice hash together.
+   *
+   * Building fails if either was also set on its own to another value.
+   */
+  inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> set_chain_position(const fatoora::ChainPosition& value);
+
+  /**
+   * Does nothing: every line has its own VAT category.
+   */
   inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> set_vat_category(fatoora::VatCategory value);
 
   inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> set_flags(uint8_t value);

@@ -55,6 +55,9 @@ namespace capi {
     typedef struct fatoora_InvoiceLineItem_item_standard_identifier_result {union {_native::capi::OtherId* ok; _native::capi::BindingError* err;}; bool is_ok;} fatoora_InvoiceLineItem_item_standard_identifier_result;
     fatoora_InvoiceLineItem_item_standard_identifier_result fatoora_InvoiceLineItem_item_standard_identifier(const _native::capi::InvoiceLineItem* self);
 
+    typedef struct fatoora_InvoiceLineItem_prepayment_result {union {_native::capi::InvoiceLineItem* ok; _native::capi::BindingError* err;}; bool is_ok;} fatoora_InvoiceLineItem_prepayment_result;
+    fatoora_InvoiceLineItem_prepayment_result fatoora_InvoiceLineItem_prepayment(_native::diplomat::capi::DiplomatStringView description, const _native::capi::OriginalInvoiceRef* reference, const _native::capi::VatBreakdown* paid);
+
     typedef struct fatoora_InvoiceLineItem_with_document_reference_result {union {_native::capi::InvoiceLineItem* ok; _native::capi::BindingError* err;}; bool is_ok;} fatoora_InvoiceLineItem_with_document_reference_result;
     fatoora_InvoiceLineItem_with_document_reference_result fatoora_InvoiceLineItem_with_document_reference(const _native::capi::InvoiceLineItem* self, const _native::capi::OriginalInvoiceRef* reference);
 
@@ -109,6 +112,9 @@ namespace capi {
     bool fatoora_InvoiceLineItem_has_tax_total(const _native::capi::InvoiceLineItem* self);
 
     bool fatoora_InvoiceLineItem_has_gross_amount(const _native::capi::InvoiceLineItem* self);
+
+    typedef struct fatoora_InvoiceLineItem_gross_amount_result { bool is_ok;} fatoora_InvoiceLineItem_gross_amount_result;
+    fatoora_InvoiceLineItem_gross_amount_result fatoora_InvoiceLineItem_gross_amount(const _native::capi::InvoiceLineItem* self, _native::diplomat::capi::DiplomatWrite* write);
 
     _native::capi::VatCategory fatoora_InvoiceLineItem_vat_category(const _native::capi::InvoiceLineItem* self);
 
@@ -208,6 +214,13 @@ inline _native::diplomat::result<_native::diplomat::maybe_null<std::unique_ptr<_
 inline _native::diplomat::result<_native::diplomat::maybe_null<std::unique_ptr<_native::OtherId>>, std::unique_ptr<_native::BindingError>> _native::InvoiceLineItem::item_standard_identifier() const {
     auto result = _native::capi::fatoora_InvoiceLineItem_item_standard_identifier(this->AsFFI());
     return result.is_ok ? _native::diplomat::result<_native::diplomat::maybe_null<std::unique_ptr<_native::OtherId>>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<_native::diplomat::maybe_null<std::unique_ptr<_native::OtherId>>>(std::unique_ptr<_native::OtherId>(_native::OtherId::FromFFI(result.ok)))) : _native::diplomat::result<_native::diplomat::maybe_null<std::unique_ptr<_native::OtherId>>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
+}
+
+inline _native::diplomat::result<std::unique_ptr<_native::InvoiceLineItem>, std::unique_ptr<_native::BindingError>> _native::InvoiceLineItem::prepayment(std::string_view description, const _native::OriginalInvoiceRef& reference, const _native::VatBreakdown& paid) {
+    auto result = _native::capi::fatoora_InvoiceLineItem_prepayment({description.data(), description.size()},
+        reference.AsFFI(),
+        paid.AsFFI());
+    return result.is_ok ? _native::diplomat::result<std::unique_ptr<_native::InvoiceLineItem>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::unique_ptr<_native::InvoiceLineItem>>(std::unique_ptr<_native::InvoiceLineItem>(_native::InvoiceLineItem::FromFFI(result.ok)))) : _native::diplomat::result<std::unique_ptr<_native::InvoiceLineItem>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
 }
 
 inline _native::diplomat::result<std::unique_ptr<_native::InvoiceLineItem>, std::unique_ptr<_native::BindingError>> _native::InvoiceLineItem::with_document_reference(const _native::OriginalInvoiceRef& reference) const {
@@ -399,6 +412,21 @@ inline bool _native::InvoiceLineItem::has_tax_total() const {
 inline bool _native::InvoiceLineItem::has_gross_amount() const {
     auto result = _native::capi::fatoora_InvoiceLineItem_has_gross_amount(this->AsFFI());
     return result;
+}
+
+inline std::optional<std::string> _native::InvoiceLineItem::gross_amount() const {
+    std::string output;
+    _native::diplomat::capi::DiplomatWrite write = _native::diplomat::WriteFromString(output);
+    auto result = _native::capi::fatoora_InvoiceLineItem_gross_amount(this->AsFFI(),
+        &write);
+    return result.is_ok ? std::optional<std::string>(std::move(output)) : std::nullopt;
+}
+template<typename W>
+inline std::optional<std::monostate> _native::InvoiceLineItem::gross_amount_write(W& writeable) const {
+    _native::diplomat::capi::DiplomatWrite write = _native::diplomat::WriteTrait<W>::Construct(writeable);
+    auto result = _native::capi::fatoora_InvoiceLineItem_gross_amount(this->AsFFI(),
+        &write);
+    return result.is_ok ? std::optional<std::monostate>(std::monostate()) : std::nullopt;
 }
 
 inline _native::VatCategory _native::InvoiceLineItem::vat_category() const {

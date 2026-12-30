@@ -21,8 +21,7 @@ export class InvoiceSigner {
 
     #internalConstructor(symbol, ptr, selfEdge) {
         if (symbol !== diplomatRuntime.internalConstructor) {
-            console.error("InvoiceSigner is an Opaque type. You cannot call its constructor.");
-            return;
+            throw new TypeError("InvoiceSigner has no public constructor; use InvoiceSigner.create, InvoiceSigner.fromPem or InvoiceSigner.fromDer");
         }
         this.#ptr = ptr;
         this.#selfEdge = selfEdge;
@@ -99,7 +98,7 @@ export class InvoiceSigner {
         const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
 
 
-        const result = wasm.fatoora_InvoiceSigner_new(diplomatReceive.buffer, certificate instanceof Certificate ? certificate.ffiValue : typeError('certificate', 'Certificate'), key instanceof SigningKey ? key.ffiValue : typeError('key', 'SigningKey'));
+        const result = wasm.fatoora_InvoiceSigner_new(diplomatReceive.buffer, certificate instanceof Certificate ? certificate.ffiValue : diplomatRuntime.typeError('certificate', 'Certificate'), key instanceof SigningKey ? key.ffiValue : diplomatRuntime.typeError('key', 'SigningKey'));
 
         try {
             if (!diplomatReceive.resultFlag) {
@@ -132,17 +131,20 @@ export class InvoiceSigner {
     }
 
     /**
-     * `sign` with the host's current time (RFC 3339) for the certificate
-     * validity check; JavaScript supplies it, as WASM has no clock.
+     * `sign` at a time that you give (RFC 3339) instead of the time of the system
+     * clock. The certificate must be valid at that time, and it is the signing time in
+     * the invoice. For an application that decides with another clock, such as its
+     * database, and for tests. JavaScript's `sign` passes the time of the host,
+     * because WASM has no clock.
      */
-    signAt(invoice, hostTime) {
+    signAt(invoice, signingTime) {
         let functionCleanupArena = new diplomatRuntime.CleanupArena();
 
-        const hostTimeSlice = functionCleanupArena.alloc(diplomatRuntime.DiplomatBuf.sliceWrapper(wasm, diplomatRuntime.DiplomatBuf.str8(wasm, hostTime)));
+        const signingTimeSlice = functionCleanupArena.alloc(diplomatRuntime.DiplomatBuf.sliceWrapper(wasm, diplomatRuntime.DiplomatBuf.str8(wasm, signingTime)));
         const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
 
 
-        const result = wasm.fatoora_InvoiceSigner_sign_at(diplomatReceive.buffer, this.ffiValue, invoice instanceof FinalizedInvoice ? invoice.ffiValue : typeError('invoice', 'FinalizedInvoice'), hostTimeSlice.ptr);
+        const result = wasm.fatoora_InvoiceSigner_sign_at(diplomatReceive.buffer, this.ffiValue, invoice instanceof FinalizedInvoice ? invoice.ffiValue : diplomatRuntime.typeError('invoice', 'FinalizedInvoice'), signingTimeSlice.ptr);
 
         try {
             if (!diplomatReceive.resultFlag) {
@@ -161,20 +163,23 @@ export class InvoiceSigner {
     }
 
     /**
-     * `sign_xml` with the host's current time (RFC 3339) for the certificate
-     * validity check; JavaScript supplies it, as WASM has no clock.
+     * `sign_xml` at a time that you give (RFC 3339) instead of the time of the system
+     * clock. The certificate must be valid at that time, and it is the signing time in
+     * the invoice. For an application that decides with another clock, such as its
+     * database, and for tests. JavaScript's `sign_xml` passes the time of the host,
+     * because WASM has no clock.
      */
-    signXmlAt(xml, hostTime) {
+    signXmlAt(xml, signingTime) {
         let functionCleanupArena = new diplomatRuntime.CleanupArena();
 
         const xmlSlice = functionCleanupArena.alloc(diplomatRuntime.DiplomatBuf.sliceWrapper(wasm, diplomatRuntime.DiplomatBuf.str8(wasm, xml)));
-        const hostTimeSlice = functionCleanupArena.alloc(diplomatRuntime.DiplomatBuf.sliceWrapper(wasm, diplomatRuntime.DiplomatBuf.str8(wasm, hostTime)));
+        const signingTimeSlice = functionCleanupArena.alloc(diplomatRuntime.DiplomatBuf.sliceWrapper(wasm, diplomatRuntime.DiplomatBuf.str8(wasm, signingTime)));
         const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
 
         const write = new diplomatRuntime.DiplomatWriteBuf(wasm);
 
 
-        const result = wasm.fatoora_InvoiceSigner_sign_xml_at(diplomatReceive.buffer, this.ffiValue, xmlSlice.ptr, hostTimeSlice.ptr, write.buffer);
+        const result = wasm.fatoora_InvoiceSigner_sign_xml_at(diplomatReceive.buffer, this.ffiValue, xmlSlice.ptr, signingTimeSlice.ptr, write.buffer);
 
         try {
             if (!diplomatReceive.resultFlag) {

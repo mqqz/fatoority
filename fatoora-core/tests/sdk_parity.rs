@@ -1,7 +1,7 @@
 //! Mandatory offline compatibility checks; maintenance capture lives in scripts/sdk_parity.py.
 mod common;
 use base64ct::{Base64, Encoding};
-use fatoora_core::invoice::{hash_xml, validation::Validator};
+use fatoora_core::invoice::{compute_invoice_hash, validation::Validator};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::{fs, path::PathBuf};
@@ -25,7 +25,7 @@ fn corpus_integrity_and_required_inventory() {
     for (path, expected) in m["artifacts"].as_object().unwrap() {
         let bytes = fs::read(root().join(path)).unwrap_or_else(|e| panic!("{path}: {e}"));
         assert_eq!(
-            format!("{:x}", Sha256::digest(&bytes)),
+            checks::sha256_hex(&bytes),
             expected.as_str().unwrap(),
             "{path}"
         );
@@ -193,7 +193,11 @@ fn hashes_canonical_bytes_and_xsd_match_official_sdk() {
         let expected: Value =
             serde_json::from_slice(&fs::read(dir.join("expected.json")).unwrap()).unwrap();
         if let Some(hash) = expected["hash"].as_str() {
-            assert_eq!(hash_xml(&xml).unwrap().as_str(), hash, "hash {id}");
+            assert_eq!(
+                compute_invoice_hash(&xml).unwrap().as_str(),
+                hash,
+                "hash {id}"
+            );
             let canonical = fs::read(dir.join("canonical.xml")).unwrap();
             assert_eq!(
                 Base64::encode_string(&Sha256::digest(canonical)),
@@ -545,7 +549,7 @@ fn excluded_subtree_content_does_not_change_hash() {
         let expected: Value =
             serde_json::from_slice(&fs::read(dir.join("expected.json")).unwrap()).unwrap();
         assert_eq!(
-            hash_xml(&changed).unwrap().as_str(),
+            compute_invoice_hash(&changed).unwrap().as_str(),
             expected["hash"].as_str().unwrap()
         );
     }
@@ -560,10 +564,12 @@ fn serialized_export_self_billing_is_rejected_like_the_sdk() {
         evaluated_at: Some("2026-09-24T12:00:00Z".parse().unwrap()),
         ..Default::default()
     };
+    let mut checked = 0;
     for (id, invoice) in common::parity_invoices() {
         if !matches!(id, "standard-invoice" | "export-self-billed") {
             continue;
         }
+        checked += 1;
         let evidence = fs::read_to_string(
             root()
                 .with_file_name("sdk-parity-typed")
@@ -588,6 +594,7 @@ fn serialized_export_self_billing_is_rejected_like_the_sdk() {
         );
         assert!(!report.is_valid());
     }
+    assert_eq!(checked, 2);
 }
 
 #[test]
@@ -624,7 +631,7 @@ fn typed_capture_inventory_and_checksums_are_required_offline() {
     for (path, expected) in m["artifacts"].as_object().unwrap() {
         let bytes = fs::read(directory.join(path)).unwrap_or_else(|e| panic!("{path}: {e}"));
         assert_eq!(
-            format!("{:x}", Sha256::digest(bytes)),
+            checks::sha256_hex(&bytes),
             expected.as_str().unwrap(),
             "{path}"
         );

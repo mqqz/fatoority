@@ -186,9 +186,36 @@ public partial class InvoiceRequest: IDisposable
     }
 
     /// <exception cref="FatooraException"></exception>
+    public InvoiceOperation Operation
+    {
+        get
+        {
+            unsafe
+            {
+                BorrowLease<Raw.InvoiceRequest>? selfLease = null;
+                try
+                {
+                    selfLease = _diplomatHandle.Lease(BorrowKind.Shared);
+                    var result = Raw.InvoiceRequest.Operation(selfLease!.Ptr);
+                    if (!result.IsOk)
+                    {
+                        throw FatooraException.FromNative(new BindingError(result.Err));
+                    }
+                    return result.Ok;
+                }
+                finally
+                {
+                    selfLease?.Release();
+                }
+            }
+        }
+    }
+
+    /// <exception cref="FatooraException"></exception>
     /// <returns>
     /// A <c>ValidationResponse</c> allocated on Rust side.
     /// </returns>
+    [Obsolete("Decode the whole HTTP response. A status and a body do not say if a part is missing, or how long to wait.")]
     public ValidationResponse Decode(ushort status, byte[] body)
     {
         unsafe
@@ -211,6 +238,36 @@ public partial class InvoiceRequest: IDisposable
             finally
             {
                 selfLease?.Release();
+            }
+        }
+    }
+
+    /// <exception cref="FatooraException"></exception>
+    /// <returns>
+    /// A <c>ValidationResponse</c> allocated on Rust side.
+    /// </returns>
+    public ValidationResponse DecodeResponse(ZatcaHttpResponse response)
+    {
+        unsafe
+        {
+            if (response == null) throw new ArgumentNullException(nameof(response));
+            BorrowLease<Raw.InvoiceRequest>? selfLease = null;
+            BorrowLease<Raw.ZatcaHttpResponse>? responseLease = null;
+            try
+            {
+                selfLease = _diplomatHandle.Lease(BorrowKind.Shared);
+                responseLease = response._diplomatHandle.Lease(BorrowKind.Shared);
+                var result = Raw.InvoiceRequest.DecodeResponse(selfLease!.Ptr, responseLease!.Ptr);
+                if (!result.IsOk)
+                {
+                    throw FatooraException.FromNative(new BindingError(result.Err));
+                }
+                return new ValidationResponse(result.Ok);
+            }
+            finally
+            {
+                selfLease?.Release();
+                responseLease?.Release();
             }
         }
     }

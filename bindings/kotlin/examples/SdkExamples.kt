@@ -15,11 +15,7 @@ object SdkExamples {
 
     // --8<-- [start:signing]
     fun signInvoice(xml: String, certificatePem: String, keyPem: String): String =
-        InvoiceSigner.fromPem(certificatePem, keyPem).use { signer ->
-            FinalizedInvoice.fromXml(xml).use { invoice ->
-                signer.sign(invoice).use { signed -> signed.intoXml() }
-            }
-        }
+        InvoiceSigner.fromPem(certificatePem, keyPem).use { signer -> signer.signXml(xml) }
     // --8<-- [end:signing]
 
     // --8<-- [start:external-signing]
@@ -32,9 +28,9 @@ object SdkExamples {
     // --8<-- [end:external-signing]
 
     // --8<-- [start:validation]
-    fun validateInvoice(xml: String, optionsJson: String? = null): Boolean =
-        Xml.validateZatca(xml, optionsJson).use { report -> report.isValid }
-    // The report also exposes isComplete, stage(i) findings and toJson().
+    fun validateInvoice(xml: String, previousHash: String): Boolean =
+        Xml.validateZatca(xml, ZatcaValidationOptions(previousInvoiceHash = previousHash)).use { report -> report.isValid }
+    // The report also has isComplete, the findings of its stages and toJson().
     // --8<-- [end:validation]
 
     // --8<-- [start:qr]
@@ -64,7 +60,7 @@ object SdkExamples {
             ZatcaClient.create(config).use { client ->
                 ProductionCsid.create(Environment.Production, null, token, secret).use { credentials ->
                     SignedInvoice.fromXml(signedXml).use { invoice ->
-                        client.reportSimplifiedInvoiceAsync(invoice, credentials, ClearanceMode.Disabled, "en").use { response ->
+                        client.reportSimplifiedInvoiceAsync(invoice, credentials, "en").use { response ->
                             response.ensureAccepted()
                         }
                     }

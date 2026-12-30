@@ -1,6 +1,6 @@
 use super::*;
+use crate::invoice::sign::sha256_hex;
 use serde_json::Value;
-use sha2::{Digest, Sha256};
 use std::path::Path;
 
 // Primitive contracts use deliberately incomplete XML and isolate the original
@@ -242,7 +242,7 @@ fn fixture_root() -> &'static Path {
 fn rule_metadata_matches_the_pinned_source_assertion_sites() {
     let bytes = std::fs::read(fixture_root().join("catalog.json")).unwrap();
     assert_eq!(
-        format!("{:x}", Sha256::digest(&bytes)),
+        sha256_hex(&bytes),
         std::fs::read_to_string(fixture_root().join("catalog.sha256"))
             .unwrap()
             .trim()
@@ -283,6 +283,74 @@ fn rule_metadata_matches_the_pinned_source_assertion_sites() {
             site["severity"],
             serde_json::to_value(rule.severity).unwrap()
         );
+    }
+}
+
+/// Whether an XPath test looks at its context: it has a path that starts neither with `/` nor
+/// with a variable that the test itself binds.
+fn looks_at_its_context(test: &str) -> bool {
+    use regex::Regex;
+    // Text, and predicates, which are about the nodes of the path before them.
+    let test = Regex::new("'[^']*'").unwrap().replace_all(test, "");
+    let test = Regex::new(r"\[[^\[\]]*\]").unwrap().replace_all(&test, "");
+    let bound = Regex::new(r"(?:every|some)\s+(\$[\w-]+)\s+in\s").unwrap();
+    let bound: Vec<_> = bound
+        .captures_iter(&test)
+        .map(|found| found[1].to_owned())
+        .collect();
+    let starts = Regex::new(r"(^|[^/\w.:-])(\$[\w-]+|@[\w:-]+|\w[\w-]*:[\w*-]+|\*|\.)").unwrap();
+    starts.captures_iter(&test).any(|found| {
+        let after = &test[found.get(0).unwrap().end()..];
+        !bound.iter().any(|variable| *variable == found[2]) && !after.starts_with('(')
+    })
+}
+
+#[test]
+fn only_a_test_that_the_catalog_has_for_the_whole_document_is_shared() {
+    let catalog: Value =
+        serde_json::from_slice(&std::fs::read(fixture_root().join("catalog.json")).unwrap())
+            .unwrap();
+    let looks_at_context = |rule: &metadata::Rule| {
+        let sources = catalog["sources"].as_array().unwrap();
+        let mut sites = sources
+            .iter()
+            .flat_map(|source| source["assertions"].as_array().unwrap());
+        let site = sites.find(|site| site["site"] == rule.site).unwrap();
+        // An `if` around the assertion counts too. A rule without one always fails.
+        let steps = site["control_flow"].as_array().unwrap();
+        let mut tests = steps.iter().filter_map(|step| {
+            let tag = step["tag"].as_str().unwrap();
+            tag.ends_with("}if")
+                .then(|| step["attributes"]["test"].as_str().unwrap())
+        });
+        tests.any(looks_at_its_context)
+    };
+    let shared: Vec<_> = metadata::RULES
+        .iter()
+        .filter(|rule| rule.check.ignores_context())
+        .collect();
+    assert!(shared.len() > 30, "{}", shared.len());
+    for rule in shared {
+        assert!(!looks_at_context(rule), "{}", rule.site);
+    }
+    // Rules of the same modules that would give wrong findings if they were shared.
+    for site in [
+        "ksa:037:BR-KSA-F-08",
+        "ksa:038:BR-KSA-F-09",
+        "ksa:039:BR-KSA-F-12",
+        "ksa:040:BR-KSA-F-13",
+        "ksa:042:BR-KSA-F-07",
+        "ksa:043:BR-KSA-F-10",
+        "ksa:044:BR-KSA-F-11",
+        "ksa:045:BR-KSA-F-06-C4",
+        "ksa:048:BR-KSA-F-06-C7",
+        "ksa:049:BR-KSA-F-06-C6",
+        "ksa:086:BR-KSA-F-06-C22",
+        "ksa:092:BR-KSA-07",
+    ] {
+        let mut rules = metadata::RULES.iter();
+        let rule = rules.find(|rule| rule.site == site).unwrap();
+        assert!(looks_at_context(rule), "{site}");
     }
 }
 
@@ -336,6 +404,50 @@ fn frozen_sdk_exemption_mutations_match_implemented_rules() {
     assert_frozen_corpus("ksa-exemptions", 24);
 }
 
+/// `SDK-CURRENCY-001`: the SDK reads a `currencyID` as a regular expression, and we refuse one
+/// with a special character. In each case the report is then complete and has `BR-KSA-CL-02`.
+const REFUSED_CURRENCY_PATTERNS: [&str; 11] = [
+    // The expression matches SAR, so the SDK has no finding of this rule.
+    "amount-block",
+    "amount-class",
+    "amount-dot",
+    "amount-empty-capture",
+    "amount-noncapture",
+    "amount-word",
+    "amount-xml-name",
+    // The expression is invalid, so the SDK stops without Saudi findings.
+    "invalid-pattern-backref",
+    "invalid-pattern-bracket",
+    "invalid-pattern-lookahead",
+    "invalid-pattern-possessive",
+];
+
+fn assert_refused_currency_pattern(id: &str, input: &str, expected: &Value) {
+    let sdk = |source: &str| -> std::collections::BTreeSet<_> {
+        expected["findings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|f| f["source"] == source)
+            .map(|f| f["code"].as_str().unwrap())
+            .collect()
+    };
+    let report = super::evaluate(input, &context()).unwrap();
+    assert!(report.is_complete(), "{id}");
+    let native = report
+        .stages
+        .iter()
+        .map(|s| s.findings.iter().map(|f| f.code).collect())
+        .collect::<Vec<std::collections::BTreeSet<_>>>();
+    assert_eq!(native[0], sdk("en"), "{id}");
+    assert_eq!(
+        native[1],
+        ["BR-KSA-15", "BR-KSA-19", "BR-KSA-69", "BR-KSA-CL-02"].into(),
+        "{id}"
+    );
+    assert!(!sdk("ksa").contains("BR-KSA-CL-02"), "{id}");
+}
+
 fn assert_frozen_corpus(family: &str, expected_cases: usize) {
     let corpus = fixture_root().join(family);
     let manifest: Value =
@@ -344,12 +456,9 @@ fn assert_frozen_corpus(family: &str, expected_cases: usize) {
     assert_eq!(manifest["cases"].as_array().unwrap().len(), expected_cases);
     for (path, checksum) in manifest["artifacts"].as_object().unwrap() {
         let bytes = std::fs::read(corpus.join(path)).unwrap();
-        assert_eq!(
-            format!("{:x}", Sha256::digest(bytes)),
-            checksum.as_str().unwrap(),
-            "{path}"
-        );
+        assert_eq!(sha256_hex(&bytes), checksum.as_str().unwrap(), "{path}");
     }
+    let mut refused = 0;
     for case in manifest["cases"].as_array().unwrap() {
         let id = case["id"].as_str().unwrap();
         let directory = corpus.join("cases").join(id);
@@ -358,6 +467,11 @@ fn assert_frozen_corpus(family: &str, expected_cases: usize) {
             &std::fs::read_to_string(directory.join("expected.json")).unwrap(),
         )
         .unwrap();
+        if family == "ksa-currency" && REFUSED_CURRENCY_PATTERNS.contains(&id) {
+            assert_refused_currency_pattern(id, &input, &expected);
+            refused += 1;
+            continue;
+        }
         // SDK transform failures discard the source's findings. They are not
         // evidence of a successful run with zero rule violations. Every pinned
         // site is implemented, so native execution must fail for those cases.
@@ -428,6 +542,9 @@ fn assert_frozen_corpus(family: &str, expected_cases: usize) {
         }
         assert_eq!(observed, wanted, "{id}");
         assert_eq!(report.is_complete(), unavailable_sources.is_empty());
+    }
+    if family == "ksa-currency" {
+        assert_eq!(refused, REFUSED_CURRENCY_PATTERNS.len());
     }
 }
 
@@ -652,8 +769,8 @@ fn native_occurrences_preserve_details_coalesced_by_the_sdk_cli() {
             "BR-KSA-F-06-C19",
             2,
         ),
-        ("vat", "round-1.005-0.99", "BR-KSA-84", 4),
-        ("ksa-adjustments", "tax-percent-100.00", "BR-KSA-84", 5),
+        ("vat", "round-1.005-0.99", "BR-KSA-84", 1),
+        ("ksa-adjustments", "tax-percent-100.00", "BR-KSA-84", 1),
         ("ksa-fields", "subtotal-total-repeated", "BR-KSA-69", 2),
     ] {
         let directory = fixture_root().join(family).join("cases").join(id);
@@ -717,7 +834,7 @@ fn frozen_sdk_date_mutations_match_implemented_rules() {
 
 #[test]
 fn frozen_sdk_date_cast_mutations_match_implemented_rules() {
-    assert_frozen_corpus("ksa-date-casts", 10);
+    assert_frozen_corpus("ksa-date-casts", 14);
 }
 
 #[test]

@@ -5,7 +5,7 @@ use super::{
     structural::has_transaction,
     xml::{CAC, CBC, Name, NodeId, UBL, XmlView, a, b, normalize_space},
 };
-use std::sync::LazyLock;
+use std::{collections::HashSet, sync::LazyLock};
 
 #[derive(Debug, Clone, Copy)]
 pub(super) enum KsaBuyerCheck {
@@ -99,20 +99,19 @@ impl KsaBuyerCheck {
                 b("CompanyID"),
             ]),
             _ => {
+                let is_invoice = matches!(self, SupplyDate)
+                    && xml.is(0, UBL, "Invoice")
+                    && xml
+                        .path(0, &[b("InvoiceTypeCode")])
+                        .iter()
+                        .any(|&t| xml.node(t).text == "388");
                 let types = xml
                     .all(CBC, "InvoiceTypeCode")
                     .into_iter()
                     .filter(|&n| {
                         let name = xml.attribute(n, "", "name").unwrap_or("");
                         match self {
-                            SupplyDate => {
-                                name.starts_with("01")
-                                    && xml.is(0, UBL, "Invoice")
-                                    && xml
-                                        .path(0, &[b("InvoiceTypeCode")])
-                                        .iter()
-                                        .any(|&t| xml.node(t).text == "388")
-                            }
+                            SupplyDate => is_invoice && name.starts_with("01"),
                             SimpleBuyer | SimpleFlags | Stamp | SummaryBuyer => {
                                 name.starts_with("02")
                             }
@@ -132,6 +131,21 @@ impl KsaBuyerCheck {
                 }
             }
         }
+    }
+
+    /// Whether the test is about the whole document, and not about its context.
+    pub fn ignores_context(self) -> bool {
+        use KsaBuyerCheck::*;
+        !matches!(
+            self,
+            PaymentCode
+                | NoteReason
+                | NoteReasonLength
+                | NoteReference
+                | NoteReferenceLength
+                | SimpleFlags
+                | ExportSelfBilling
+        )
     }
 
     pub fn passes(self, xml: &XmlView, node: NodeId) -> Result<bool, FailureKind> {
@@ -305,17 +319,20 @@ impl KsaBuyerCheck {
                 if !has_summary(xml) {
                     return Ok(true);
                 }
-                let parties = xml.all_path(&[a("AccountingCustomerParty"), a("Party")]);
+                let parties: HashSet<_> = xml
+                    .all_path(&[a("AccountingCustomerParty"), a("Party")])
+                    .into_iter()
+                    .collect();
                 let names = xml
                     .all_path(&[a("PartyLegalEntity"), b("RegistrationName")])
                     .into_iter()
                     .filter(|&n| {
-                        let mut parent = xml.node(n).parent;
+                        let mut parent = xml.parent(n);
                         while let Some(id) = parent {
                             if parties.contains(&id) {
                                 return true;
                             }
-                            parent = xml.node(id).parent;
+                            parent = xml.parent(id);
                         }
                         false
                     })
@@ -372,9 +389,11 @@ fn transaction(value: &str, summary: bool) -> bool {
     }
 }
 pub(super) fn has_summary(xml: &XmlView) -> bool {
-    xml.elements().any(|(n, _)| {
-        xml.attribute(n, "", "name")
-            .is_some_and(|v| transaction(v, true))
+    xml.once("summary", || {
+        xml.elements().any(|(n, _)| {
+            xml.attribute(n, "", "name")
+                .is_some_and(|v| transaction(v, true))
+        })
     })
 }
 const PAYMENT_CODES: &str = " 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 65 66 67 68 70 74 75 76 77 78 91 92 93 94 95 96 97 ZZZ ";

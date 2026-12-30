@@ -15,11 +15,23 @@ internal partial struct SignedInvoice
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_SignedInvoice_from_file", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatResultSignedInvoiceBindingError FromFile(DiplomatSliceU8 value);
 
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_SignedInvoice_from_submission_json", CallingConvention = CallingConvention.Cdecl)]
+    internal static unsafe extern DiplomatResultSignedInvoiceBindingError FromSubmissionJson(DiplomatSliceU8 json);
+
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_SignedInvoice_data", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatResultInvoiceDataBindingError Data(SignedInvoice* handle);
 
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_SignedInvoice_totals", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatResultInvoiceTotalsBindingError Totals(SignedInvoice* handle);
+
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_SignedInvoice_ensure_chain_position", CallingConvention = CallingConvention.Cdecl)]
+    internal static unsafe extern DiplomatResultVoidBindingError EnsureChainPosition(SignedInvoice* handle, ChainPosition* position);
+
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_SignedInvoice_validate_for_issuance", CallingConvention = CallingConvention.Cdecl)]
+    internal static unsafe extern DiplomatResultLocallyValidatedInvoiceBindingError ValidateForIssuance(SignedInvoice* handle, ChainPosition* position, DiplomatOptionSliceU8 evaluatedAt);
+
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_SignedInvoice_compute_invoice_hash", CallingConvention = CallingConvention.Cdecl)]
+    internal static unsafe extern DiplomatResultVoidBindingError ComputeInvoiceHash(SignedInvoice* handle, DiplomatWrite* writeable);
 
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_SignedInvoice_hash", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatResultVoidBindingError Hash(SignedInvoice* handle, DiplomatWrite* writeable);
@@ -41,6 +53,9 @@ internal partial struct SignedInvoice
 
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_SignedInvoice_to_xml_base64", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatResultVoidBindingError ToXmlBase64(SignedInvoice* handle, DiplomatWrite* writeable);
+
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_SignedInvoice_to_submission_json", CallingConvention = CallingConvention.Cdecl)]
+    internal static unsafe extern DiplomatResultVoidBindingError ToSubmissionJson(SignedInvoice* handle, DiplomatWrite* writeable);
 
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_SignedInvoice_issuer", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatResultVoidBindingError Issuer(SignedInvoice* handle, DiplomatWrite* writeable);

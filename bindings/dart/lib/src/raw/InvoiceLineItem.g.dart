@@ -169,6 +169,25 @@ final class InvoiceLineItem implements ffi.Finalizable {
     return result.union.ok.address == 0 ? null : OtherId._fromFfi(result.union.ok, []);
   }
 
+  /// Creates the line that deducts an invoice for an advance payment. ZATCA requires the ID,
+  /// issue date and issue time of that invoice; its document type code is set to `386`.
+  /// `paid` is the amount before VAT and the VAT that it states; a rate that it omits is
+  /// stated as zero. The line itself is zero, and has the VAT category and rate of `paid`. If
+  /// the advance invoice has more VAT categories or rates, start with one that this invoice
+  /// also sells, and add the others as further tax subtotals of the line. Building the
+  /// invoice adds up the prepaid amount.
+  ///
+  /// Throws [BindingError] on failure.
+  static InvoiceLineItem prepayment(String description, OriginalInvoiceRef reference, VatBreakdown paid) {
+    final temp = _FinalizedArena();
+    final result = _fatoora_InvoiceLineItem_prepayment(description._utf8AllocIn(temp.arena), reference._ffi, paid._ffi);
+    temp.release();
+    if (!result.isOk) {
+      throw BindingError._fromFfi(result.union.err, []);
+    }
+    return InvoiceLineItem._fromFfi(result.union.ok, []);
+  }
+
   ///
   ///
   /// Throws [BindingError] on failure.
@@ -376,6 +395,18 @@ final class InvoiceLineItem implements ffi.Finalizable {
     return result;
   }
 
+  /// The line amount with VAT (KSA-12, `cbc:RoundingAmount`), as the XML states it: the
+  /// total amount plus the VAT amount. Absent if the line leaves it out of the XML.
+  String? grossAmount() {
+    final write = _Write();
+    final result = _fatoora_InvoiceLineItem_gross_amount(_ffi, write._ffi);
+    if (!result.isOk) {
+      write.discard();
+      return null;
+    }
+    return write.finalize();
+  }
+
   VatCategory vatCategory() {
     final result = _fatoora_InvoiceLineItem_vat_category(_ffi);
     return VatCategory.values[result];
@@ -460,6 +491,12 @@ external _ResultOpaqueOpaque _fatoora_InvoiceLineItem_item_buyer_identifier(ffi.
 @ffi.Native<_ResultOpaqueOpaque Function(ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_InvoiceLineItem_item_standard_identifier')
 // ignore: non_constant_identifier_names
 external _ResultOpaqueOpaque _fatoora_InvoiceLineItem_item_standard_identifier(ffi.Pointer<ffi.Opaque> self);
+
+// ignore: experimental_member_use
+@meta.RecordUse()
+@ffi.Native<_ResultOpaqueOpaque Function(_SliceUtf8, ffi.Pointer<ffi.Opaque>, ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_InvoiceLineItem_prepayment')
+// ignore: non_constant_identifier_names
+external _ResultOpaqueOpaque _fatoora_InvoiceLineItem_prepayment(_SliceUtf8 description, ffi.Pointer<ffi.Opaque> reference, ffi.Pointer<ffi.Opaque> paid);
 
 // ignore: experimental_member_use
 @meta.RecordUse()
@@ -580,6 +617,12 @@ external bool _fatoora_InvoiceLineItem_has_tax_total(ffi.Pointer<ffi.Opaque> sel
 @ffi.Native<ffi.Bool Function(ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_InvoiceLineItem_has_gross_amount')
 // ignore: non_constant_identifier_names
 external bool _fatoora_InvoiceLineItem_has_gross_amount(ffi.Pointer<ffi.Opaque> self);
+
+// ignore: experimental_member_use
+@meta.RecordUse()
+@ffi.Native<_ResultVoidVoid Function(ffi.Pointer<ffi.Opaque>, ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_InvoiceLineItem_gross_amount')
+// ignore: non_constant_identifier_names
+external _ResultVoidVoid _fatoora_InvoiceLineItem_gross_amount(ffi.Pointer<ffi.Opaque> self, ffi.Pointer<ffi.Opaque> write);
 
 // ignore: experimental_member_use
 @meta.RecordUse()

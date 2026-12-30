@@ -1,6 +1,7 @@
 """Routing regressions for workflow-level path filters (no GitHub credentials)."""
 from pathlib import Path
 import re
+import runpy
 import subprocess
 import unittest
 
@@ -74,8 +75,7 @@ class WorkflowPaths(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertEqual(selected(path), {'docs'})
                 self.assertEqual(selected(path, 'push'), {'docs'})
-        for path in ['CONTRIBUTING.md', 'README.md', 'CHANGELOG.md', 'bindings/js/README.md',
-                     'bindings/dart/CHANGELOG.md', 'bindings/kotlin/DEVELOPMENT.md']:
+        for path in ['CONTRIBUTING.md', 'bindings/js/README.md', 'bindings/python/README.md']:
             with self.subTest(path=path):
                 self.assertEqual(selected(path), set())
         # Packaged notices are content, not documentation.
@@ -93,7 +93,7 @@ class WorkflowPaths(unittest.TestCase):
             'scripts/package_dart.py': {'dart', 'rust'},
             'scripts/package_dotnet.py': {'dotnet', 'rust'},
             'scripts/build_kotlin.py': {'kotlin', 'rust'},
-            'scripts/check_dotnet_linux.py': {'dart', 'dotnet', 'kotlin', 'rust'},
+            'scripts/check_dotnet_linux.py': {'dart', 'dotnet', 'kotlin', 'release', 'rust'},
             'scripts/check_wasm_size.py': {'javascript', 'rust'},
             'fuzz/seeds/xml_parse/malformed.xml': {'fuzz'},
         }
@@ -122,7 +122,6 @@ class WorkflowPaths(unittest.TestCase):
         # rust.yml runs scripts/check_release.py for every package, so a version
         # in one manifest does not have to start the other packages.
         for path, package in {
-            'fatoora-cli/Cargo.toml': 'release',
             'fuzz/Cargo.lock': 'fuzz',
             'scripts/xsd-compat/Cargo.lock': None,
             'bindings/python/pyproject.toml': 'python', 'bindings/python/uv.lock': 'python',
@@ -133,11 +132,20 @@ class WorkflowPaths(unittest.TestCase):
         }.items():
             with self.subTest(path=path):
                 self.assertEqual(selected(path), {'rust', package} - {None})
+        # release/* branches always change this one, and run the release and local example jobs.
+        self.assertEqual(selected('fatoora-cli/Cargo.toml'), {'rust', 'release', 'docs'})
         steps = [step.get('run', '') for step in WORKFLOWS['rust']['jobs']['coverage']['steps']
                  if 'if' not in step]
         self.assertIn('python3 scripts/check_release.py', steps)
         for path in ['Cargo.toml', 'Cargo.lock']:
             self.assertTrue({'rust', 'release', 'dart', 'kotlin', 'dotnet', 'python', 'javascript'} <= selected(path))
+
+    def test_versions_in_texts_start_only_the_light_check(self):
+        namespace = runpy.run_path(str(ROOT / 'scripts/check_release.py'))
+        for path in [*namespace['CHANGELOGS'], *namespace['INSTALL_GUIDES']]:
+            for event in ('pull_request', 'push'):
+                with self.subTest(path=path, event=event):
+                    self.assertEqual(selected(path, event), {'workflow-checks'})
 
     def test_generated_bindings_reach_the_combined_check(self):
         for path in [
@@ -253,9 +261,12 @@ class WorkflowPaths(unittest.TestCase):
             sample = path.replace('**', 'file').replace('*', 'x')
             self.assertIn('rust', selected(sample), path)
         for path in ['fatoora-core/src/api.rs', 'fatoora-core/tests/csr.rs', 'fatoora-cli/src/main.rs',
-                     'docs/assets/examples/certificate.pem', 'docs/assets/examples/rust/external-signing.rs']:
+                     'docs/assets/examples/certificate.pem', 'docs/assets/examples/rust/external-signing.rs',
+                     'docs/assets/examples/sdk/rust/axum.rs', 'docs/assets/examples/journey/rust/src/main.rs',
+                     'docs/assets/examples/journey/input.json']:
             self.assertTrue(included(path, crates), path)
-        for path in ['scripts/build_js.py', 'bindings/js/package.json', 'bindings/c/fatoora.h']:
+        for path in ['scripts/build_js.py', 'bindings/js/package.json', 'bindings/c/fatoora.h',
+                     'docs/assets/examples/sdk/python/main.py', 'docs/assets/examples/journey/java/pom.xml']:
             self.assertFalse(included(path, crates), path)
 
     def test_full_matrix_runs_before_every_publication(self):
@@ -339,6 +350,14 @@ class WorkflowPaths(unittest.TestCase):
             self.assertEqual(WORKFLOWS[name]['on']['push']['tags'], ['v*'])
             self.assertNotIn('paths', WORKFLOWS[name]['on']['workflow_dispatch'] or {})
         self.assertNotIn('branches', WORKFLOWS['release']['on']['push'])
+
+    def test_local_examples_run_before_a_release_only(self):
+        job = WORKFLOWS['docs']['jobs']['local-examples']
+        self.assertEqual(job['if'], "github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'release/')")
+        namespace = runpy.run_path(str(ROOT / 'scripts/check_docs_examples.py'))
+        command = job['steps'][-1]['run'].split('--language ')
+        self.assertIn('--local', command[0])
+        self.assertEqual(set(command[1].split()), set(namespace['LANGUAGES']))
 
     def test_docs_deploy_is_not_available_to_pull_requests(self):
         workflow = WORKFLOWS['docs']

@@ -57,6 +57,40 @@ public partial class ValidationResponse: IDisposable
         }
     }
 
+    /// <summary>
+    /// Decode the response to <paramref name="operation"/>, for example one stored before a restart, with
+    /// <see cref="ZatcaHttpResponse.Create"/>. The result is the same as from the client or the prepared
+    /// request. A status or operation inside the body is ignored. An incomplete response is never
+    /// accepted and never a duplicate: it is a <see cref="NetworkException"/> if the body matters.
+    /// </summary>
+    /// <exception cref="FatooraException"></exception>
+    /// <returns>
+    /// A <c>ValidationResponse</c> allocated on Rust side.
+    /// </returns>
+    public static ValidationResponse DecodeResponse(InvoiceOperation operation, ZatcaHttpResponse response)
+    {
+        if (!Enum.IsDefined(operation)) throw new ArgumentOutOfRangeException(nameof(operation));
+        unsafe
+        {
+            if (response == null) throw new ArgumentNullException(nameof(response));
+            BorrowLease<Raw.ZatcaHttpResponse>? responseLease = null;
+            try
+            {
+                responseLease = response._diplomatHandle.Lease(BorrowKind.Shared);
+                var result = Raw.ValidationResponse.DecodeResponse(operation, responseLease!.Ptr);
+                if (!result.IsOk)
+                {
+                    throw FatooraException.FromNative(new BindingError(result.Err));
+                }
+                return new ValidationResponse(result.Ok);
+            }
+            finally
+            {
+                responseLease?.Release();
+            }
+        }
+    }
+
     public ushort? HttpStatus
     {
         get
@@ -98,6 +132,33 @@ public partial class ValidationResponse: IDisposable
         }
     }
 
+    /// <summary>
+    /// Whether ZATCA may have the reported or cleared invoice, and sending the same signed XML again is
+    /// the way to find out: the <see cref="Outcome"/> is unknown. If the second answer is the same, look
+    /// into it yourself. ZATCA only recognises a duplicate for 24 hours. <c>false</c> for a compliance
+    /// check, which neither reports nor clears the invoice. For a request without a response, see
+    /// <see cref="FatooraException.ShouldResendToConfirm"/>.
+    /// </summary>
+    public bool ShouldResendToConfirm
+    {
+        get
+        {
+            unsafe
+            {
+                BorrowLease<Raw.ValidationResponse>? selfLease = null;
+                try
+                {
+                    selfLease = _diplomatHandle.Lease(BorrowKind.Shared);
+                    return Raw.ValidationResponse.ShouldResendToConfirm(selfLease!.Ptr);
+                }
+                finally
+                {
+                    selfLease?.Release();
+                }
+            }
+        }
+    }
+
     /// <exception cref="FatooraException"></exception>
     public void EnsureAccepted()
     {
@@ -117,6 +178,41 @@ public partial class ValidationResponse: IDisposable
             finally
             {
                 selfLease?.Release();
+            }
+        }
+    }
+
+    /// <summary>
+    /// The cleared invoice, after checking that ZATCA accepted it and that it is the submitted one.
+    /// <c>null</c> means that ZATCA accepted the invoice and did not return it. A
+    /// <see cref="ClearedInvoiceException"/> does not mean that ZATCA rejected the invoice.
+    /// </summary>
+    /// <exception cref="FatooraException"></exception>
+    /// <returns>
+    /// A <c>ClearedInvoice</c> allocated on Rust side.
+    /// </returns>
+    public ClearedInvoice? MatchClearedInvoice(SignedInvoice submitted)
+    {
+        unsafe
+        {
+            if (submitted == null) throw new ArgumentNullException(nameof(submitted));
+            BorrowLease<Raw.ValidationResponse>? selfLease = null;
+            BorrowLease<Raw.SignedInvoice>? submittedLease = null;
+            try
+            {
+                selfLease = _diplomatHandle.Lease(BorrowKind.Shared);
+                submittedLease = submitted._diplomatHandle.Lease(BorrowKind.Shared);
+                var result = Raw.ValidationResponse.MatchClearedInvoice(selfLease!.Ptr, submittedLease!.Ptr);
+                if (!result.IsOk)
+                {
+                    throw FatooraException.FromNative(new BindingError(result.Err));
+                }
+                return result.Ok == null ? null : new ClearedInvoice(result.Ok);
+            }
+            finally
+            {
+                selfLease?.Release();
+                submittedLease?.Release();
             }
         }
     }

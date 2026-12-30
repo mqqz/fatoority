@@ -24,8 +24,7 @@ export class ZatcaStageReport {
 
     #internalConstructor(symbol, ptr, selfEdge) {
         if (symbol !== diplomatRuntime.internalConstructor) {
-            console.error("ZatcaStageReport is an Opaque type. You cannot call its constructor.");
-            return;
+            throw new TypeError("ZatcaStageReport has no public constructor; it is returned by ZatcaValidationReport.stages()");
         }
         this.#ptr = ptr;
         this.#selfEdge = selfEdge;

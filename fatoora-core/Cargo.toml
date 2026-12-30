@@ -1,11 +1,11 @@
 [package]
 name = "fatoora-core"
-version = "0.8.0"
+version = "0.9.0"
 edition = "2024"
 description = "ZATCA Phase 2 e-invoicing SDK for Saudi Arabia (Fatoora): build, sign, validate and submit invoices"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/mqqz/fatoority"
-homepage = "https://docs.fatoority.com"
+homepage = "https://fatoority.com"
 readme = "README.md"
 authors = ["mqqz"]
 documentation = "https://docs.rs/fatoora-core"
@@ -18,10 +18,10 @@ workspace = true
 [dependencies]
 java-properties = "2.0.0"
 encoding_rs = "0.8.35"
-quick-xml = { version = "0.41.0", features = ["serialize"] }
+quick-xml = { version = "0.42.0", features = ["serialize"] }
 serde = "1.0.228"
 serde_json = "1.0.145"
-sha2 = "0.10.9"
+sha2 = "0.11.3"
 thiserror = "2.0.17"
 x509-cert = { version = "0.3.0", features = ["builder", "pem"] }
 k256 = { version = "0.14.0", features = [
@@ -32,6 +32,8 @@ k256 = { version = "0.14.0", features = [
     "pkcs8",
     "pem",
 ] }
+# Only verifies: ZATCA signs cleared invoices with a P-256 key.
+p256 = { version = "0.14.0", default-features = false, features = ["ecdsa", "pkcs8"] }
 const-oid = { version = "0.10.1", features = ["db"] }
 ecdsa = { version = "0.17.1", features = [
     "algorithm",
@@ -41,15 +43,18 @@ ecdsa = { version = "0.17.1", features = [
     "sha2",
 ] }
 base64ct = "1.8.0"
-# Digest-critical: upgrade only after canonical-byte corpus verification.
+# Makes the bytes that are hashed: compare the canonical form of all XML fixtures and of
+# generated documents, also with Java, before an update. From 0.1.23 it contains its own copy
+# of roxmltree 0.21.1, without the fixes of 0.21.3.
 xml-sec = { version = "=0.1.20", default-features = false, features = ["std", "c14n", "xml-backend-roxmltree"] }
-xsd-schema = { version = "=0.2.2", default-features = false }
+xsd-schema = { version = "=0.4.1", default-features = false }
 # Keeps a compiled schema next to the validator that borrows it.
 self_cell = "1.3.0"
 # Original byte ranges are part of the XML editing contract.
-roxmltree = { version = "0.21.1", features = ["positions"] }
+roxmltree = { version = "0.21.3", features = ["positions"] }
 isocountry = "0.3.2"
-chrono = { version = "0.4.42", default-features = false, features = ["std", "serde"] }
+# Only `src/timestamp.rs` names it. Versions before 0.3.47 have RUSTSEC-2026-0009.
+time = { version = "0.3.55", default-features = false, features = ["parsing"] }
 iso_currency = { version = "0.5.3", features = ["with-serde"] }
 http = "1"
 bitflags = { version = "2.10.0", features = ["serde"] }
@@ -57,19 +62,11 @@ rust_decimal = { version = "1.40", default-features = false, features = ["std"] 
 num-bigint = "0.4.6"
 num-traits = "0.2.19"
 regex = "1.12.2"
-fancy-regex = "0.16.2"
-unicode-blocks = "0.1.9"
 uuid = { version = "1.18", default-features = false, optional = true }
 
 [features]
-# Public `From` conversions from chrono types. The `chrono` dependency itself is
-# always used internally; this feature only adds the conversions to the API.
-chrono = []
 # `From<uuid::Uuid>` for `InvoiceUuid`.
 uuid = ["dep:uuid"]
-
-[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-chrono = { version = "0.4.42", default-features = false, features = ["clock"] }
 
 [target.'cfg(all(not(target_arch = "wasm32"), not(target_os = "android")))'.dependencies]
 reqwest = { version = "0.13.5", features = ["json"] }
@@ -91,6 +88,6 @@ tempfile = "3.23.0"
 ron = "0.8.1"
 bincode = "1.3.3"
 tokio = { version = "1.47.1", features = ["macros", "rt-multi-thread"] }
-httpmock = "0.7.0"
+httpmock = { version = "0.9.0", default-features = false }
 trybuild = "1"
 proptest = { version = "1.11.0", default-features = false, features = ["std"] }

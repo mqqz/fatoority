@@ -12,6 +12,9 @@ internal partial struct ComplianceCsid
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_ComplianceCsid_new", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatResultComplianceCsidBindingError New(ZatcaEnvironment environment, DiplomatOptionSliceU8 requestId, DiplomatSliceU8 token, DiplomatSliceU8 secret);
 
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_ComplianceCsid_decode_response", CallingConvention = CallingConvention.Cdecl)]
+    internal static unsafe extern DiplomatResultComplianceCsidBindingError DecodeResponse(ZatcaEnvironment environment, ZatcaHttpResponse* response);
+
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_ComplianceCsid_env", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatResultZatcaEnvironmentBindingError Env(ComplianceCsid* handle);
 
@@ -23,6 +26,9 @@ internal partial struct ComplianceCsid
 
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_ComplianceCsid_secret", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatResultVoidBindingError Secret(ComplianceCsid* handle, DiplomatWrite* writeable);
+
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_ComplianceCsid_certificate", CallingConvention = CallingConvention.Cdecl)]
+    internal static unsafe extern DiplomatResultCertificateBindingError Certificate(ComplianceCsid* handle);
 
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_ComplianceCsid_destroy", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern void Destroy(ComplianceCsid* handle);

@@ -9,7 +9,8 @@ and review the JSON diff. For each exported name the contract records:
 * classes: the public constructor (``__init__``) and each public member as ``"property"``, ``"field"`` (dataclass),
   ``"member"`` (enum) or the parameter list of a method, where ``"*"`` marks
   the start of keyword-only parameters;
-* functions: the parameter list.
+* functions: the parameter list;
+* union aliases: the names of the classes in the union.
 """
 from __future__ import annotations
 
@@ -19,6 +20,7 @@ import inspect
 import json
 from pathlib import Path
 import sys
+import typing
 
 CONTRACT = Path(__file__).with_name("public_api.json")
 
@@ -76,6 +78,8 @@ def generate() -> dict:
                 contract[name] = {}
                 continue
             contract[name] = _class_contract(value)
+        elif typing.get_args(value):
+            contract[name] = [member.__name__ for member in typing.get_args(value)]
         else:
             contract[name] = _parameters(value)
     return contract

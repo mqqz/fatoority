@@ -56,11 +56,10 @@ impl QrCodeError {
 /// QR result alias.
 pub type QrResult<T> = std::result::Result<T, QrCodeError>;
 
-/// QR payload used internally by signing. Read a completed payload with
-/// [`super::SignedInvoice::qr_code`]. Typed signing serializes before constructing
-/// QR fields; importing signed XML extracts its existing payload.
+/// The QR fields that signing reads from the serialized XML. Users read the encoded payload with
+/// [`super::SignedInvoice::qr_code`].
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct QrPayload {
+pub(crate) struct QrPayload {
     applicability: QrApplicability,
     seller_name: String,
     seller_vat: String,
@@ -94,16 +93,6 @@ impl QrApplicability {
             "02" => Ok(Self::Simplified),
             _ => Err(QrCodeError::InvalidField("InvoiceTypeCode@name".into())),
         }
-    }
-
-    pub(crate) fn from_xml(xml: &str) -> QrResult<Self> {
-        let doc = lexical::document(xml).map_err(|e| QrCodeError::Xml(e.to_string()))?;
-        Self::parse(
-            &Element::invoice(&doc)
-                .basic("InvoiceTypeCode")
-                .attribute("name")
-                .unwrap_or_default(),
-        )
     }
 
     pub(crate) fn last_tag(self) -> u8 {
@@ -198,6 +187,12 @@ impl QrPayload {
     pub(crate) fn from_xml(xml: &str) -> QrResult<Self> {
         let doc = lexical::document(xml).map_err(|e| QrCodeError::Xml(e.to_string()))?;
         let invoice = Element::invoice(&doc);
+        let applicability = QrApplicability::parse(
+            &invoice
+                .basic("InvoiceTypeCode")
+                .attribute("name")
+                .unwrap_or_default(),
+        )?;
         let seller = nav::seller_party(invoice);
         let seller_name = required_value(
             seller
@@ -243,12 +238,7 @@ impl QrPayload {
             super::validation::check_qr_decimal(value).map_err(QrCodeError::InvalidField)?;
         }
         Ok(Self {
-            applicability: QrApplicability::parse(
-                &invoice
-                    .basic("InvoiceTypeCode")
-                    .attribute("name")
-                    .unwrap_or_default(),
-            )?,
+            applicability,
             seller_name,
             seller_vat,
             timestamp: format!("{issue_date}T{issue_time}"),
@@ -259,6 +249,10 @@ impl QrPayload {
             public_key: None,
             zatca_key_signature: None,
         })
+    }
+
+    pub(super) fn applicability(&self) -> QrApplicability {
+        self.applicability
     }
 
     pub(crate) fn with_signing_parts(
@@ -415,8 +409,7 @@ mod tests {
             .previous_invoice_hash("hash".parse().unwrap())
             .invoice_counter(0)
             .seller(seller)
-            .payment_means(crate::invoice::PaymentMeans::new("10"))
-            .vat_category(VatCategory::Standard);
+            .payment_means(crate::invoice::PaymentMeans::new("10"));
         for item in items {
             builder = builder.line_item(item);
         }
@@ -622,7 +615,6 @@ mod tests {
             Err(QrCodeError::InvalidField(message)) if message.contains("prohibits tag 9")
         ));
         assert!(decode_tlv("%%%=").is_err());
-        assert!(QrApplicability::from_xml("<broken").is_err());
         assert!(QrPayload::from_xml("<broken").is_err());
     }
 

@@ -1,8 +1,10 @@
 //! Digest preimages isolated from application navigation and cryptography.
+use super::XmlLimit;
 use super::constants::{CAC_NS, CBC_NS, DS_NS, EXT_NS, XADES_NS};
 use super::{
     edit::{self, Edit},
-    lexical, nav,
+    lexical::{self, normalize_eols},
+    nav,
 };
 use quick_xml::{
     Reader,
@@ -22,26 +24,85 @@ fn excluded(node: Node<'_, '_>) -> bool {
                 .any(|id| nav::is(id, CBC_NS, "ID") && nav::content(id) == "QR"))
 }
 
-pub(crate) fn prepare_invoice_digest_input(xml: &str) -> Result<Vec<u8>, String> {
+/// The most XML nodes that the canonicalizer takes: elements, texts (also the white space
+/// between elements), comments and the document itself.
+pub(crate) const MAX_NODES: usize = 100_000;
+
+/// Why the bytes that the invoice hash is made of could not be produced.
+#[derive(Debug)]
+pub(crate) enum DigestInputError {
+    TooLarge(XmlLimit),
+    Other(String),
+}
+
+impl std::fmt::Display for DigestInputError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::TooLarge(limit) => write!(f, "the invoice is too large: {limit}"),
+            Self::Other(message) => f.write_str(message),
+        }
+    }
+}
+
+impl From<lexical::XmlError> for DigestInputError {
+    fn from(error: lexical::XmlError) -> Self {
+        match XmlLimit::of(&error) {
+            Some(limit) => Self::TooLarge(limit),
+            None => Self::Other(error.to_string()),
+        }
+    }
+}
+
+impl From<String> for DigestInputError {
+    fn from(message: String) -> Self {
+        Self::Other(message)
+    }
+}
+
+impl From<&str> for DigestInputError {
+    fn from(message: &str) -> Self {
+        Self::Other(message.to_owned())
+    }
+}
+
+impl From<DigestInputError> for String {
+    fn from(error: DigestInputError) -> Self {
+        error.to_string()
+    }
+}
+
+pub(crate) fn prepare_invoice_digest_input(xml: &str) -> Result<Vec<u8>, DigestInputError> {
+    // XML reads CR and CRLF as LF, but the parser keeps a CR before a reference, at the end of
+    // a text with references, and in processing instructions. The hash would then be wrong.
+    let xml = &*lexical::with_line_feeds(xml, &Default::default())?;
     let filtered = {
-        let doc = lexical::document(xml).map_err(|e| e.to_string())?;
-        let edits = doc
-            .descendants()
-            .filter(Node::is_element)
-            .filter(|node| excluded(*node) && !node.ancestors().skip(1).any(excluded))
-            .map(|node| Edit {
-                range: node.range(),
+        let doc = lexical::document(xml)?;
+        let mut edits = Vec::new();
+        // Nodes come in document order, so what lies inside an excluded one follows it.
+        let mut end = 0;
+        for node in doc.descendants().filter(Node::is_element) {
+            let range = node.range();
+            if range.start < end || !excluded(node) {
+                continue;
+            }
+            end = range.end;
+            edits.push(Edit {
+                range,
                 // Keep adjacent character data lexically separate: deletion can
                 // otherwise join `]]` and `>` into forbidden XML. C14N without
                 // comments omits this barrier, matching DOM subtree removal.
                 replacement: "<!---->".into(),
-            })
-            .collect();
+            });
+        }
         edit::apply(xml, edits)?
     };
     // C14N rejects relative namespace URIs, including unused declarations.
     // Check the filtered tree: excluded declarations must not affect the digest.
-    let filtered_doc = lexical::document(&filtered).map_err(|e| e.to_string())?;
+    let filtered_doc = lexical::document(&filtered)?;
+    // The canonicalizer has this limit and only says "nodes limit reached".
+    if filtered_doc.descendants().count() > MAX_NODES {
+        return Err(DigestInputError::TooLarge(XmlLimit::Nodes));
+    }
     let mut checked = std::collections::HashSet::new();
     for node in filtered_doc.descendants().filter(Node::is_element) {
         for namespace in node.namespaces() {
@@ -68,7 +129,7 @@ pub(crate) fn prepare_invoice_digest_input(xml: &str) -> Result<Vec<u8>, String>
         &xml_sec::c14n::C14nAlgorithm::new(xml_sec::c14n::C14nMode::Inclusive1_1, false),
         xml_sec::XmlBackend::Roxmltree,
     )
-    .map_err(|e| format!("invoice canonicalization: {e}"))
+    .map_err(|e| format!("invoice canonicalization: {e}").into())
 }
 
 pub(crate) fn properties_preimage(xml: &str) -> Result<String, String> {
@@ -105,10 +166,6 @@ pub(crate) fn properties_preimage(xml: &str) -> Result<String, String> {
         }
     }
     standalone(&xml[node.range()], inherited)
-}
-
-fn normalize_eols(value: &str) -> String {
-    value.replace("\r\n", "\n").replace('\r', "\n")
 }
 
 type Scope = BTreeMap<String, String>;
@@ -176,10 +233,6 @@ impl Output {
     }
 }
 
-fn utf8(bytes: &[u8]) -> Result<&str, String> {
-    std::str::from_utf8(bytes).map_err(|e| e.to_string())
-}
-
 fn namespace_prefix(name: &str) -> Option<&str> {
     if name == "xmlns" {
         Some("")
@@ -190,7 +243,6 @@ fn namespace_prefix(name: &str) -> Option<&str> {
 
 fn start(
     event: &BytesStart<'_>,
-    _reader: &Reader<&[u8]>,
     source: &mut Scope,
     emitted: &mut Scope,
     output: &mut Output,
@@ -198,15 +250,15 @@ fn start(
     emitted_changes: &mut Changes,
 ) -> Result<bool, String> {
     let qname = event.name();
-    let name = utf8(qname.as_ref())?;
+    let name = qname.as_ref();
     let attributes: Vec<_> = event
         .attributes()
         .map(|a| {
             let a = a.map_err(|e| e.to_string())?;
             Ok((
-                utf8(a.key.as_ref())?.to_owned(),
+                a.key.as_ref().to_owned(),
                 quick_xml::escape::unescape(
-                    &normalize_eols(utf8(a.value.as_ref())?).replace(['\n', '\t'], " "),
+                    &normalize_eols(a.value.as_ref()).replace(['\n', '\t'], " "),
                 )
                 .map_err(|e| e.to_string())?
                 .into_owned(),
@@ -260,7 +312,6 @@ fn standalone(raw: &str, inherited: Scope) -> Result<String, String> {
                 let mut emitted_changes = vec![];
                 let declarations = start(
                     &event,
-                    &reader,
                     &mut source,
                     &mut emitted,
                     &mut output,
@@ -280,7 +331,6 @@ fn standalone(raw: &str, inherited: Scope) -> Result<String, String> {
                 let mut emitted_changes = vec![];
                 let declarations = start(
                     &event,
-                    &reader,
                     &mut source,
                     &mut emitted,
                     &mut output,
@@ -292,7 +342,7 @@ fn standalone(raw: &str, inherited: Scope) -> Result<String, String> {
                 if declarations {
                     // DOM4J counts explicitly declared namespaces as content.
                     output.push("></")?;
-                    output.push(utf8(event.name().as_ref())?)?;
+                    output.push(event.name().as_ref())?;
                     output.push(">")?;
                 } else {
                     output.push("/>")?;
@@ -307,34 +357,33 @@ fn standalone(raw: &str, inherited: Scope) -> Result<String, String> {
                     output.push("/>")?;
                 } else {
                     output.push("</")?;
-                    output.push(utf8(event.name().as_ref())?)?;
+                    output.push(event.name().as_ref())?;
                     output.push(">")?;
                 }
                 restore(&mut source, source_changes);
                 restore(&mut emitted, emitted_changes);
             }
             Event::Text(event) => {
-                output.escaped(&event.xml10_content().map_err(|e| e.to_string())?, false)?
+                output.escaped(&event.xml10_content(), false)?;
             }
             Event::GeneralRef(event) => {
-                let name = event.decode().map_err(|e| e.to_string())?;
-                let encoded = format!("&{name};");
+                let encoded = format!("&{};", &*event);
                 let value = quick_xml::escape::unescape(&encoded).map_err(|e| e.to_string())?;
                 output.escaped(&value, false)?;
             }
             Event::CData(event) => {
                 output.push("<![CDATA[")?;
-                output.push(&normalize_eols(utf8(event.as_ref())?))?;
+                output.push(&normalize_eols(event.as_ref()))?;
                 output.push("]]>")?;
             }
             Event::Comment(event) => {
                 output.push("<!--")?;
-                output.push(&normalize_eols(utf8(event.as_ref())?))?;
+                output.push(&normalize_eols(event.as_ref()))?;
                 output.push("-->")?;
             }
             Event::PI(event) => {
                 output.push("<?")?;
-                output.push(&normalize_eols(utf8(event.as_ref())?))?;
+                output.push(&normalize_eols(event.as_ref()))?;
                 output.push("?>")?;
             }
             Event::Eof => break,
@@ -377,5 +426,67 @@ mod tests {
                 "{case}"
             );
         }
+    }
+
+    #[test]
+    fn the_node_limit_is_that_of_the_canonicalizer() {
+        let with_children = |children: usize| {
+            format!(
+                "<Invoice xmlns=\"urn:oasis:names:specification:ubl:schema:xsd:Invoice-2\">{}</Invoice>",
+                "<a>b</a>".repeat(children)
+            )
+        };
+        // The document, the invoice element, and an element and a text for each child.
+        let largest = (MAX_NODES - 2) / 2;
+        for children in (largest - 2)..=(largest + 2) {
+            let outcome = prepare_invoice_digest_input(&with_children(children));
+            if children > largest {
+                let too_large = matches!(outcome, Err(DigestInputError::TooLarge(XmlLimit::Nodes)));
+                assert!(too_large, "{children}");
+            } else {
+                assert!(outcome.is_ok(), "{children}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_limit_of_the_parser_is_too_large_and_not_bad_xml() {
+        let xml = format!(
+            "<Invoice>{}</Invoice>",
+            "<a/>".repeat(lexical::MAX_ELEMENTS)
+        );
+        assert!(matches!(
+            prepare_invoice_digest_input(&xml),
+            Err(DigestInputError::TooLarge(XmlLimit::Elements))
+        ));
+    }
+
+    #[test]
+    fn validation_gets_the_limit_as_text() {
+        let too_large = DigestInputError::TooLarge(XmlLimit::Nodes);
+        assert_eq!(
+            String::from(too_large),
+            "the invoice is too large: its XML has more than 100000 nodes"
+        );
+        assert_eq!(DigestInputError::from("other").to_string(), "other");
+        assert_eq!(
+            String::from(DigestInputError::from("other".to_owned())),
+            "other"
+        );
+    }
+
+    #[test]
+    fn an_excluded_element_inside_another_one_is_removed_with_it() {
+        let namespaces = format!("xmlns:cac='{CAC_NS}' xmlns:cbc='{CBC_NS}' xmlns:ext='{EXT_NS}'");
+        let qr = |content| {
+            format!(
+                "<cac:AdditionalDocumentReference>{content}<cbc:ID>QR</cbc:ID></cac:AdditionalDocumentReference>"
+            )
+        };
+        let nested = qr("<cac:Signature/><ext:UBLExtensions/>");
+        let xml = format!("<r {namespaces}>a{nested}b<c>{nested}</c>{nested}<cac:Signature/>d</r>");
+        let digest = prepare_invoice_digest_input(&xml).unwrap();
+        let without = format!("<r {namespaces}>ab<c></c>d</r>");
+        assert_eq!(digest, prepare_invoice_digest_input(&without).unwrap());
     }
 }

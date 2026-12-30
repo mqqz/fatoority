@@ -2,6 +2,7 @@
 // service classes on the frozen sdk-parity fixtures. Run through run.py.
 import com.fatoora.InvoiceSigner;
 import com.fatoora.Xml;
+import com.fatoora.ZatcaValidationOptions;
 import com.fatoora.ZatcaValidationReport;
 import com.gazt.einvoicing.hashing.generation.service.impl.HashingGenerationServiceImpl;
 import com.gazt.einvoicing.signing.service.impl.SigningServiceImpl;
@@ -50,8 +51,8 @@ public final class Bench {
         return matcher.group(1).trim();
     }
 
-    private static String options(String pih) {
-        return "{\"previous_invoice_hash\":\"" + pih + "\"}";
+    private static ZatcaValidationOptions options(String pih) {
+        return new ZatcaValidationOptions(pih);
     }
 
     private static PrivateKey officialKey(byte[] pkcs8) throws Exception {
@@ -67,7 +68,7 @@ public final class Bench {
         return "valid";
     }
 
-    private static String oursValidate(String xml, String options) {
+    private static String oursValidate(String xml, ZatcaValidationOptions options) {
         try (ZatcaValidationReport report = Xml.validateZatca(xml, options)) {
             if (!report.isValid()) {
                 throw new IllegalStateException("our validation failed: " + report.toJson());
@@ -85,7 +86,7 @@ public final class Bench {
         String pih = match(PIH, xml, "PIH");
         if (impl.equals("ours")) {
             if (op.equals("hash")) {
-                System.out.println(Xml.hash(xml));
+                System.out.println(Xml.computeInvoiceHash(xml));
             } else if (op.equals("sign")) {
                 try (InvoiceSigner signer = InvoiceSigner.fromDer(cert, key)) {
                     System.out.println(signer.signXml(xml).length());
@@ -122,7 +123,7 @@ public final class Bench {
         String cert = Base64.getEncoder().encodeToString(certDer);
         PrivateKey key = officialKey(keyDer);
         String pih = match(PIH, xml, "PIH");
-        String options = options(pih);
+        ZatcaValidationOptions options = options(pih);
 
         try (InvoiceSigner signer = InvoiceSigner.fromDer(certDer, keyDer)) {
             HashingGenerationServiceImpl officialHash = new HashingGenerationServiceImpl();
@@ -132,7 +133,7 @@ public final class Bench {
             if (impl.equals("ours")) {
                 if (op.equals("hash")) {
                     call = () -> {
-                        String hash = Xml.hash(xml);
+                        String hash = Xml.computeInvoiceHash(xml);
                         if (!hash.equals(expected)) {
                             throw new IllegalStateException("hash mismatch");
                         }
@@ -176,7 +177,7 @@ public final class Bench {
                 // Untimed: both signed outputs keep the expected hash and pass official validation.
                 String official = officialSign.signDocument(xml, key, cert, "").getSingedXML();
                 String ours = signer.signXml(xml);
-                if (!Xml.hash(official).equals(expected) || !Xml.hash(ours).equals(expected)) {
+                if (!Xml.computeInvoiceHash(official).equals(expected) || !Xml.computeInvoiceHash(ours).equals(expected)) {
                     throw new IllegalStateException("signed hash differs");
                 }
                 officialValidate(officialValidator, official);

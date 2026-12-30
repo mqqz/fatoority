@@ -1,19 +1,23 @@
 //! Invoice domain types and builders.
-use crate::Decimal;
+use crate::{Decimal, Timestamp};
 mod builder;
+mod chain;
 mod line_builder;
 pub use line_builder::{Adjustment, DocumentAdjustment, LineAdjustment, LineItemBuilder};
 mod flags;
 pub use flags::{InvoiceFlagNames, InvoiceFlags, InvoiceFlagsIter};
 mod qr;
 pub mod sign;
+mod submission;
 pub mod validation;
 pub mod xml;
 use builder::InvoiceView;
 pub use builder::{FinalizedInvoice, InvoiceBuilder, SignedInvoice};
-pub use qr::{QrCodeError, QrPayload, QrResult};
+pub use chain::ChainPosition;
+pub use qr::{QrCodeError, QrResult};
+pub use submission::SubmissionJsonProblem;
+pub use xml::parse::ParseError;
 
-use chrono::{NaiveDate, NaiveDateTime};
 use iso_currency::Currency as IsoCurrency;
 use isocountry::CountryCode as IsoCountryCode;
 use serde::{Deserialize, Serialize};
@@ -67,7 +71,6 @@ macro_rules! deserialize_validated_string {
 deserialize_validated_string!(
     CountryCode,
     CurrencyCode,
-    InvoiceTimestamp,
     InvoiceDate,
     InvoiceTime,
     VatId,
@@ -91,8 +94,8 @@ pub enum InvoiceError {
     /// The input (upper-cased) is not an ISO 4217 currency code.
     #[error("Invalid currency code: {0}")]
     InvalidCurrencyCode(String),
-    /// The input is not a valid `YYYY-MM-DDTHH:MM:SSZ` timestamp or `HH:MM:SS[Z]` time.
-    #[error("Invalid invoice timestamp: {0}")]
+    /// The input is not a valid [`Timestamp`], [`IssueTimestamp`] or [`InvoiceTime`].
+    #[error("Invalid timestamp: {0}")]
     InvalidTimestamp(String),
     /// The input is not a valid `YYYY-MM-DD` calendar date.
     #[error("Invalid invoice date: {0}")]
@@ -161,6 +164,18 @@ impl ValidationError {
     }
 }
 
+impl InvoiceError {
+    /// Says which line a validation error of one line belongs to.
+    pub(crate) fn at_line(mut self, index: usize) -> Self {
+        if let Self::Validation(error) = &mut self {
+            for issue in &mut error.issues {
+                issue.line_item_index = Some(index);
+            }
+        }
+        self
+    }
+}
+
 /// Single validation issue.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ValidationIssue {
@@ -181,13 +196,15 @@ impl ValidationIssue {
             expected: Some(expected),
         }
     }
-    /// For [`ValidationKind::Mismatch`] issues on computed amounts, the value the caller supplied.
+    /// For [`ValidationKind::Mismatch`] issues on computed amounts and the invoice counter,
+    /// the value the caller supplied.
     ///
     /// `None` for issues created with [`ValidationIssue::new`].
     pub fn supplied(&self) -> Option<Decimal> {
         self.supplied
     }
-    /// For [`ValidationKind::Mismatch`] issues on computed amounts, the value the SDK calculated.
+    /// For [`ValidationKind::Mismatch`] issues on computed amounts and the invoice counter,
+    /// the value the SDK calculated.
     ///
     /// `None` for issues created with [`ValidationIssue::new`].
     pub fn expected(&self) -> Option<Decimal> {
@@ -239,38 +256,85 @@ pub enum InvoiceField {
     PreviousInvoiceHash,
     /// Invoice counter value (ICV).
     InvoiceCounter,
-    /// Seller party.
+    /// Seller party: its name, VAT number or address.
     Seller,
-    /// Buyer party.
+    /// Buyer party: its name, VAT number or address.
     Buyer,
-    /// The invoice's line items as a whole (for example, none were supplied).
+    /// The invoice's line items as a whole. `Missing` means that there are none, or that every line
+    /// deducts an advance payment and none sells something.
     LineItems,
     /// Payment means code.
     PaymentMeansCode,
     /// Payment instruction note.
     PaymentInstruction,
+    /// Payee account or payment terms of a payment means.
+    PaymentAccount,
+    /// Invoice note or its language.
+    Note,
     /// ID of the original invoice referenced by a credit or debit note.
     OriginalInvoiceId,
+    /// Purchase order ID.
+    PurchaseOrderId,
+    /// Contract ID.
+    ContractId,
+    /// Identifier of the seller besides the VAT number, or its scheme.
+    SellerIdentifier,
+    /// Identifier of the buyer besides the VAT number, or its scheme.
+    BuyerIdentifier,
     /// VAT category of a line, allowance/charge or VAT breakdown.
     VatCategory,
+    /// VAT exemption reason of a VAT category and rate.
+    TaxExemption,
+    /// VAT rate of a VAT breakdown.
+    VatBreakdownRate,
+    /// Taxable amount of a VAT breakdown.
+    VatBreakdownTaxableAmount,
+    /// VAT amount of a VAT breakdown.
+    VatBreakdownTaxAmount,
+    /// Total VAT amount in the tax currency.
+    TaxCurrencyAmount,
+    /// Amount that was already paid.
+    PrepaidAmount,
+    /// Rounding of the payable amount.
+    PayableRoundingAmount,
     /// Line item ID.
     LineItemId,
     /// ID of a document reference on a line item.
     LineItemDocumentReferenceId,
     /// Line item description (item name).
     LineItemDescription,
+    /// Seller's identifier for the item, or its scheme.
+    LineItemSellerIdentifier,
+    /// Buyer's identifier for the item, or its scheme.
+    LineItemBuyerIdentifier,
+    /// Standard identifier for the item, or its scheme.
+    LineItemStandardIdentifier,
     /// Line item unit of measure code.
     LineItemUnitCode,
     /// Line item quantity.
     LineItemQuantity,
-    /// Line item unit price.
+    /// Line item unit price, after the price discount.
     LineItemUnitPrice,
+    /// Line item gross price, before the price discount.
+    LineItemGrossPrice,
+    /// Discount on the price of a line item.
+    LineItemPriceDiscount,
+    /// Quantity that the price of a line item applies to.
+    LineItemPriceBaseQuantity,
+    /// Unit of measure code of the price base quantity.
+    LineItemPriceBaseQuantityUnitCode,
+    /// Line item allowance (discount).
+    LineItemAllowance,
+    /// Line item charge.
+    LineItemCharge,
     /// Line item net total amount.
     LineItemTotalAmount,
     /// Line item VAT rate.
     LineItemVatRate,
     /// Line item VAT amount.
     LineItemVatAmount,
+    /// Line item amount including VAT.
+    LineItemGrossAmount,
     /// Document-level allowance (discount).
     InvoiceLevelDiscount,
     /// Document-level charge.
@@ -285,7 +349,8 @@ pub enum ValidationKind {
     Missing,
     /// A value was supplied but is empty or blank.
     Empty,
-    /// A value does not have the expected format.
+    /// A value does not have the expected format, or has a character that XML cannot have, such as
+    /// U+001D.
     InvalidFormat,
     /// A numeric value is outside its allowed range (for example, negative).
     OutOfRange,
@@ -421,87 +486,149 @@ impl TryFrom<&str> for CurrencyCode {
     }
 }
 
-/// Invoice timestamp in ZATCA ISO format (UTC `YYYY-MM-DDTHH:MM:SSZ`).
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
-pub struct InvoiceTimestamp(String);
+/// Issue time of an invoice, stated in Riyadh time or in UTC.
+///
+/// `cbc:IssueDate` and `cbc:IssueTime` state the same clock, so between 00:00 and 03:00
+/// in Riyadh an issue time in UTC has the date of the day before. At the end of a month,
+/// that date is in another tax period. Riyadh time avoids this.
+///
+/// Pass it to [`InvoiceBuilder::issue_datetime`]. A [`Timestamp`] converts to it, and is then
+/// stated in Riyadh time, without its fraction of a second: `Timestamp::now().into()`. Text
+/// with a `Z` stays in UTC.
+///
+/// [`InvoiceData::issue_datetime`] returns it, so a new invoice can state the same date and
+/// time. Two values are equal if they state the same moment on the same clock; compare
+/// [`timestamp`](Self::timestamp) to compare only the moment.
+///
+/// # Examples
+/// ```rust
+/// use fatoora_core::invoice::IssueTimestamp;
+///
+/// let riyadh: IssueTimestamp = "2026-03-01T00:30:00".parse()?;
+/// let utc: IssueTimestamp = "2026-02-28T21:30:00Z".parse()?;
+/// assert_eq!(riyadh.to_string(), "2026-03-01T00:30:00+03:00");
+/// assert_eq!(utc.to_string(), "2026-02-28T21:30:00Z");
+/// assert_eq!(riyadh.timestamp(), utc.timestamp());
+/// # Ok::<(), fatoora_core::invoice::InvoiceError>(())
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct IssueTimestamp {
+    /// In whole seconds.
+    moment: Timestamp,
+    /// The date and time as written on the invoice, if not those of `moment` in UTC.
+    written: Option<(InvoiceDate, InvoiceTime)>,
+}
 
-impl InvoiceTimestamp {
-    /// Parses a trimmed `YYYY-MM-DDTHH:MM:SSZ` UTC timestamp and stores it in canonical form.
+impl IssueTimestamp {
+    /// Parses a trimmed `YYYY-MM-DDTHH:MM:SS` time in Riyadh, or `YYYY-MM-DDTHH:MM:SSZ` in UTC.
+    /// A time in Riyadh can also end with its offset, `+03:00`. No other offset is accepted.
     ///
     /// # Errors
-    /// Returns [`InvoiceError::InvalidTimestamp`] if the input does not match that
-    /// format or is not a real date and time.
+    /// Returns [`InvoiceError::InvalidTimestamp`] if the input matches neither format or
+    /// is not a real date and time.
     pub fn parse<S: Into<String>>(s: S) -> Result<Self> {
-        let value = s.into().trim().to_string();
-        let parsed = NaiveDateTime::parse_from_str(&value, TIMESTAMP_FORMAT)
-            .map_err(|_| InvoiceError::InvalidTimestamp(value.clone()))?;
-        Ok(Self(parsed.format(TIMESTAMP_FORMAT).to_string()))
-    }
-
-    /// Returns the timestamp as `YYYY-MM-DDTHH:MM:SSZ`.
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-
-    pub(crate) fn date_str(&self) -> &str {
-        &self.0[..10]
-    }
-
-    /// Returns the `HH:MM:SSZ` clock part.
-    pub(crate) fn time_str(&self) -> &str {
-        &self.0[11..]
-    }
-
-    /// Returns the timestamp without the trailing `Z` (`YYYY-MM-DDTHH:MM:SS`),
-    /// the form used by the XAdES `SigningTime` element.
-    pub(crate) fn xades_str(&self) -> &str {
-        &self.0[..19]
-    }
-
-    /// Parses a XAdES `SigningTime` value (`YYYY-MM-DDTHH:MM:SS`, no zone suffix).
-    pub(crate) fn parse_xades(value: &str) -> Result<Self> {
+        let value = s.into();
         let value = value.trim();
-        let parsed = NaiveDateTime::parse_from_str(value, XADES_FORMAT)
-            .map_err(|_| InvoiceError::InvalidTimestamp(value.to_owned()))?;
-        Ok(Self::from_naive_utc(parsed))
+        let (clock, offset) = match value.strip_suffix('Z') {
+            Some(clock) => (clock, "Z"),
+            None => (value.strip_suffix("+03:00").unwrap_or(value), "+03:00"),
+        };
+        Timestamp::from_clock(clock, offset)
+            .map(|moment| match offset {
+                "Z" => Self::in_utc(moment),
+                _ => moment.into(),
+            })
+            .ok_or_else(|| InvoiceError::InvalidTimestamp(value.to_owned()))
     }
 
-    /// Wraps a UTC wall-clock value, truncating sub-second precision.
-    pub(crate) fn from_naive_utc(value: NaiveDateTime) -> Self {
-        Self(value.format(TIMESTAMP_FORMAT).to_string())
+    /// The moment, without the clock that the invoice states it on.
+    pub fn timestamp(&self) -> Timestamp {
+        self.moment
+    }
+
+    fn in_utc(moment: Timestamp) -> Self {
+        Self {
+            moment: moment.whole_seconds(),
+            written: None,
+        }
+    }
+
+    /// The date and time of an existing invoice, exactly as written there, and their moment.
+    pub(crate) fn from_written(moment: Timestamp, date: InvoiceDate, time: InvoiceTime) -> Self {
+        let in_utc = Self::in_utc(moment);
+        let differs = date != in_utc.date() || time != in_utc.time();
+        Self {
+            written: differs.then_some((date, time)),
+            ..in_utc
+        }
+    }
+
+    fn date(&self) -> InvoiceDate {
+        match &self.written {
+            Some((date, _)) => date.clone(),
+            None => InvoiceDate(self.moment.to_utc_string()[..10].to_owned()),
+        }
+    }
+
+    fn time(&self) -> InvoiceTime {
+        match &self.written {
+            Some((_, time)) => time.clone(),
+            None => InvoiceTime(self.moment.to_utc_string()[11..].to_owned()),
+        }
     }
 }
 
-impl AsRef<str> for InvoiceTimestamp {
-    fn as_ref(&self) -> &str {
-        self.as_str()
-    }
-}
-
-impl std::fmt::Display for InvoiceTimestamp {
+impl std::fmt::Display for IssueTimestamp {
+    /// Formats as RFC 3339, with the offset of the clock that the invoice uses:
+    /// `2026-03-01T00:30:00+03:00` in Riyadh time, or `2026-02-28T21:30:00Z` in UTC.
+    /// [`parse`](IssueTimestamp::parse) reads both.
+    ///
+    /// The time `24:00:00` is formatted as 00:00:00 on the next day.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(self.as_str())
+        match &self.written {
+            Some((_, time)) if !time.as_str().ends_with('Z') => self.moment.fmt(f),
+            _ => f.write_str(&self.moment.to_utc_string()),
+        }
     }
 }
 
-impl FromStr for InvoiceTimestamp {
+impl From<Timestamp> for IssueTimestamp {
+    /// Riyadh time in whole seconds: a fraction is dropped, not rounded.
+    ///
+    /// The last three hours of the year 9999 stay in UTC, because the year in Riyadh would have
+    /// five digits.
+    fn from(time: Timestamp) -> Self {
+        let in_utc = Self::in_utc(time);
+        let text = in_utc.moment.to_string();
+        let written = text.strip_suffix("+03:00").map(|clock| {
+            let (date, time) = clock.split_at(10);
+            (
+                InvoiceDate(date.to_owned()),
+                InvoiceTime(time[1..].to_owned()),
+            )
+        });
+        Self { written, ..in_utc }
+    }
+}
+
+impl FromStr for IssueTimestamp {
     type Err = InvoiceError;
     fn from_str(s: &str) -> Result<Self> {
-        InvoiceTimestamp::parse(s)
+        IssueTimestamp::parse(s)
     }
 }
 
-impl TryFrom<String> for InvoiceTimestamp {
+impl TryFrom<String> for IssueTimestamp {
     type Error = InvoiceError;
     fn try_from(value: String) -> Result<Self> {
-        InvoiceTimestamp::parse(value)
+        IssueTimestamp::parse(value)
     }
 }
 
-impl TryFrom<&str> for InvoiceTimestamp {
+impl TryFrom<&str> for IssueTimestamp {
     type Error = InvoiceError;
     fn try_from(value: &str) -> Result<Self> {
-        InvoiceTimestamp::parse(value)
+        IssueTimestamp::parse(value)
     }
 }
 
@@ -510,16 +637,20 @@ impl TryFrom<&str> for InvoiceTimestamp {
 pub struct InvoiceDate(String);
 
 impl InvoiceDate {
-    /// Parses a trimmed `YYYY-MM-DD` calendar date and stores it in canonical form.
+    /// Parses a trimmed `YYYY-MM-DD` calendar date.
+    ///
+    /// The date types of `chrono`, `time` and `jiff` give this text:
+    /// `InvoiceDate::parse(date.to_string())`.
     ///
     /// # Errors
     /// Returns [`InvoiceError::InvalidIssueDate`] if the input does not match that
     /// format or is not a real calendar date.
     pub fn parse<S: Into<String>>(s: S) -> Result<Self> {
         let value = s.into().trim().to_string();
-        let parsed = NaiveDate::parse_from_str(&value, DATE_FORMAT)
-            .map_err(|_| InvoiceError::InvalidIssueDate(value.clone()))?;
-        Ok(Self(parsed.format(DATE_FORMAT).to_string()))
+        match Timestamp::from_date_and_time(&value, "00:00:00", "Z") {
+            Some(_) => Ok(Self(value)),
+            None => Err(InvoiceError::InvalidIssueDate(value)),
+        }
     }
 
     /// Returns the date as `YYYY-MM-DD`.
@@ -537,6 +668,13 @@ impl AsRef<str> for InvoiceDate {
 impl std::fmt::Display for InvoiceDate {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(self.as_str())
+    }
+}
+
+impl From<Timestamp> for InvoiceDate {
+    /// The date in Riyadh, such as today with `Timestamp::now().into()`.
+    fn from(time: Timestamp) -> Self {
+        Self(time.to_string()[..10].to_owned())
     }
 }
 
@@ -567,7 +705,7 @@ pub struct InvoiceTime(String);
 impl InvoiceTime {
     /// Parses a trimmed `HH:MM:SS` time with an optional trailing `Z` (UTC), which is preserved.
     ///
-    /// Exactly eight clock characters are required; `24:00:00` is also accepted.
+    /// `24:00:00` is also accepted. A leap second, such as `23:59:60`, is not.
     ///
     /// # Errors
     /// Returns [`InvoiceError::InvalidTimestamp`] if the clock part is not a valid
@@ -575,16 +713,10 @@ impl InvoiceTime {
     pub fn parse(value: impl Into<String>) -> Result<Self> {
         let value = value.into().trim().to_owned();
         let clock = value.strip_suffix('Z').unwrap_or(&value);
-        if clock == "24:00:00" {
-            return Ok(Self(value));
+        match Timestamp::from_date_and_time("2000-01-01", clock, "Z") {
+            Some(_) => Ok(Self(value)),
+            None => Err(InvoiceError::InvalidTimestamp(value)),
         }
-        let time = chrono::NaiveTime::parse_from_str(clock, "%H:%M:%S")
-            .map_err(|_| InvoiceError::InvalidTimestamp(value.clone()))?;
-        if clock.len() != 8 {
-            return Err(InvoiceError::InvalidTimestamp(value));
-        }
-        let suffix = if value.ends_with('Z') { "Z" } else { "" };
-        Ok(Self(format!("{}{suffix}", time.format("%H:%M:%S"))))
     }
     /// Returns the time as `HH:MM:SS` or `HH:MM:SSZ`, matching the parsed input.
     pub fn as_str(&self) -> &str {
@@ -622,29 +754,6 @@ impl TryFrom<&str> for InvoiceTime {
     type Error = InvoiceError;
     fn try_from(value: &str) -> Result<Self> {
         InvoiceTime::parse(value)
-    }
-}
-
-/// Format used by [`InvoiceTimestamp::parse`] and its chrono conversion.
-const TIMESTAMP_FORMAT: &str = "%Y-%m-%dT%H:%M:%SZ";
-/// Format of the XAdES `SigningTime` element (no zone suffix).
-const XADES_FORMAT: &str = "%Y-%m-%dT%H:%M:%S";
-/// Format used by [`InvoiceDate::parse`] and its chrono conversion.
-const DATE_FORMAT: &str = "%Y-%m-%d";
-
-#[cfg(feature = "chrono")]
-impl From<chrono::DateTime<chrono::Utc>> for InvoiceTimestamp {
-    /// Format as `YYYY-MM-DDTHH:MM:SSZ`, truncating sub-second precision.
-    fn from(value: chrono::DateTime<chrono::Utc>) -> Self {
-        Self::from_naive_utc(value.naive_utc())
-    }
-}
-
-#[cfg(feature = "chrono")]
-impl From<NaiveDate> for InvoiceDate {
-    /// Format as `YYYY-MM-DD`.
-    fn from(value: NaiveDate) -> Self {
-        Self(value.format(DATE_FORMAT).to_string())
     }
 }
 
@@ -740,30 +849,39 @@ impl From<uuid::Uuid> for InvoiceUuid {
     }
 }
 
-/// Previous invoice hash (the `PIH` additional document reference).
+/// An invoice hash in its Base64 text form.
 ///
-/// Accepts any input that is non-empty after trimming surrounding whitespace;
-/// the stored value is trimmed. Pass it to [`InvoiceBuilder::previous_invoice_hash`].
+/// Two different things use this type:
+///
+/// - The hash of an invoice, as [`compute_invoice_hash`] returns it: 44 characters,
+///   the Base64 of a 32-byte SHA-256 digest.
+/// - The previous invoice hash (the `PIH` additional document reference), for
+///   [`InvoiceBuilder::previous_invoice_hash`]. It is the hash of the invoice issued
+///   before this one, copied unchanged. The first invoice of a device has no
+///   predecessor and carries a fixed value of 88 characters instead, the Base64 of
+///   the *hexadecimal* SHA-256 of `"0"`.
+///
+/// [`InvoiceHash::parse`] accepts any text that is not blank, so that existing
+/// documents can be read. A value that is not a hash is only reported later, by the
+/// `PIH_FORMAT` check of [`Validator::validate_zatca`](validation::Validator::validate_zatca).
+/// [`ChainPosition::after`] refuses it at once.
 ///
 /// # Examples
 /// ```rust
 /// use fatoora_core::invoice::InvoiceHash;
 ///
-/// let hash = InvoiceHash::parse("NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ==")?;
-/// assert!(hash.as_str().ends_with("=="));
+/// let first = "NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ==";
+/// assert_eq!(InvoiceHash::parse(first)?.as_str(), first);
 /// assert!(InvoiceHash::parse("").is_err());
 /// # Ok::<(), fatoora_core::invoice::InvoiceError>(())
 /// ```
-///
-/// # Errors
-/// [`InvoiceHash::parse`] returns [`InvoiceError::Validation`] with an
-/// [`InvoiceField::PreviousInvoiceHash`] / [`ValidationKind::Empty`] issue for
-/// blank input.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 pub struct InvoiceHash(String);
 
 impl InvoiceHash {
     /// Trims the input and wraps it; the Base64 encoding is not checked.
+    ///
+    /// The [`FromStr`] and [`TryFrom`] conversions do the same.
     ///
     /// # Errors
     /// Returns [`InvoiceError::Validation`] with an [`InvoiceField::PreviousInvoiceHash`] /
@@ -815,19 +933,27 @@ impl TryFrom<&str> for InvoiceHash {
     }
 }
 
-/// Compute the ZATCA invoice hash of an XML invoice.
+/// Compute the ZATCA invoice hash of an XML invoice, signed or not.
 ///
-/// The hash is the base64-encoded SHA-256 digest of the invoice after ZATCA
-/// canonicalisation (the `UBLExtensions`, `cac:Signature` and QR document
-/// reference removed, then canonicalised). It is the value signed into the invoice and the value the
-/// next invoice in the chain carries as its previous invoice hash (`PIH`).
+/// The hash is the Base64 SHA-256 digest of the invoice without its `UBLExtensions`,
+/// `cac:Signature` and QR document reference, in Canonical XML 1.1. It is the value that
+/// is signed into the invoice, and the value that the next invoice carries as its
+/// previous invoice hash ([`InvoiceBuilder::previous_invoice_hash`]).
+///
+/// It is not a checksum of the file. Signing the XML, adding its QR code or replacing its
+/// signature does not change this hash, so it cannot tell two signed versions of one
+/// invoice apart. Changing any other element does change the hash, even if only the
+/// whitespace between elements changes.
+///
+/// This function does not check the signature or compare the result with the hash inside
+/// the invoice. [`SignedInvoice::from_xml`] does both.
 ///
 /// # Examples
 /// ```rust
-/// use fatoora_core::invoice::hash_xml;
+/// use fatoora_core::invoice::compute_invoice_hash;
 ///
 /// let xml = include_str!("../tests/fixtures/invoices/sample-simplified-invoice.xml");
-/// let hash = hash_xml(xml)?;
+/// let hash = compute_invoice_hash(xml)?;
 /// assert_eq!(hash.as_str().len(), 44);
 /// # Ok::<(), fatoora_core::invoice::sign::SigningError>(())
 /// ```
@@ -835,15 +961,24 @@ impl TryFrom<&str> for InvoiceHash {
 /// # Errors
 /// Returns [`sign::SigningError::Xml`] if the XML cannot be parsed or
 /// canonicalised.
-pub fn hash_xml(xml: &str) -> std::result::Result<InvoiceHash, sign::SigningError> {
+pub fn compute_invoice_hash(xml: &str) -> std::result::Result<InvoiceHash, sign::SigningError> {
     sign::invoice_hash_base64_from_xml(xml).map(InvoiceHash)
+}
+
+// COMPAT(1.0): callers of 0.8 use `hash_xml`; remove it and `former_names_return_the_same_values`.
+/// The former name of [`compute_invoice_hash`].
+///
+/// # Errors
+/// The same as [`compute_invoice_hash`].
+#[deprecated(since = "0.9.0", note = "renamed to `compute_invoice_hash`")]
+pub fn hash_xml(xml: &str) -> std::result::Result<InvoiceHash, sign::SigningError> {
+    compute_invoice_hash(xml)
 }
 
 /// Postal address for parties.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Address {
     /// Province or region, serialized as UBL `cbc:CountrySubentity`.
-    #[serde(default)]
     province: Option<String>,
     /// Country; serialized as its ISO alpha-2 code in `cac:Country/cbc:IdentificationCode`.
     country_code: CountryCode,
@@ -870,14 +1005,18 @@ impl Address {
     /// Set the optional parts with [`with_province`](Self::with_province),
     /// [`with_additional_street`](Self::with_additional_street),
     /// [`with_additional_number`](Self::with_additional_number) and
-    /// [`with_district`](Self::with_district). Content is checked when the
-    /// invoice is built, not here.
+    /// [`with_district`](Self::with_district).
+    ///
+    /// The parts are not checked here, and [`InvoiceBuilder::build`] only refuses characters that
+    /// XML cannot have. A part that you do not have can be empty. What ZATCA expects of an
+    /// address, such as the building number of a seller (BR-KSA-09), is checked by
+    /// [`Validator::validate_zatca`](validation::Validator::validate_zatca).
     ///
     /// # Examples
     /// ```rust
-    /// use fatoora_core::invoice::{Address, CountryCode};
+    /// use fatoora_core::invoice::Address;
     ///
-    /// let address = Address::new(CountryCode::parse("SA")?, "Riyadh", "King Fahd", "1234", "12222")
+    /// let address = Address::new("SA".parse()?, "Riyadh", "King Fahd", "1234", "12222")
     ///     .with_additional_number("5678")
     ///     .with_district("Al Olaya");
     /// assert_eq!(address.city(), "Riyadh");
@@ -1078,6 +1217,11 @@ impl OtherId {
     pub fn scheme_id(&self) -> Option<&str> {
         self.scheme_id.as_deref()
     }
+
+    /// Whether the value, or a scheme that is set, is blank.
+    pub(crate) fn is_blank(&self) -> bool {
+        self.value.trim().is_empty() || self.scheme_id().is_some_and(|id| id.trim().is_empty())
+    }
 }
 impl AsRef<str> for OtherId {
     fn as_ref(&self) -> &str {
@@ -1104,7 +1248,6 @@ impl std::fmt::Display for OtherId {
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct InvoiceNote {
-    #[serde(default)]
     language_omitted: bool,
     language: String,
     text: String,
@@ -1171,14 +1314,13 @@ impl PartyRole for BuyerRole {}
 ///
 /// # Examples
 /// ```rust
-/// use fatoora_core::invoice::{Party, SellerRole, Address, OtherId, VatId};
-/// use fatoora_core::invoice::CountryCode;
+/// use fatoora_core::invoice::{Address, OtherId, Seller, VatId};
 ///
-/// let seller = Party::<SellerRole>::new(
+/// let seller = Seller::new(
 ///     "Acme Inc",
-///     Address::new(CountryCode::parse("SAU")?, "Riyadh", "King Fahd", "1234", "12222")
+///     Address::new("SA".parse()?, "Riyadh", "King Fahd", "1234", "12222")
 ///         .with_additional_number("5678"),
-///     VatId::parse("399999999900003")?,
+///     "399999999900003".parse()?, // VAT number
 ///     Some(OtherId::with_scheme("7003339333", "CRN")),
 /// );
 /// assert_eq!(seller.vat_id().map(VatId::as_str), Some("399999999900003"));
@@ -1186,13 +1328,11 @@ impl PartyRole for BuyerRole {}
 /// # Ok::<(), InvoiceError>(())
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[allow(dead_code)]
 pub struct Party<R: PartyRole> {
     _marker: PhantomData<R>,
     name: String,
     address: Option<Address>,
     vat_id: Option<VatId>,
-    #[serde(default)]
     identifiers: Vec<OtherId>,
 }
 
@@ -1309,9 +1449,7 @@ pub struct OriginalInvoiceRef {
     id: String,
     uuid: Option<InvoiceUuid>,
     issue_date: Option<InvoiceDate>,
-    #[serde(default)]
     issue_time: Option<InvoiceTime>,
-    #[serde(default)]
     document_type_code: Option<String>,
 }
 
@@ -1386,7 +1524,7 @@ impl OriginalInvoiceRef {
 /// let invoice_type = InvoiceType::Prepayment(InvoiceSubType::Standard);
 /// assert!(!invoice_type.is_simplified());
 /// ```
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub enum InvoiceType {
     /// Tax invoice (UNTDID 1001 code `388`).
     Tax(InvoiceSubType),
@@ -1606,10 +1744,6 @@ impl Delivery {
     }
 }
 
-fn one_tax_category() -> usize {
-    1
-}
-
 /// Whether an adjustment is an allowance (discount) or a charge (surcharge).
 ///
 /// Maps to the UBL `cbc:ChargeIndicator` element: `false` for
@@ -1657,53 +1791,24 @@ impl AdjustmentKind {
     pub const fn is_allowance(self) -> bool {
         matches!(self, Self::Allowance)
     }
-
-    /// Resolves a serialized adjustment's kind from the 0.6 `kind` field and/or
-    /// the 0.5 `charge` boolean, which must agree when both are present.
-    pub(crate) fn from_serialized(
-        kind: Option<Self>,
-        charge: Option<bool>,
-    ) -> std::result::Result<Self, &'static str> {
-        match (kind, charge.map(Self::from_charge_indicator)) {
-            (Some(kind), Some(legacy)) if kind != legacy => {
-                Err("conflicting adjustment `kind` and legacy `charge` fields")
-            }
-            (Some(kind), _) | (None, Some(kind)) => Ok(kind),
-            (None, None) => Err("missing field `kind`"),
-        }
-    }
-}
-
-/// Deserializes a field that is serialized bare (not as an `Option`) into
-/// `Some`, so formats with explicit options (such as RON) still round-trip.
-/// An absent field falls back to `None` through `#[serde(default)]`.
-pub(crate) fn deserialize_present<'de, D, T>(
-    deserializer: D,
-) -> std::result::Result<Option<T>, D::Error>
-where
-    D: serde::Deserializer<'de>,
-    T: Deserialize<'de>,
-{
-    T::deserialize(deserializer).map(Some)
 }
 
 /// One document allowance or charge, retaining its own VAT category and reason.
 ///
-/// Entries are read back from [`InvoiceData::adjustments`]. To add one to
-/// an invoice, pass a [`DocumentAdjustment`] to
-/// [`InvoiceBuilder::allowance`] or [`InvoiceBuilder::charge`]
-/// (`DocumentAdjustment::from(entry)` converts an existing entry).
+/// Entries are read back from [`InvoiceData::adjustments`], and
+/// [`InvoiceBuilder::adjustment`] adds one to another invoice. For a new discount or
+/// charge, pass a [`DocumentAdjustment`] to [`InvoiceBuilder::allowance`] or
+/// [`InvoiceBuilder::charge`].
 ///
 /// # Examples
 /// ```rust
-/// use fatoora_core::Decimal;
 /// use fatoora_core::invoice::{AdjustmentKind, AllowanceCharge, VatCategory};
 ///
 /// let entry = AllowanceCharge::new(
 ///     AdjustmentKind::Charge,
-///     Decimal::parse("10.00")?,
+///     10.into(),
 ///     VatCategory::Standard,
-///     Decimal::parse("15")?,
+///     15.into(),
 /// )
 /// .with_reason("Freight")
 /// .with_reason_code("FC");
@@ -1711,20 +1816,16 @@ where
 /// assert_eq!(entry.reason(), Some("Freight"));
 /// # Ok::<(), fatoora_core::invoice::InvoiceError>(())
 /// ```
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AllowanceCharge {
     /// Preserve an absent VAT rate for an out-of-scope adjustment.
-    #[serde(default)]
     omitted_rate: bool,
     /// Base amount the percentage applies to (`cbc:BaseAmount`).
-    #[serde(default)]
     base_amount: Option<Decimal>,
     /// Percentage applied to the base amount (`cbc:MultiplierFactorNumeric`).
-    #[serde(default)]
     percentage: Option<Decimal>,
     /// Identical repeated VAT classifications, as used by the bundled SDK fixtures.
     /// Must be in `1..=Self::MAX_TAX_CATEGORY_COUNT` (an implementation resource limit).
-    #[serde(default = "one_tax_category")]
     tax_category_count: usize,
     /// Whether this is an allowance or a charge (`cbc:ChargeIndicator`).
     kind: AdjustmentKind,
@@ -1739,103 +1840,7 @@ pub struct AllowanceCharge {
     /// VAT rate percentage for the category.
     rate: Decimal,
     /// Exemption code and reason for exempt, zero-rated or out-of-scope categories.
-    #[serde(default)]
     exemption: TaxExemption,
-}
-
-/// Deserialization shape of [`AllowanceCharge`]: accepts `kind`, or the 0.5
-/// `charge` boolean, and otherwise mirrors the struct's field attributes.
-#[derive(Deserialize)]
-#[serde(rename = "AllowanceCharge")]
-struct AllowanceChargeRepr {
-    #[serde(default)]
-    omitted_rate: bool,
-    #[serde(default)]
-    base_amount: Option<Decimal>,
-    #[serde(default)]
-    percentage: Option<Decimal>,
-    #[serde(default = "one_tax_category")]
-    tax_category_count: usize,
-    #[serde(default, deserialize_with = "deserialize_present")]
-    kind: Option<AdjustmentKind>,
-    #[serde(default, deserialize_with = "deserialize_present")]
-    charge: Option<bool>,
-    amount: Decimal,
-    reason: Option<String>,
-    reason_code: Option<String>,
-    category: VatCategory,
-    rate: Decimal,
-    #[serde(default)]
-    exemption: TaxExemption,
-}
-
-/// Exact serialized shape of [`AllowanceCharge`], used by compact formats
-/// (such as bincode) that read fields by position and can't skip a legacy one.
-#[derive(Deserialize)]
-#[serde(rename = "AllowanceCharge")]
-struct AllowanceChargeCompact {
-    #[serde(default)]
-    omitted_rate: bool,
-    #[serde(default)]
-    base_amount: Option<Decimal>,
-    #[serde(default)]
-    percentage: Option<Decimal>,
-    #[serde(default = "one_tax_category")]
-    tax_category_count: usize,
-    kind: AdjustmentKind,
-    amount: Decimal,
-    reason: Option<String>,
-    reason_code: Option<String>,
-    category: VatCategory,
-    rate: Decimal,
-    #[serde(default)]
-    exemption: TaxExemption,
-}
-
-impl<'de> Deserialize<'de> for AllowanceCharge {
-    fn deserialize<D: serde::Deserializer<'de>>(
-        deserializer: D,
-    ) -> std::result::Result<Self, D::Error> {
-        if !deserializer.is_human_readable() {
-            let c = AllowanceChargeCompact::deserialize(deserializer)?;
-            return Ok(Self {
-                omitted_rate: c.omitted_rate,
-                base_amount: c.base_amount,
-                percentage: c.percentage,
-                tax_category_count: c.tax_category_count,
-                kind: c.kind,
-                amount: c.amount,
-                reason: c.reason,
-                reason_code: c.reason_code,
-                category: c.category,
-                rate: c.rate,
-                exemption: c.exemption,
-            });
-        }
-        AllowanceChargeRepr::deserialize(deserializer)?
-            .try_into()
-            .map_err(serde::de::Error::custom)
-    }
-}
-
-impl TryFrom<AllowanceChargeRepr> for AllowanceCharge {
-    type Error = &'static str;
-
-    fn try_from(repr: AllowanceChargeRepr) -> std::result::Result<Self, Self::Error> {
-        Ok(Self {
-            omitted_rate: repr.omitted_rate,
-            base_amount: repr.base_amount,
-            percentage: repr.percentage,
-            tax_category_count: repr.tax_category_count,
-            kind: AdjustmentKind::from_serialized(repr.kind, repr.charge)?,
-            amount: repr.amount,
-            reason: repr.reason,
-            reason_code: repr.reason_code,
-            category: repr.category,
-            rate: repr.rate,
-            exemption: repr.exemption,
-        })
-    }
 }
 
 impl AllowanceCharge {
@@ -1899,6 +1904,9 @@ impl AllowanceCharge {
     }
 
     /// Sets how many identical `cac:TaxCategory` elements are emitted (default `1`).
+    ///
+    /// Only for XML that repeats the element, such as some samples of ZATCA. Leave it out for a
+    /// new invoice.
     ///
     /// [`InvoiceBuilder::build`] rejects a count outside
     /// `1..=`[`MAX_TAX_CATEGORY_COUNT`](Self::MAX_TAX_CATEGORY_COUNT).
@@ -1978,41 +1986,27 @@ impl AllowanceCharge {
 /// ```rust
 /// use fatoora_core::invoice::{LineItem, VatCategory};
 ///
-/// let item = LineItem::new("Item", fatoora_core::Decimal::parse("2.0").unwrap(), "PCE", fatoora_core::Decimal::parse("50.0").unwrap(), fatoora_core::Decimal::parse("15.0").unwrap(), VatCategory::Standard).unwrap();
-/// assert_eq!(item.total_amount(), fatoora_core::Decimal::parse("100.0").unwrap());
+/// let item = LineItem::new("Item", 2.into(), "PCE", 50.into(), 15.into(), VatCategory::Standard)?;
+/// assert_eq!(item.total_amount(), 100.into());
+/// # Ok::<(), fatoora_core::invoice::InvoiceError>(())
 /// ```
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LineItem {
-    #[serde(default)]
     omitted_tax_amount: bool,
-    #[serde(default)]
     omitted_gross_amount: bool,
-    #[serde(default)]
     omitted_vat_rate: bool,
-    #[serde(default)]
     price_base_quantity: Option<Decimal>,
-    #[serde(default)]
     price_base_unit: Option<String>,
-    #[serde(default)]
     price_discount: Option<Decimal>,
-    #[serde(default)]
     gross_price: Option<Decimal>,
-    #[serde(default)]
     adjustments: Vec<LineAdjustment>,
-    #[serde(default)]
     seller_item_id: Option<OtherId>,
-    #[serde(default)]
     buyer_item_id: Option<OtherId>,
-    #[serde(default)]
     standard_item_id: Option<OtherId>,
 
-    #[serde(default)]
     document_references: Vec<OriginalInvoiceRef>,
-    #[serde(default)]
     tax_subtotals: Vec<VatBreakdown>,
-    #[serde(default)]
     id: Option<String>,
-    #[serde(default)]
     exemption: TaxExemption,
     description: String,
     quantity: Decimal,
@@ -2065,6 +2059,10 @@ impl LineItem {
         self
     }
     /// Appends a supplied line-level tax subtotal (used for prepayment adjustment lines).
+    ///
+    /// [`InvoiceBuilder::build`] checks its VAT amount in a
+    /// [prepayment line](Self::prepayment). In another line it is kept as it is, and has no
+    /// effect on the totals.
     pub fn tax_subtotal(mut self, subtotal: VatBreakdown) -> Self {
         self.tax_subtotals.push(subtotal);
         self
@@ -2106,7 +2104,8 @@ impl LineItem {
 
     /// Creates a line, calculating the net amount (`quantity * unit_price`) and VAT amount.
     ///
-    /// Shorthand for [`LineItem::builder`] with the corresponding setters.
+    /// Shorthand for [`LineItem::builder`] with the corresponding setters. Use the builder for a
+    /// discount, or for amounts that you calculated yourself.
     ///
     /// # Errors
     /// Returns the errors of [`LineItemBuilder::build`], for example
@@ -2129,6 +2128,65 @@ impl LineItem {
             .vat_category(vat_category)
             .build()
     }
+    /// Creates the line that deducts an invoice for an advance payment.
+    ///
+    /// `reference` is that invoice. ZATCA requires its ID, issue date and issue time, and the
+    /// document type code, which this sets to `386`. `paid` is the amount before VAT and the VAT
+    /// that the advance invoice states.
+    ///
+    /// The quantity, price and totals of the line are zero, and its VAT category and rate are
+    /// those of `paid`. ZATCA requires the rate here, so a rate that `paid` omits is stated as
+    /// zero. If the advance invoice has more than one VAT category or rate, start
+    /// with one that this invoice also sells, or ZATCA's rules give a warning such as `BR-Z-01`,
+    /// and add the others with [`tax_subtotal`](Self::tax_subtotal).
+    ///
+    /// [`InvoiceBuilder::build`] adds up the prepaid amount, so
+    /// [`InvoiceBuilder::prepaid_amount`] is not needed. It also checks the VAT of every
+    /// breakdown of the line. In the standard category it must be the taxable amount times the
+    /// rate, within 1% of the taxable amount, or within `1.00` if that is more, but never more
+    /// than `100.00`: the advance invoice can have rounded the VAT of each of its lines. In
+    /// another category it must be zero.
+    ///
+    /// # Errors
+    /// Returns [`InvoiceError::Validation`] with an issue on
+    /// [`InvoiceField::LineItemDescription`] ([`ValidationKind::Empty`]) if the description is
+    /// blank, or on [`InvoiceField::LineItemVatRate`] ([`ValidationKind::OutOfRange`]) if `paid`
+    /// has a rate above zero in another category than [`VatCategory::Standard`].
+    ///
+    /// # Examples
+    /// ```rust
+    /// use fatoora_core::invoice::{LineItem, OriginalInvoiceRef, VatBreakdown, VatCategory};
+    ///
+    /// let advance = LineItem::prepayment(
+    ///     "Advance payment",
+    ///     OriginalInvoiceRef::new("PRE-1001")
+    ///         .with_issue_date("2026-10-25".parse()?)
+    ///         .with_issue_time("09:00:00".parse()?),
+    ///     VatBreakdown::new(VatCategory::Standard, 15.into(), 20.into(), 3.into())?,
+    /// )?;
+    /// assert!(advance.is_prepayment_adjustment());
+    /// # Ok::<(), fatoora_core::invoice::InvoiceError>(())
+    /// ```
+    pub fn prepayment(
+        description: impl Into<String>,
+        reference: OriginalInvoiceRef,
+        mut paid: VatBreakdown,
+    ) -> Result<Self> {
+        paid.omitted_rate = false;
+        let line = Self::new(
+            description,
+            Decimal::ZERO,
+            "PCE",
+            Decimal::ZERO,
+            paid.rate(),
+            paid.category(),
+        )?;
+        Ok(line
+            .document_reference(reference.with_document_type_code("386"))
+            .tax_subtotal(paid))
+    }
+    // COMPAT(1.0): callers of 0.8 use `from_totals` and `try_from_parts`; remove both and
+    // `deprecated_line_constructors_make_the_line_of_the_builder`.
     /// Creates a line with a supplied net total, which is checked against the calculated one.
     ///
     /// # Errors
@@ -2136,6 +2194,10 @@ impl LineItem {
     /// [`ValidationKind::Mismatch`] issue on [`InvoiceField::LineItemTotalAmount`] if
     /// `total_amount` has more than two decimal places or differs from
     /// `quantity * unit_price` by more than `0.01`.
+    #[deprecated(
+        since = "0.9.0",
+        note = "use `LineItem::builder` with `line_net_amount`"
+    )]
     #[allow(clippy::too_many_arguments)]
     pub fn from_totals(
         description: impl Into<String>,
@@ -2156,14 +2218,24 @@ impl LineItem {
             .line_net_amount(total_amount)
             .build()
     }
-    /// Creates a line with supplied net total and VAT amount, both checked against calculated values.
+    /// Creates a line with a supplied net total and VAT amount.
     ///
-    /// The VAT amount is used as given rather than recalculated.
+    /// The net total is checked against the calculated one. The VAT amount is kept as given and
+    /// not compared with `total_amount * vat_rate / 100`, so swapping `vat_rate` and `vat_amount`
+    /// can go unnoticed. The builder names them.
     ///
     /// # Errors
-    /// Returns the errors of [`LineItem::from_totals`], plus [`InvoiceError::Validation`] with a
+    /// Returns the errors of [`LineItem::new`], plus [`InvoiceError::Validation`] with a
+    /// [`ValidationKind::Mismatch`] issue on [`InvoiceField::LineItemTotalAmount`] if
+    /// `total_amount` has more than two decimal places or differs from
+    /// `quantity * unit_price` by more than `0.01`, or with a
     /// [`ValidationKind::OutOfRange`] issue on [`InvoiceField::LineItemVatAmount`] if
-    /// `vat_amount` is negative or has more than two decimal places.
+    /// `vat_amount` is negative or has more than two decimal places, or a
+    /// [`ValidationKind::Mismatch`] issue on it if it is above zero in a non-standard category.
+    #[deprecated(
+        since = "0.9.0",
+        note = "use `LineItem::builder` with `line_net_amount` and `line_vat_amount`"
+    )]
     #[allow(clippy::too_many_arguments)]
     pub fn try_from_parts(
         description: impl Into<String>,
@@ -2214,6 +2286,33 @@ impl LineItem {
     pub fn vat_amount(&self) -> Decimal {
         self.vat_amount
     }
+    /// Returns the line amount with VAT (KSA-12, `cbc:RoundingAmount`), as the XML states it:
+    /// [`total_amount`](Self::total_amount) plus [`vat_amount`](Self::vat_amount).
+    ///
+    /// `None` if the line leaves the amount out of the XML: see
+    /// [`has_gross_amount`](Self::has_gross_amount).
+    ///
+    /// ```
+    /// use fatoora_core::invoice::{LineItem, VatCategory};
+    ///
+    /// let line = LineItem::new(
+    ///     "Item",
+    ///     2.into(),
+    ///     "PCE",
+    ///     50.into(),
+    ///     15.into(),
+    ///     VatCategory::Standard,
+    /// )?;
+    /// assert_eq!(line.gross_amount(), Some(115.into()));
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    pub fn gross_amount(&self) -> Option<Decimal> {
+        if self.omitted_gross_amount {
+            return None;
+        }
+        // The sum of two amounts of a line that was built or read is in range.
+        self.total_amount.add(self.vat_amount).ok()
+    }
     /// Returns the line VAT category.
     pub fn vat_category(&self) -> VatCategory {
         self.vat_category
@@ -2233,21 +2332,17 @@ impl LineItem {
 /// ```
 ///
 /// # Serialization
-/// Data serialized by 0.5 or 0.6 with an aggregate document-level discount or
-/// charge (`invoice_level_discount`, `invoice_level_charge`, `allowance_reason`
-/// and `adjustment_vat_rate`, with no `adjustments` entries) is converted on
-/// load into equivalent [`AllowanceCharge`] entries, which render the same XML.
-/// Human-readable formats no longer write those fields; compact formats such as
-/// bincode keep their positions so the layout stays readable by 0.6.
-#[derive(Debug, Clone, PartialEq)]
+/// Data saved by 0.7 and 0.8 loads. Data of 0.6 and earlier is not supported: loading it fails if
+/// it has a discount or charge only as `invoice_level_discount`, `invoice_level_charge` or
+/// `allowance_reason`, without `adjustments` entries.
+#[derive(Clone, PartialEq, Deserialize)]
+#[serde(try_from = "InvoiceDataRepr")]
 pub struct InvoiceData {
-    issue_date_override: Option<InvoiceDate>,
-    issue_time_override: Option<InvoiceTime>,
     document_tax_first: bool,
     invoice_type: InvoiceType,
     id: String,
     uuid: InvoiceUuid,
-    issue_datetime: InvoiceTimestamp,
+    issue_datetime: IssueTimestamp,
     currency: CurrencyCode,
     tax_currency: Option<CurrencyCode>,
     tax_currency_amount: Option<Decimal>,
@@ -2262,24 +2357,37 @@ pub struct InvoiceData {
     delivery: Option<Delivery>,
     line_items: Vec<LineItem>,
     payment_means: Vec<PaymentMeans>,
-    vat_category: VatCategory,
     flags: InvoiceFlags,
     adjustments: Vec<AllowanceCharge>,
 }
 
-/// Serialized shape of [`InvoiceData`]. The legacy aggregate fields are
-/// skipped in human-readable formats and written (as the entry totals and
-/// `None`) in compact formats, which read fields by position.
+// Manual impl: the derived one would print the whole invoice into a log.
+impl std::fmt::Debug for InvoiceData {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("InvoiceData")
+            .field("uuid", &self.uuid)
+            .finish_non_exhaustive()
+    }
+}
+
+// COMPAT(1.0): 0.8 cannot load data without `vat_category`, or binary data without the aggregate
+// fields; stop writing these five fields and remove `serialize_present`. This changes the binary
+// layout, so remove them from `InvoiceDataRepr` at the same time.
+/// Serialized shape of [`InvoiceData`]. The aggregate fields are skipped in
+/// human-readable formats and written (as the entry totals and `None`) in compact
+/// formats, which read fields by position. `vat_category` is only written because
+/// 0.8 cannot load a document without it.
 #[derive(Serialize)]
 #[serde(rename = "InvoiceData")]
 struct InvoiceDataSer<'a> {
-    issue_date_override: &'a Option<InvoiceDate>,
-    issue_time_override: &'a Option<InvoiceTime>,
+    issue_date_override: Option<&'a InvoiceDate>,
+    issue_time_override: Option<&'a InvoiceTime>,
     document_tax_first: bool,
     invoice_type: &'a InvoiceType,
     id: &'a str,
     uuid: &'a InvoiceUuid,
-    issue_datetime: &'a InvoiceTimestamp,
+    #[serde(serialize_with = "serialize_utc")]
+    issue_datetime: Timestamp,
     currency: &'a CurrencyCode,
     tax_currency: &'a Option<CurrencyCode>,
     tax_currency_amount: &'a Option<Decimal>,
@@ -2319,8 +2427,26 @@ struct InvoiceDataSer<'a> {
     adjustments: &'a [AllowanceCharge],
 }
 
+/// Saved invoice data has the moment of the issue time as text in UTC, in a newtype.
+#[derive(Serialize, Deserialize)]
+struct InvoiceTimestamp(String);
+
+fn serialize_utc<S: serde::Serializer>(
+    time: &Timestamp,
+    serializer: S,
+) -> std::result::Result<S::Ok, S::Error> {
+    InvoiceTimestamp(time.to_utc_string()).serialize(serializer)
+}
+
+fn deserialize_utc<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> std::result::Result<Timestamp, D::Error> {
+    let InvoiceTimestamp(text) = InvoiceTimestamp::deserialize(deserializer)?;
+    Timestamp::parse(&text).map_err(serde::de::Error::custom)
+}
+
 /// Serializes a field that [`InvoiceDataSer`] only emits when present as its
-/// bare value, matching the 0.6 layout.
+/// bare value, matching the layout of 0.8.
 fn serialize_present<T: Serialize, S: serde::Serializer>(
     value: &Option<T>,
     serializer: S,
@@ -2341,14 +2467,15 @@ impl Serialize for InvoiceData {
             self.adjustment_total(kind)
                 .map_err(serde::ser::Error::custom)
         };
+        let written = self.issue_datetime.written.as_ref();
         InvoiceDataSer {
-            issue_date_override: &self.issue_date_override,
-            issue_time_override: &self.issue_time_override,
+            issue_date_override: written.map(|(date, _)| date),
+            issue_time_override: written.map(|(_, time)| time),
             document_tax_first: self.document_tax_first,
             invoice_type: &self.invoice_type,
             id: &self.id,
             uuid: &self.uuid,
-            issue_datetime: &self.issue_datetime,
+            issue_datetime: self.issue_datetime.moment,
             currency: &self.currency,
             tax_currency: &self.tax_currency,
             tax_currency_amount: &self.tax_currency_amount,
@@ -2363,7 +2490,7 @@ impl Serialize for InvoiceData {
             delivery: &self.delivery,
             line_items: &self.line_items,
             payment_means: &self.payment_means,
-            vat_category: self.vat_category,
+            vat_category: self.first_line_category(),
             flags: self.flags,
             invoice_level_charge: compact.then(|| total(AdjustmentKind::Charge)).transpose()?,
             invoice_level_discount: compact
@@ -2377,88 +2504,77 @@ impl Serialize for InvoiceData {
     }
 }
 
-/// Deserialization shape of [`InvoiceData`]: the current fields plus the 0.5/0.6
-/// aggregate fields, which are converted into [`AllowanceCharge`] entries when
-/// `adjustments` is empty. Its field order matches the compact layout.
+/// Deserialization shape of [`InvoiceData`]. The field order matches the compact layout.
 #[derive(Deserialize)]
 #[serde(rename = "InvoiceData")]
 struct InvoiceDataRepr {
-    #[serde(default)]
     issue_date_override: Option<InvoiceDate>,
-    #[serde(default)]
     issue_time_override: Option<InvoiceTime>,
-    #[serde(default)]
     document_tax_first: bool,
     invoice_type: InvoiceType,
     id: String,
     uuid: InvoiceUuid,
-    issue_datetime: InvoiceTimestamp,
+    #[serde(deserialize_with = "deserialize_utc")]
+    issue_datetime: Timestamp,
     currency: CurrencyCode,
-    #[serde(default)]
     tax_currency: Option<CurrencyCode>,
-    #[serde(default)]
     tax_currency_amount: Option<Decimal>,
     previous_invoice_hash: InvoiceHash,
     invoice_counter: u64,
     notes: Vec<InvoiceNote>,
     billing_references: Vec<OriginalInvoiceRef>,
-    #[serde(default)]
     purchase_order_id: Option<String>,
-    #[serde(default)]
     contract_id: Option<String>,
     seller: Seller,
     buyer: Option<Buyer>,
-    #[serde(default)]
     delivery: Option<Delivery>,
     line_items: Vec<LineItem>,
     payment_means: Vec<PaymentMeans>,
-    vat_category: VatCategory,
+    // COMPAT(1.0): binary data has these five fields, see `InvoiceDataSer`, and data saved by 0.6
+    // can have a discount or charge only here; remove them and the check in `try_from`, and add
+    // `deny_unknown_fields`, or JSON of 0.6 loads without its discount. 1.0 then refuses all
+    // invoice data saved before it, also by 0.9; say so in its guide.
+    #[serde(rename = "vat_category")]
+    _vat_category: VatCategory,
     flags: InvoiceFlags,
-    #[serde(default, deserialize_with = "deserialize_present")]
-    invoice_level_charge: Option<Decimal>,
-    #[serde(default, deserialize_with = "deserialize_present")]
-    invoice_level_discount: Option<Decimal>,
     #[serde(default)]
-    adjustment_vat_rate: Option<Decimal>,
+    invoice_level_charge: Decimal,
     #[serde(default)]
+    invoice_level_discount: Decimal,
+    #[serde(rename = "adjustment_vat_rate")]
+    _adjustment_vat_rate: Option<Decimal>,
     allowance_reason: Option<String>,
-    #[serde(default)]
     adjustments: Vec<AllowanceCharge>,
 }
 
-impl<'de> Deserialize<'de> for InvoiceData {
-    fn deserialize<D: serde::Deserializer<'de>>(
-        deserializer: D,
-    ) -> std::result::Result<Self, D::Error> {
-        InvoiceDataRepr::deserialize(deserializer)?
-            .try_into()
-            .map_err(serde::de::Error::custom)
-    }
-}
-
 impl TryFrom<InvoiceDataRepr> for InvoiceData {
-    type Error = String;
+    type Error = &'static str;
 
     fn try_from(repr: InvoiceDataRepr) -> std::result::Result<Self, Self::Error> {
-        let mut adjustments = repr.adjustments;
-        if adjustments.is_empty() {
-            adjustments = legacy_adjustments(
-                &repr.line_items,
-                repr.vat_category,
-                repr.invoice_level_discount.unwrap_or(Decimal::ZERO),
-                repr.invoice_level_charge.unwrap_or(Decimal::ZERO),
-                repr.adjustment_vat_rate,
-                repr.allowance_reason,
-            )?;
+        if repr.adjustments.is_empty()
+            && (repr.invoice_level_discount != Decimal::ZERO
+                || repr.invoice_level_charge != Decimal::ZERO
+                || repr.allowance_reason.is_some())
+        {
+            return Err(
+                "the discount or charge was saved by 0.6 or earlier: load the data with 0.8 and \
+                 save it again, or read the XML of the invoice",
+            );
         }
+        // Without the overrides, the invoice states its time in UTC.
+        let in_utc = IssueTimestamp::in_utc(repr.issue_datetime);
+        let issue_date = repr.issue_date_override.unwrap_or(in_utc.date());
+        let issue_time = repr.issue_time_override.unwrap_or(in_utc.time());
+        let issue_datetime = xml::parse::parse_issue_time(issue_date.as_str(), issue_time.as_str())
+            .ok()
+            .filter(|written| written.timestamp() == in_utc.timestamp())
+            .ok_or("the issue date and time do not state the moment of the issue time")?;
         let data = Self {
-            issue_date_override: repr.issue_date_override,
-            issue_time_override: repr.issue_time_override,
             document_tax_first: repr.document_tax_first,
             invoice_type: repr.invoice_type,
             id: repr.id,
             uuid: repr.uuid,
-            issue_datetime: repr.issue_datetime,
+            issue_datetime,
             currency: repr.currency,
             tax_currency: repr.tax_currency,
             tax_currency_amount: repr.tax_currency_amount,
@@ -2473,9 +2589,8 @@ impl TryFrom<InvoiceDataRepr> for InvoiceData {
             delivery: repr.delivery,
             line_items: repr.line_items,
             payment_means: repr.payment_means,
-            vat_category: repr.vat_category,
             flags: repr.flags,
-            adjustments,
+            adjustments: repr.adjustments,
         };
         // The totals getters rely on the entry sums being representable.
         for kind in [AdjustmentKind::Allowance, AdjustmentKind::Charge] {
@@ -2484,85 +2599,6 @@ impl TryFrom<InvoiceDataRepr> for InvoiceData {
         }
         Ok(data)
     }
-}
-
-/// Converts the 0.5/0.6 aggregate document-level discount and charge into the
-/// entries the legacy totals and XML implied: a discount (emitted when non-zero
-/// or when a reason is set) then a charge (when non-zero), in the single VAT
-/// group of the non-prepayment lines matching `vat_category` (and
-/// `adjustment_vat_rate`, if set), each with the shared reason or the legacy
-/// default `"discount"`/`"charge"`.
-fn legacy_adjustments(
-    lines: &[LineItem],
-    vat_category: VatCategory,
-    discount: Decimal,
-    charge: Decimal,
-    adjustment_vat_rate: Option<Decimal>,
-    reason: Option<String>,
-) -> std::result::Result<Vec<AllowanceCharge>, String> {
-    let mut entries = Vec::new();
-    if discount != Decimal::ZERO || reason.is_some() {
-        entries.push((AdjustmentKind::Allowance, discount, "discount"));
-    }
-    if charge != Decimal::ZERO {
-        entries.push((AdjustmentKind::Charge, charge, "charge"));
-    }
-    if entries.is_empty() {
-        return Ok(Vec::new());
-    }
-    // A reason with zero amounts never touched the totals, so 0.6 required no
-    // unique VAT group: its XML took the rate from `adjustment_vat_rate` or the
-    // first line in the category.
-    if discount == Decimal::ZERO && charge == Decimal::ZERO {
-        let written = adjustment_vat_rate.or_else(|| {
-            lines
-                .iter()
-                .find(|line| line.vat_category == vat_category)
-                .map(|line| line.vat_rate)
-        });
-        if let Some(rate) = written {
-            return Ok(vec![
-                AllowanceCharge::new(AdjustmentKind::Allowance, discount, vat_category, rate)
-                    .with_reason(reason.as_deref().unwrap_or("discount")),
-            ]);
-        }
-    }
-    let mut rates: Vec<Decimal> = Vec::new();
-    for line in lines {
-        if !line.is_prepayment_adjustment()
-            && line.vat_category == vat_category
-            && adjustment_vat_rate.is_none_or(|rate| line.vat_rate == rate)
-            && !rates.contains(&line.vat_rate)
-        {
-            rates.push(line.vat_rate);
-        }
-    }
-    let [rate] = rates[..] else {
-        let rate = adjustment_vat_rate.map_or_else(String::new, |rate| format!(" and rate {rate}"));
-        return Err(format!(
-            "cannot convert the legacy invoice_level_discount/invoice_level_charge: VAT category \
-             {vat_category:?}{rate} matches {} VAT groups of the line items, expected exactly one",
-            rates.len()
-        ));
-    };
-    // Keep the rate's written form: the legacy XML took it from
-    // `adjustment_vat_rate` or the first line in the category.
-    let rate = adjustment_vat_rate
-        .or_else(|| {
-            lines
-                .iter()
-                .find(|line| line.vat_category == vat_category)
-                .map(|line| line.vat_rate)
-        })
-        .filter(|written| *written == rate)
-        .unwrap_or(rate);
-    Ok(entries
-        .into_iter()
-        .map(|(kind, amount, default_reason)| {
-            AllowanceCharge::new(kind, amount, vat_category, rate)
-                .with_reason(reason.as_deref().unwrap_or(default_reason))
-        })
-        .collect())
 }
 
 impl InvoiceData {
@@ -2627,22 +2663,21 @@ impl InvoiceData {
     /// Returns the issue time (`cbc:IssueTime`) in its original clock representation;
     /// a missing suffix denotes AST, `Z` denotes UTC.
     ///
-    /// Built invoices report the clock part of [`issue_datetime`](Self::issue_datetime);
+    /// Built invoices report the time given to the builder, in Riyadh time or UTC;
     /// parsed invoices keep the value from the XML.
     pub fn issue_time(&self) -> InvoiceTime {
-        self.issue_time_override
-            .clone()
-            .unwrap_or_else(|| InvoiceTime(self.issue_datetime.time_str().to_owned()))
+        self.issue_datetime.time()
     }
-    /// Returns the issue date (`cbc:IssueDate`), preserving the original value for imported documents.
+    /// Returns the issue date (`cbc:IssueDate`), on the same clock as [`issue_time`](Self::issue_time).
     pub fn issue_date(&self) -> InvoiceDate {
-        self.issue_date_override
-            .clone()
-            .unwrap_or_else(|| InvoiceDate(self.issue_datetime.date_str().to_owned()))
+        self.issue_datetime.date()
     }
 
-    /// Returns the issue timestamp in UTC `YYYY-MM-DDTHH:MM:SSZ` form.
-    pub fn issue_datetime(&self) -> &InvoiceTimestamp {
+    /// Returns the issue date and time as the invoice states them, in Riyadh time or UTC.
+    ///
+    /// Give a clone to [`InvoiceBuilder::issue_datetime`] to state the same date and time on
+    /// another invoice. [`IssueTimestamp::timestamp`] is the moment alone.
+    pub fn issue_datetime(&self) -> &IssueTimestamp {
         &self.issue_datetime
     }
 
@@ -2683,9 +2718,25 @@ impl InvoiceData {
             .map_or("", |p| p.payment_means_type_code.as_str())
     }
 
-    /// Returns the document VAT category.
+    // COMPAT(1.0): callers of 0.8 use `InvoiceData::vat_category`; remove it. `first_line_category`
+    // goes with the `vat_category` field of `InvoiceDataSer`.
+    /// Returns the VAT category of the first line, which says nothing about the others.
+    ///
+    /// An invoice has no VAT category of its own. Read [`InvoiceTotals::vat_breakdown`]
+    /// for the totals of each category, or [`LineItem::vat_category`] for one line. A
+    /// deserialized document without lines gives [`VatCategory::Standard`].
+    #[deprecated(
+        since = "0.9.0",
+        note = "read `InvoiceTotals::vat_breakdown`, or `LineItem::vat_category` for one line"
+    )]
     pub fn vat_category(&self) -> VatCategory {
-        self.vat_category
+        self.first_line_category()
+    }
+
+    fn first_line_category(&self) -> VatCategory {
+        self.line_items
+            .first()
+            .map_or(VatCategory::Standard, LineItem::vat_category)
     }
 
     /// Returns the invoice transaction flags (third party, nominal, export, summary, self-billed).
@@ -2773,7 +2824,6 @@ impl InvoiceData {
 /// ```
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct InvoiceTotals {
-    #[serde(default)]
     pub(crate) omitted_optional_amounts: [bool; 4],
     line_extension: Decimal,
     tax_amount: Decimal,
@@ -2789,9 +2839,7 @@ pub struct InvoiceTotals {
 /// Finalized document-level VAT calculation for one category and rate.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct VatBreakdown {
-    #[serde(default)]
     pub(crate) exemption: TaxExemption,
-    #[serde(default)]
     pub(crate) omitted_rate: bool,
     pub(crate) category: VatCategory,
     pub(crate) rate: Decimal,
@@ -2806,24 +2854,17 @@ impl VatBreakdown {
     /// Marks the subtotal so its VAT rate (`cbc:Percent`) is omitted from XML.
     ///
     /// # Errors
-    /// Returns [`InvoiceError::Validation`] with an [`InvoiceField::VatCategory`] /
+    /// Returns [`InvoiceError::Validation`] with an [`InvoiceField::VatBreakdownRate`] /
     /// [`ValidationKind::OutOfRange`] issue unless the category is
     /// [`VatCategory::OutOfScope`] and the rate is zero.
     pub fn omit_vat_rate(mut self) -> Result<Self> {
-        if self.category != VatCategory::OutOfScope || self.rate != Decimal::ZERO {
-            return Err(ValidationError::new(vec![ValidationIssue::new(
-                InvoiceField::VatCategory,
-                ValidationKind::OutOfRange,
-                None,
-            )])
-            .into());
-        }
         self.omitted_rate = true;
+        self.check()?;
         Ok(self)
     }
     pub(crate) fn check_against(&self, expected: &Self, line_count: usize) -> Result<()> {
         line_builder::check_supplied(
-            InvoiceField::VatCategory,
+            InvoiceField::VatBreakdownTaxableAmount,
             self.taxable_amount,
             expected.taxable_amount,
             Decimal::ZERO,
@@ -2834,56 +2875,99 @@ impl VatBreakdown {
             Decimal::ZERO
         };
         if self.tax_amount < Decimal::ZERO {
-            return Err(ValidationError::new(vec![ValidationIssue::new(
-                InvoiceField::VatCategory,
+            return Err(line_builder::invalid(
+                InvoiceField::VatBreakdownTaxAmount,
                 ValidationKind::OutOfRange,
-                None,
-            )])
-            .into());
+            ));
         }
         line_builder::check_supplied(
-            InvoiceField::VatCategory,
+            InvoiceField::VatBreakdownTaxAmount,
             self.tax_amount,
             self.taxable_amount.vat_tolerance_center(self.rate)?,
             tolerance,
         )
     }
 
+    /// Checks the VAT that an advance invoice states, in the line that deducts it.
+    ///
+    /// The advance invoice can differ from taxable times rate by 0.01 for each of its lines, as in
+    /// [`check_against`](Self::check_against). Their number is not known here, so this allows for
+    /// one line per 1.00 of the taxable amount: at least 100 and at most 10,000 lines.
+    pub(crate) fn check_prepayment(&self) -> Result<()> {
+        let rate = if self.category == VatCategory::Standard {
+            self.rate
+        } else {
+            Decimal::ZERO
+        };
+        // Without a rate or an amount there is nothing to round.
+        let tolerance = if rate == Decimal::ZERO || self.taxable_amount == Decimal::ZERO {
+            Decimal::ZERO
+        } else {
+            self.taxable_amount
+                .clamp(100.into(), 10_000.into())
+                .product_rounded(1.into(), true)?
+        };
+        line_builder::check_supplied(
+            InvoiceField::VatBreakdownTaxAmount,
+            self.tax_amount,
+            self.taxable_amount.product_rounded(rate, true)?,
+            tolerance,
+        )
+    }
+
     /// Supplied line-level tax subtotal (for example a prepayment adjustment).
     ///
+    /// This does not compare the amounts. [`InvoiceBuilder::build`] compares them in
+    /// [prepayment lines](LineItem::prepayment).
+    ///
     /// # Errors
-    /// Returns [`InvoiceError::Validation`] with an [`InvoiceField::VatCategory`] /
-    /// [`ValidationKind::OutOfRange`] issue if the rate is outside `0..=100`, any value
-    /// is negative, or any value has more than two decimal places.
+    /// Returns [`InvoiceError::Validation`] with an [`ValidationKind::OutOfRange`] issue for
+    /// [`InvoiceField::VatBreakdownRate`], [`InvoiceField::VatBreakdownTaxableAmount`] or
+    /// [`InvoiceField::VatBreakdownTaxAmount`], the first that is negative or has more than
+    /// two decimal places, or for a rate above 100.
     pub fn new(
         category: VatCategory,
         rate: Decimal,
         taxable_amount: Decimal,
         tax_amount: Decimal,
     ) -> Result<Self> {
-        if rate < Decimal::ZERO
-            || rate > Decimal::from(100)
-            || rate.scale() > 2
-            || taxable_amount < Decimal::ZERO
-            || taxable_amount.scale() > 2
-            || tax_amount < Decimal::ZERO
-            || tax_amount.scale() > 2
-        {
-            return Err(ValidationError::new(vec![ValidationIssue::new(
-                InvoiceField::VatCategory,
-                ValidationKind::OutOfRange,
-                None,
-            )])
-            .into());
-        }
-        Ok(Self {
+        let breakdown = Self {
             omitted_rate: false,
             category,
             rate,
             taxable_amount,
             tax_amount,
             exemption: TaxExemption::default(),
-        })
+        };
+        breakdown.check()?;
+        Ok(breakdown)
+    }
+    /// The checks of [`new`](Self::new), also for a breakdown that was loaded from saved data.
+    fn check(&self) -> Result<()> {
+        for (field, out_of_range) in [
+            (
+                InvoiceField::VatBreakdownRate,
+                line_builder::rate_out_of_range(self.rate) || self.omits_a_needed_rate(),
+            ),
+            (
+                InvoiceField::VatBreakdownTaxableAmount,
+                line_builder::amount_out_of_range(self.taxable_amount),
+            ),
+            (
+                InvoiceField::VatBreakdownTaxAmount,
+                line_builder::amount_out_of_range(self.tax_amount),
+            ),
+        ] {
+            if out_of_range {
+                return Err(line_builder::invalid(field, ValidationKind::OutOfRange));
+            }
+        }
+        Ok(())
+    }
+    /// Only an out-of-scope breakdown with a zero rate can leave its rate out of the XML.
+    fn omits_a_needed_rate(&self) -> bool {
+        self.omitted_rate
+            && (self.category != VatCategory::OutOfScope || self.rate != Decimal::ZERO)
     }
     /// Replaces the subtotal's VAT exemption code and reason.
     pub fn with_exemption(mut self, exemption: TaxExemption) -> Self {

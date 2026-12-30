@@ -20,12 +20,26 @@ most mistakes before ZATCA sees them. ZATCA still has the final word.
 ## Good to know
 
 - Building and signing do not run these checks. Validate explicitly.
-- The hash-chain check needs the previous invoice's hash from **your** records. Without
+- The chain check needs the previous invoice's hash from **your** records. Without
   it the report is incomplete, and an incomplete report is never valid.
-- For standard invoices the signature and QR checks do not apply, because ZATCA
-  adds that stamp during clearance.
+- For standard invoices the ZATCA check skips the signature and the QR code, because ZATCA
+  adds its stamp during clearance.
 - Warnings do not make an invoice invalid. Keep them and look at them.
 - The rules are the same in every environment.
+{% if slug != "cli" %}
+
+## Which step proves what
+
+| You have | What you know |
+| --- | --- |
+| A built invoice | The required fields are there, and the amounts add up |
+| A signed invoice | Also, its hash, signature and QR code match its content |
+| A valid report | The XML passes the schema, the business rules and the other checks above |
+| An invoice that passed the [strict check](../reference/invoice-validation.md#issuance) | All of this for one signed invoice. It also has the counter and previous hash that you expect, and its certificate fits the seller, the type of invoice and the date. |
+| A response with the outcome **Accepted**{ .fy-accepted } | ZATCA reported or cleared the invoice |
+
+Only the last one is ZATCA's decision.
+{% endif %}
 
 See [validate an invoice](../guides/validation.md) for the code, and the
 [comparison with ZATCA's SDK](/development/sdk-parity/) for how this is tested.

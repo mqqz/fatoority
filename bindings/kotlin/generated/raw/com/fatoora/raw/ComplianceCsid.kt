@@ -8,10 +8,12 @@ import com.sun.jna.Structure
 internal interface ComplianceCsidLib: Library {
     fun fatoora_ComplianceCsid_destroy(handle: Pointer)
     fun fatoora_ComplianceCsid_new(environment: Int, requestId: OptionSlice, token: Slice, secret: Slice): ResultPointerPointer
+    fun fatoora_ComplianceCsid_decode_response(environment: Int, response: Pointer): ResultPointerPointer
     fun fatoora_ComplianceCsid_env(handle: Pointer): ResultIntPointer
     fun fatoora_ComplianceCsid_request_id(handle: Pointer, write: Pointer): OptionUnit
     fun fatoora_ComplianceCsid_binary_security_token(handle: Pointer, write: Pointer): ResultUnitPointer
     fun fatoora_ComplianceCsid_secret(handle: Pointer, write: Pointer): ResultUnitPointer
+    fun fatoora_ComplianceCsid_certificate(handle: Pointer): ResultPointerPointer
 }
 
 class ComplianceCsid internal constructor (
@@ -67,6 +69,31 @@ class ComplianceCsid internal constructor (
                 requestIdSliceMemory?.close()
                 tokenSliceMemory.close()
                 secretSliceMemory.close()
+            }
+        }
+        @JvmStatic
+
+        /**
+         * Decode the response to a compliance credential request, for example one stored before
+         * a restart.
+         * `environment` is the one the request went to: the response does not say it. An error
+         * status is read from the status alone if the body is not complete. The body has the
+         * token and secret, so protect it like the credentials.
+         */
+        fun decodeResponse(environment: Environment, response: ZatcaHttpResponse): Result<ComplianceCsid> {
+
+            val returnVal = lib.fatoora_ComplianceCsid_decode_response(environment.toNative(), response.handle);
+            val nativeOkVal = returnVal.getNativeOk();
+            if (nativeOkVal != null) {
+                val selfEdges: List<Any> = listOf()
+                val handle = nativeOkVal
+                val returnOpaque = ComplianceCsid(handle, selfEdges, true)
+                return returnOpaque.ok()
+            } else {
+                val selfEdges: List<Any> = listOf()
+                val handle = returnVal.getNativeErr()!!
+                val returnOpaque = BindingError(handle, selfEdges, true)
+                return returnOpaque.err()
             }
         }
     }
@@ -126,6 +153,26 @@ class ComplianceCsid internal constructor (
             return returnString.ok()
         } else {
             DW.lib.diplomat_buffer_write_destroy(write)
+            val selfEdges: List<Any> = listOf()
+            val handle = returnVal.getNativeErr()!!
+            val returnOpaque = BindingError(handle, selfEdges, true)
+            return returnOpaque.err()
+        }
+    }
+
+    /**
+     * The certificate in the binary security token, to sign invoices with or to check its expiry.
+     */
+    fun certificate(): Result<Certificate> {
+
+        val returnVal = lib.fatoora_ComplianceCsid_certificate(handle);
+        val nativeOkVal = returnVal.getNativeOk();
+        if (nativeOkVal != null) {
+            val selfEdges: List<Any> = listOf()
+            val handle = nativeOkVal
+            val returnOpaque = Certificate(handle, selfEdges, true)
+            return returnOpaque.ok()
+        } else {
             val selfEdges: List<Any> = listOf()
             val handle = returnVal.getNativeErr()!!
             val returnOpaque = BindingError(handle, selfEdges, true)

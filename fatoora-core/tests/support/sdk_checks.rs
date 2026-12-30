@@ -25,6 +25,10 @@ pub fn context<'a, 'input>(doc: &'a Document<'input>) -> &'a Document<'input> {
 pub fn text(doc: &Document<'_>, expr: &str) -> Result<String, String> {
     test_xml::text(doc, expr)
 }
+pub fn sha256_hex(bytes: &[u8]) -> String {
+    let digest = Sha256::digest(bytes);
+    digest.iter().map(|byte| format!("{byte:02x}")).collect()
+}
 pub fn decode(value: &str) -> Result<Vec<u8>, String> {
     Base64::decode_vec(value).map_err(|e| format!("base64: {e}"))
 }
@@ -94,13 +98,8 @@ pub fn verify_signed(
     verifying
         .verify(&decode(&hash)?, &signature)
         .map_err(|e| format!("signature: {e}"))?;
-    let cert_digest = Base64::encode_string(
-        format!(
-            "{:x}",
-            Sha256::digest(Base64::encode_string(&cert_bytes).as_bytes())
-        )
-        .as_bytes(),
-    );
+    let cert_digest =
+        Base64::encode_string(sha256_hex(Base64::encode_string(&cert_bytes).as_bytes()).as_bytes());
     if text(ctx, "//xades:CertDigest/ds:DigestValue")? != cert_digest {
         return Err("certificate digest".into());
     }
@@ -194,7 +193,8 @@ pub fn verify_signed(
         return Err("signature canonicalization transform".into());
     }
     let time = text(ctx, "//xades:SigningTime")?;
-    chrono::NaiveDateTime::parse_from_str(&time, "%Y-%m-%dT%H:%M:%S")
+    format!("{time}Z")
+        .parse::<x509_cert::der::DateTime>()
         .map_err(|e| format!("signing time: {e}"))?;
     for (expr, expected) in [
         (
@@ -262,9 +262,7 @@ pub fn verify_references(xml: &str) -> Result<(), String> {
         "//ds:Reference[@URI='#xadesSignedProperties']/ds:DigestValue",
     )?;
     let bytes = properties_preimage(xml)?;
-    if properties_hash
-        != Base64::encode_string(format!("{:x}", Sha256::digest(bytes.as_bytes())).as_bytes())
-    {
+    if properties_hash != Base64::encode_string(sha256_hex(bytes.as_bytes()).as_bytes()) {
         return Err("SignedProperties digest".into());
     }
     let expected = text(

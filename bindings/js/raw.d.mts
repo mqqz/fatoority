@@ -3,6 +3,12 @@
 // optional strings are `string | null` and failures throw the classes from errors.mjs.
 export { codepoint } from './generated/index.mjs';
 export { BindingError } from './generated/index.mjs';
+import type {
+  IssuanceReport as IssuanceReportData, IssuanceValidationOptions, ZatcaFinding as ZatcaFindingData,
+} from './index.mjs';
+
+import type { HttpResponse } from './http.mjs';
+export { HttpResponse } from './http.mjs';
 
 /** Variant names of `AdjustmentKind`, as returned by its `value`. */
 export type AdjustmentKindValue = 'Allowance' | 'Charge';
@@ -24,34 +30,6 @@ export declare class AdjustmentKind {
   static Charge : AdjustmentKind;
 
   constructor(value: AdjustmentKind | string );
-}
-
-/** Variant names of `ClearanceMode`, as returned by its `value`. */
-export type ClearanceModeValue = 'Disabled' | 'Enabled';
-
-/**
- * Value of the `Clearance-Status` header sent with reporting and clearance requests.
- */
-export declare class ClearanceMode {
-  #private;
-  /** @internal */
-  static fromValue(value: ClearanceMode | string): ClearanceMode;
-
-  get value(): ClearanceModeValue;
-
-  /** @internal */
-  get ffiValue(): number;
-
-  /**
-   * Header value `0` (clearance is switched off for the taxpayer).
-   */
-  static Disabled : ClearanceMode;
-  /**
-   * Header value `1` (clearance is switched on for the taxpayer).
-   */
-  static Enabled : ClearanceMode;
-
-  constructor(value: ClearanceMode | string );
 }
 
 /** Variant names of `ClearanceStatus`, as returned by its `value`. */
@@ -146,13 +124,50 @@ export declare class InvoiceFlag {
   constructor(value: InvoiceFlag | string );
 }
 
+/** Variant names of `InvoiceOperation`, as returned by its `value`. */
+export type InvoiceOperationValue = 'Reporting' | 'Clearance' | 'Compliance' | 'StandardReporting';
+
+/**
+ * The kind of invoice request a response answers, which decides how to read it.
+ */
+export declare class InvoiceOperation {
+  #private;
+  /** @internal */
+  static fromValue(value: InvoiceOperation | string): InvoiceOperation;
+
+  get value(): InvoiceOperationValue;
+
+  /** @internal */
+  get ffiValue(): number;
+
+  /**
+   * Reporting of a simplified invoice.
+   */
+  static Reporting : InvoiceOperation;
+  /**
+   * Clearance of a standard invoice.
+   */
+  static Clearance : InvoiceOperation;
+  /**
+   * A compliance check.
+   */
+  static Compliance : InvoiceOperation;
+  /**
+   * Reporting of a standard invoice while ZATCA has disabled clearance. Unlike for a
+   * simplified invoice, HTTP 409 is an error.
+   */
+  static StandardReporting : InvoiceOperation;
+
+  constructor(value: InvoiceOperation | string );
+}
+
 /** Variant names of `InvoiceOutcome`, as returned by its `value`. */
 export type InvoiceOutcomeValue = 'Unknown' | 'Accepted' | 'Rejected' | 'Duplicate';
 
 /**
  * Classification of a submission response. `Duplicate` means ZATCA had
  * already accepted an invoice with the same hash (HTTP 208 from clearance,
- * HTTP 409 from reporting); treat it as accepted and stop resending.
+ * HTTP 409 from reporting a simplified invoice); treat it as accepted and stop resending.
  */
 export declare class InvoiceOutcome {
   #private;
@@ -232,6 +247,39 @@ export declare class InvoiceTypeKind {
   static DebitNote : InvoiceTypeKind;
 
   constructor(value: InvoiceTypeKind | string );
+}
+
+/** Variant names of `IssuanceOutcome`, as returned by its `value`. */
+export type IssuanceOutcomeValue = 'Incomplete' | 'Passed' | 'Rejected';
+
+/**
+ * How the checks before issuance ended.
+ */
+export declare class IssuanceOutcome {
+  #private;
+  /** @internal */
+  static fromValue(value: IssuanceOutcome | string): IssuanceOutcome;
+
+  get value(): IssuanceOutcomeValue;
+
+  /** @internal */
+  get ffiValue(): number;
+
+  /**
+   * Validation stopped before every check was complete, so nothing is established: the
+   * invoice is neither passed nor rejected.
+   */
+  static Incomplete : IssuanceOutcome;
+  /**
+   * Every check completed and none found an error.
+   */
+  static Passed : IssuanceOutcome;
+  /**
+   * The checks ran and at least one found an error.
+   */
+  static Rejected : IssuanceOutcome;
+
+  constructor(value: IssuanceOutcome | string );
 }
 
 /** Variant names of `MessageType`, as returned by its `value`. */
@@ -331,7 +379,7 @@ export declare class Severity {
 }
 
 /** Variant names of `ValidationLayer`, as returned by its `value`. */
-export type ValidationLayerValue = 'Unknown' | 'FieldChecks' | 'Xsd' | 'BusinessRules' | 'Signature' | 'Qr' | 'PreviousInvoiceHash';
+export type ValidationLayerValue = 'Unknown' | 'FieldChecks' | 'Xsd' | 'BusinessRules' | 'Signature' | 'Qr' | 'PreviousInvoiceHash' | 'InvoiceCounter' | 'Certificate';
 
 /**
  * The validation layer that produced a finding.
@@ -373,6 +421,14 @@ export declare class ValidationLayer {
    * Previous invoice hash comparison.
    */
   static PreviousInvoiceHash : ValidationLayer;
+  /**
+   * Invoice counter comparison, only before issuance.
+   */
+  static InvoiceCounter : ValidationLayer;
+  /**
+   * The signing certificate against the invoice, only before issuance.
+   */
+  static Certificate : ValidationLayer;
 
   constructor(value: ValidationLayer | string );
 }
@@ -581,7 +637,7 @@ export declare class Address {
   private constructor();
   withProvince(value: string): Address;
   get province(): string | null;
-  static create(countryCode: string, city: string, street: string, buildingNumber: string, postalCode: string, additionalStreet: string | null, additionalNumber: string | null, district: string | null): Address;
+  static create(countryCode: string, city: string, street: string, buildingNumber: string, postalCode: string, additionalStreet?: string | null, additionalNumber?: string | null, district?: string | null): Address;
   get city(): string;
   get street(): string;
   get buildingNumber(): string;
@@ -604,7 +660,7 @@ export declare class Adjustment {
    * Return a copy with an explicit amount, checked against the percentage calculation.
    */
   suppliedAmount(value: string): Adjustment;
-  withReason(reason: string | null, code: string | null): Adjustment;
+  withReason(reason?: string | null, code?: string | null): Adjustment;
   get value(): string;
   get baseAmount(): string | null;
   get percentage(): string | null;
@@ -648,8 +704,12 @@ export declare class Bytes {
 export declare class BytesList {
   #private;
   private constructor();
+  /** Copy all the values into new arrays. */
+  toArray(): Uint8Array[];
+  /** @deprecated Use `toArray()`. */
   len(): number;
   isEmpty(): boolean;
+  /** @deprecated Use `toArray()`. */
   get(index: number): Bytes;
 }
 
@@ -661,6 +721,11 @@ export declare class Certificate {
   private constructor();
   static fromPem(pem: string): Certificate;
   static fromDer(der: Uint8Array | readonly number[]): Certificate;
+  /**
+   * Read the certificate in a stored `binarySecurityToken`, which ZATCA encodes in
+   * Base64 twice. Any other form is an error. With credentials, use their `certificate`.
+   */
+  static fromBinarySecurityToken(token: string): Certificate;
   toDer(): Bytes;
   toPem(): string;
   /**
@@ -693,16 +758,123 @@ export declare class Certificate {
   get invoiceTypes(): string | null;
   get permitsStandardInvoices(): boolean;
   get permitsSimplifiedInvoices(): boolean;
+  /**
+   * The DER `SubjectPublicKeyInfo` of the key, whatever kind of key it is. Two
+   * certificates have the same key when these bytes are the same. `public_key` only
+   * reads a secp256k1 key; the certificate on a cleared invoice can have another kind.
+   */
+  publicKeySpkiDer(): Bytes;
+  /**
+   * The public key. An error if it is not a secp256k1 key.
+   */
+  publicKey(): PublicKey;
+}
+
+/**
+ * The invoice counter and previous invoice hash that an invoice must have.
+ *
+ * Each device numbers its invoices from 1 and puts the hash of the invoice before
+ * into every new one. All its documents share this chain, credit and debit notes
+ * too, and a rejected document keeps its place.
+ *
+ * Nothing is stored here: save the counter and hash of each invoice you issue,
+ * and lock them while you issue the next one.
+ */
+export declare class ChainPosition {
+  #private;
+  private constructor();
+  /**
+   * The position of a device's first invoice: counter 1 and the fixed initial hash.
+   */
+  static first(): ChainPosition;
+  /**
+   * The position after the invoice with this counter and hash.
+   *
+   * Pass the last invoice the device issued, even if it was rejected. Fails if
+   * the counter is zero or has no successor, or if the hash is not the Base64 of
+   * a 32-byte SHA-256 digest.
+   */
+  static after(previousCounter: bigint, previousHash: string): ChainPosition;
+  /**
+   * The position after a signed invoice.
+   *
+   * Fails if its counter is zero or has no successor.
+   */
+  static afterInvoice(previous: SignedInvoice): ChainPosition;
+  /**
+   * The invoice counter value (ICV) of the invoice at this position.
+   */
+  get invoiceCounter(): bigint;
+  /**
+   * The previous invoice hash (PIH) of the invoice at this position.
+   */
+  get previousInvoiceHash(): string;
+}
+
+/**
+ * The invoice that ZATCA returned for a clearance request, matched with the submitted
+ * one: the same content, with a new signature and QR code. Give the buyer this one.
+ *
+ * It is not proven to come from ZATCA, and matching does not check the new signature.
+ */
+export declare class ClearedInvoice {
+  #private;
+  private constructor();
+  /**
+   * The exact XML that ZATCA returned. Store it without changes.
+   */
+  get xml(): string;
+  /**
+   * The UUID, the same as in the submitted invoice.
+   */
+  get uuid(): string;
+  /**
+   * The invoice hash of the returned XML, the same as of the submitted invoice.
+   */
+  get invoiceHash(): string;
+  /**
+   * The QR code to print on the invoice, in Base64.
+   */
+  get qrCode(): string;
+  /**
+   * Verify the new signature with the certificate inside the XML.
+   *
+   * Success does not mean that the certificate is from ZATCA: its issuer, expiry and
+   * revocation are not checked. This always fails for an invoice from the developer
+   * sandbox, whose sample certificate does not belong to the signature.
+   */
+  verifySignature(): void;
+  /**
+   * The certificate that is next to the new signature in the XML, to record who signed
+   * or to notice that the key changed. It is read and not checked: `verify_signature`
+   * says whether its key made the signature, and nothing says that it is ZATCA's.
+   * Compare `public_key_spki_der` of the certificates: the simulation signs with a
+   * P-256 key, for which `public_key` is an error. An error if the XML does not have
+   * exactly one certificate that can be read.
+   */
+  signerCertificate(): Certificate;
 }
 
 export declare class ComplianceCsid {
   #private;
   private constructor();
   static create(environment: Environment, requestId: string | null, token: string, secret: string): ComplianceCsid;
+  /**
+   * Decode the response to a compliance credential request, for example one stored before
+   * a restart.
+   * `environment` is the one the request went to: the response does not say it. An error
+   * status is read from the status alone if the body is not complete. The body has the
+   * token and secret, so protect it like the credentials.
+   */
+  static decodeResponse(environment: Environment, response: HttpResponse): ComplianceCsid;
   get env(): Environment;
   get requestId(): string | null;
   get binarySecurityToken(): string;
   get secret(): string;
+  /**
+   * The certificate in the binary security token, to sign invoices with or to check its expiry.
+   */
+  certificate(): Certificate;
 }
 
 /**
@@ -715,7 +887,18 @@ export declare class ComplianceRequest {
   get url(): string;
   get headersJson(): string;
   body(): Bytes;
+  /**
+   * The environment of this request. Store it with the response to decode that later
+   * with `ComplianceCsid`.
+   */
+  get env(): Environment;
+  /** @deprecated Decode the whole HTTP response. A status and a body do not say if a part is missing, or how long to wait. */
   decode(status: number, body: Uint8Array | readonly number[]): ComplianceCsid;
+  /**
+   * Decode a response from `ZatcaClient.send`. A body that is not complete is a network
+   * error, unless the status says enough.
+   */
+  decodeResponse(response: HttpResponse): ComplianceCsid;
 }
 
 export declare class Config {
@@ -729,12 +912,28 @@ export declare class Csr {
   #private;
   private constructor();
   static fromDer(der: Uint8Array | readonly number[]): Csr;
+  /**
+   * Read a certificate request from PEM text (`BEGIN CERTIFICATE REQUEST`).
+   */
+  static fromPem(pem: string): Csr;
   toDer(): Bytes;
   toPem(): string;
   toBase64(): string;
   toPemBase64(): string;
   get subjectString(): string;
   extensionValuesDer(): BytesList;
+  /**
+   * The public key that the request asks a certificate for. Compare it with the public
+   * key of your signing key before you send a request that you saved: a one-time
+   * password is used up by the request. An error if it is not a secp256k1 key.
+   */
+  publicKey(): PublicKey;
+  /**
+   * Checks that the request is signed by the private key of its public key. Reading a
+   * request from DER or PEM does not check this. An error if the request was changed,
+   * cut or signed with another key. It does not check the fields.
+   */
+  verify(): void;
 }
 
 export declare class CsrProperties {
@@ -758,17 +957,50 @@ export declare class FinalizedInvoice {
   static fromXml(value: string): FinalizedInvoice;
   data(): InvoiceData;
   totals(): InvoiceTotals;
+  /**
+   * Fail unless the invoice has the position's counter and previous hash.
+   *
+   * The error has an issue for each value that differs. Nothing else is checked.
+   */
+  ensureChainPosition(position: ChainPosition): void;
+  /**
+   * The Base64 invoice hash of this invoice's XML, calculated on each call. Signing does
+   * not change it. For an invoice read from XML, this is the hash of the XML written
+   * again, which can differ from the hash of the source text.
+   */
+  computeInvoiceHash(): string;
+  /** @deprecated Renamed to `computeInvoiceHash`. */
   get hash(): string;
   get xml(): string;
-  /** Uses the host's current time for the certificate validity check. */
+  /** Signs at the host's current time: the certificate must be valid then. */
   beginSigning(certificate: Certificate): PendingInvoiceSignature;
+  /**
+   * `begin_signing` at a time that you give (RFC 3339) instead of the time of the system
+   * clock. The certificate must be valid at that time, and it is the signing time in
+   * the invoice. For an application that decides with another clock, such as its
+   * database, and for tests. JavaScript's `begin_signing` passes the time of the host,
+   * because WASM has no clock.
+   */
+  beginSigningAt(certificate: Certificate, signingTime: Date | string): PendingInvoiceSignature;
 }
 
 export declare class InvoiceBuilder {
   #private;
   private constructor();
-  addSellerIdentifier(value: string, scheme: string | null): void;
-  addBuyerIdentifier(value: string, scheme: string | null): void;
+  /**
+   * Add another identifier to the seller that is set.
+   *
+   * It belongs to that seller: setting the seller again replaces it too.
+   * Fails if no seller is set yet.
+   */
+  addSellerIdentifier(value: string, scheme?: string | null): void;
+  /**
+   * Add another identifier to the buyer that is set.
+   *
+   * It belongs to that buyer: setting the buyer again replaces it too.
+   * Fails if no buyer is set yet.
+   */
+  addBuyerIdentifier(value: string, scheme?: string | null): void;
   addVatBreakdown(value: VatBreakdown): void;
   addPaymentMeans(value: PaymentMeans): void;
   addNote(language: string | null, value: string): void;
@@ -780,33 +1012,62 @@ export declare class InvoiceBuilder {
    * Append a document-level charge, mirroring core `InvoiceBuilder::charge`.
    */
   addCharge(value: Adjustment, category: VatCategory, rate: string, exemption: TaxExemption): void;
-  setBuyerWithoutAddress(name: string, vatId: string | null, otherId: string | null, scheme: string | null): void;
+  setBuyerWithoutAddress(name: string, vatId?: string | null, otherId?: string | null, scheme?: string | null): void;
   /**
    * Construct a credit or debit note with a complete billing reference.
    */
   static newWithReference(kind: InvoiceTypeKind, subtype: InvoiceSubType, reference: OriginalInvoiceRef, reason: string): InvoiceBuilder;
+  /**
+   * Sets the reason for a credit or debit note: the first note of every payment means,
+   * as ZATCA wants a note on each one (BR-KSA-17). In other invoices it only goes on the
+   * first payment means. The payment means can be added before or after this call, and
+   * their own notes follow. If a payment means already starts with the same text, it is
+   * not repeated there. Replaces the note of an earlier call and the reason given to the
+   * constructor, but no note of a payment means.
+   */
   setPaymentInstruction(instruction: string): void;
+  /**
+   * Sets the prepaid amount, which reduces the amount to pay. Not needed with prepayment
+   * lines: building adds up what they state. An amount that is set, also zero, must be
+   * equal to that sum.
+   */
   setPrepaidAmount(amount: string): void;
   setPayableRoundingAmount(amount: string): void;
-  setDelivery(actual: string | null, latest: string | null): void;
+  setDelivery(actual?: string | null, latest?: string | null): void;
   setTaxCurrency(currency: string, amount: string): void;
   addTaxExemption(category: VatCategory, rate: string, exemption: TaxExemption): void;
   addAdjustment(adjustment: AllowanceCharge): void;
   addItem(item: InvoiceLineItem): void;
-  static create(kind: InvoiceTypeKind, subtype: InvoiceSubType, originalId: string | null, originalUuid: string | null, originalDate: string | null, reason: string | null): InvoiceBuilder;
+  static create(kind: InvoiceTypeKind, subtype: InvoiceSubType, originalId?: string | null, originalUuid?: string | null, originalDate?: string | null, reason?: string | null): InvoiceBuilder;
   addBillingReference(value: OriginalInvoiceRef): void;
   setPurchaseOrderId(value: string): void;
   setContractId(value: string): void;
   setId(value: string): void;
   setUuid(value: string): void;
-  setIssueDatetime(value: string): void;
+  /**
+   * Set the time of issue. The invoice states a `Date` in Riyadh time, and its milliseconds
+   * are dropped, not rounded. A string is Riyadh time, such as `2026-03-01T00:30:00`, which
+   * can also end with `+03:00`, or UTC, such as `2026-02-28T21:30:00Z`.
+   */
+  setIssueDatetime(value: Date | string): void;
   setCurrency(value: string): void;
+  /**
+   * Sets the hash of the invoice issued before this one, in Base64. It is not a checksum
+   * of the previous XML file, and the builder does not check it.
+   */
   setPreviousInvoiceHash(value: string): void;
   setInvoiceCounter(value: bigint): void;
+  /**
+   * Set the invoice counter and the previous invoice hash together.
+   *
+   * Building fails if either was also set on its own to another value.
+   */
+  setChainPosition(value: ChainPosition): void;
+  /** @deprecated Remove the call. It has no effect: every line has its own VAT category. */
   setVatCategory(value: VatCategory): void;
   setFlags(value: number): void;
-  setSeller(name: string, address: Address, vatId: string, otherId: string | null, scheme: string | null): void;
-  setBuyer(name: string, address: Address, vatId: string | null, otherId: string | null, scheme: string | null): void;
+  setSeller(name: string, address: Address, vatId: string, otherId?: string | null, scheme?: string | null): void;
+  setBuyer(name: string, address: Address, vatId?: string | null, otherId?: string | null, scheme?: string | null): void;
   addLineItem(description: string, quantity: string, unitCode: string, unitPrice: string, vatRate: string, category: VatCategory): void;
   build(): FinalizedInvoice;
 }
@@ -816,7 +1077,11 @@ export declare class InvoiceData {
   private constructor();
   get issueTime(): string;
   get issueDate(): string;
+  /** The means of payment, in order. */
+  paymentMeans(): PaymentMeans[];
+  /** @deprecated Use `paymentMeans()`. */
   get paymentMeansLen(): number;
+  /** @deprecated Use `paymentMeans()`. */
   paymentMeans(index: number): PaymentMeans;
   get purchaseOrderId(): string | null;
   get contractId(): string | null;
@@ -825,18 +1090,29 @@ export declare class InvoiceData {
   get latestDeliveryDate(): string | null;
   get taxCurrency(): string | null;
   get taxCurrencyAmount(): string | null;
+  /** Document-level discounts and charges. */
+  adjustments(): AllowanceCharge[];
+  /** @deprecated Use `adjustments()`. */
   get adjustmentsLen(): number;
+  /** @deprecated Use `adjustments()`. */
   adjustment(index: number): AllowanceCharge;
   get id(): string;
   get uuid(): string;
   get previousInvoiceHash(): string;
   get paymentMeansCode(): string;
   get currency(): string;
+  /**
+   * The issue time on the clock that the invoice states, as RFC 3339 text:
+   * `2026-03-01T00:30:00+03:00` for Riyadh time, or with a final `Z` for UTC. The builder
+   * takes this text, so a new invoice can state the same date and time. An imported time of
+   * 24:00:00 reads as 00:00:00 on the next day.
+   */
   get issueDatetime(): string;
   get invoiceLevelCharge(): string;
   get invoiceLevelDiscount(): string;
   get allowanceReason(): string | null;
   get invoiceCounter(): bigint;
+  /** @deprecated Read the VAT breakdown of the totals. This is only the category of the first line. */
   get vatCategory(): VatCategory;
   get flags(): number;
   get invoiceTypeKind(): InvoiceTypeKind;
@@ -844,13 +1120,25 @@ export declare class InvoiceData {
   seller(): Party;
   buyer(): Party | null;
   note(): InvoiceNote | null;
+  /** The invoice lines, in order. */
+  lineItems(): InvoiceLineItem[];
+  /** @deprecated Use `lineItems()`. */
   get lineItemsLen(): number;
+  /** @deprecated Use `lineItems()`. */
   lineItem(index: number): InvoiceLineItem;
   originalInvoiceRef(): OriginalInvoiceRef | null;
   get originalInvoiceReason(): string | null;
+  /** The invoice notes, in order. */
+  notes(): InvoiceNote[];
+  /** @deprecated Use `notes()`. */
   get notesLen(): number;
+  /** @deprecated Use `notes()`. */
   noteAt(index: number): InvoiceNote;
+  /** The earlier invoices this one refers to. A note starts with the invoice it corrects. */
+  billingReferences(): OriginalInvoiceRef[];
+  /** @deprecated Use `billingReferences()`. */
   get billingReferencesLen(): number;
+  /** @deprecated Use `billingReferences()`. */
   billingReference(index: number): OriginalInvoiceRef;
 }
 
@@ -861,17 +1149,42 @@ export declare class InvoiceLineItem {
   get itemPriceDiscount(): string | null;
   get itemPriceBaseQuantity(): string | null;
   get itemPriceBaseQuantityUnitCode(): string | null;
+  /** The discounts on this line. */
+  allowances(): Adjustment[];
+  /** The charges on this line. */
+  charges(): Adjustment[];
+  /** @deprecated Use `allowances()` or `charges()`. */
   get adjustmentsLen(): number;
+  /** @deprecated Use `allowances()` or `charges()`. */
   adjustment(index: number): Adjustment;
+  /** @deprecated Use `allowances()` or `charges()`. */
   adjustmentKind(index: number): AdjustmentKind;
   itemSellerIdentifier(): OtherId | null;
   itemBuyerIdentifier(): OtherId | null;
   itemStandardIdentifier(): OtherId | null;
+  /**
+   * Creates the line that deducts an invoice for an advance payment. ZATCA requires the ID,
+   * issue date and issue time of that invoice; its document type code is set to `386`.
+   * `paid` is the amount before VAT and the VAT that it states; a rate that it omits is
+   * stated as zero. The line itself is zero, and has the VAT category and rate of `paid`. If
+   * the advance invoice has more VAT categories or rates, start with one that this invoice
+   * also sells, and add the others as further tax subtotals of the line. Building the
+   * invoice adds up the prepaid amount.
+   */
+  static prepayment(description: string, reference: OriginalInvoiceRef, paid: VatBreakdown): InvoiceLineItem;
   withDocumentReference(reference: OriginalInvoiceRef): InvoiceLineItem;
   withTaxSubtotal(subtotal: VatBreakdown): InvoiceLineItem;
+  /** The documents this line refers to, such as a prepayment invoice. */
+  documentReferences(): OriginalInvoiceRef[];
+  /** @deprecated Use `documentReferences()`. */
   get documentReferencesLen(): number;
+  /** @deprecated Use `documentReferences()`. */
   documentReference(index: number): OriginalInvoiceRef;
+  /** VAT subtotals of the line, used for prepayments. */
+  taxSubtotals(): VatBreakdown[];
+  /** @deprecated Use `taxSubtotals()`. */
   get taxSubtotalsLen(): number;
+  /** @deprecated Use `taxSubtotals()`. */
   taxSubtotal(index: number): VatBreakdown;
   static create(description: string, quantity: string, unitCode: string, unitPrice: string, rate: string, category: VatCategory): InvoiceLineItem;
   withMetadata(id: string | null, exemption: TaxExemption): InvoiceLineItem;
@@ -887,6 +1200,11 @@ export declare class InvoiceLineItem {
   get hasVatRate(): boolean;
   get hasTaxTotal(): boolean;
   get hasGrossAmount(): boolean;
+  /**
+   * The line amount with VAT (KSA-12, `cbc:RoundingAmount`), as the XML states it: the
+   * total amount plus the VAT amount. Absent if the line leaves it out of the XML.
+   */
+  get grossAmount(): string | null;
   get vatCategory(): VatCategory;
 }
 
@@ -908,7 +1226,18 @@ export declare class InvoiceRequest {
   get url(): string;
   get headersJson(): string;
   body(): Bytes;
+  /**
+   * The operation of this request. Store it with the response to decode that later
+   * with `ValidationResponse`.
+   */
+  get operation(): InvoiceOperation;
+  /** @deprecated Decode the whole HTTP response. A status and a body do not say if a part is missing, or how long to wait. */
   decode(status: number, body: Uint8Array | readonly number[]): ValidationResponse;
+  /**
+   * Decode a response from `ZatcaClient.send`. A body that is not complete is a network
+   * error, unless the status says enough.
+   */
+  decodeResponse(response: HttpResponse): ValidationResponse;
 }
 
 export declare class InvoiceSigner {
@@ -924,16 +1253,36 @@ export declare class InvoiceSigner {
    * The signing certificate.
    */
   certificate(): Certificate;
-  /** Uses the host's current time for the certificate validity check. */
+  /** Signs at the host's current time: the certificate must be valid then. */
   sign(invoice: FinalizedInvoice): SignedInvoice;
-  /** Uses the host's current time for the certificate validity check. */
+  /**
+   * `sign` at a time that you give (RFC 3339) instead of the time of the system
+   * clock. The certificate must be valid at that time, and it is the signing time in
+   * the invoice. For an application that decides with another clock, such as its
+   * database, and for tests. JavaScript's `sign` passes the time of the host,
+   * because WASM has no clock.
+   */
+  signAt(invoice: FinalizedInvoice, signingTime: Date | string): SignedInvoice;
+  /** Signs at the host's current time: the certificate must be valid then. */
   signXml(xml: string): string;
+  /**
+   * `sign_xml` at a time that you give (RFC 3339) instead of the time of the system
+   * clock. The certificate must be valid at that time, and it is the signing time in
+   * the invoice. For an application that decides with another clock, such as its
+   * database, and for tests. JavaScript's `sign_xml` passes the time of the host,
+   * because WASM has no clock.
+   */
+  signXmlAt(xml: string, signingTime: Date | string): string;
 }
 
 export declare class InvoiceTotals {
   #private;
   private constructor();
+  /** The VAT for each category and rate. */
+  vatBreakdown(): VatBreakdown[];
+  /** @deprecated Use `vatBreakdown()`. */
   get vatBreakdownLen(): number;
+  /** @deprecated Use `vatBreakdown()`. */
   vatBreakdown(index: number): VatBreakdown;
   get taxInclusive(): string;
   get taxAmount(): string;
@@ -944,6 +1293,39 @@ export declare class InvoiceTotals {
   get prepaidAmount(): string;
   get payableRoundingAmount(): string;
   get payableAmount(): string;
+}
+
+/**
+ * Everything one run of the checks before issuance established, whether it passed or not.
+ *
+ * This is the record to store. Its outcome is the verdict on the whole run, and its
+ * findings include those about the counter and the certificate, which the profile report
+ * alone does not have.
+ */
+export declare class IssuanceReport {
+  #private;
+  private constructor();
+  /**
+   * The verdict on the whole run.
+   */
+  get outcome(): IssuanceOutcome;
+  /**
+   * The report of the ZATCA profile alone, with the profile, the evaluation time and the
+   * coverage of each stage. It is not the verdict: it can be valid in a rejected run,
+   * when only the counter or the certificate is wrong.
+   */
+  profileReport(): ZatcaValidationReport;
+  /** Findings of the checks that the profile does not have, about the counter and the certificate. */
+  additionalFindings(): ZatcaFinding[];
+  /** @deprecated Use `additionalFindings()`. */
+  get additionalFindingsLen(): number;
+  /** @deprecated Use `additionalFindings()`. */
+  additionalFinding(index: number): ZatcaFinding;
+  /**
+   * The report serialized as JSON: `schema_version`, `outcome`, `profile_report` and
+   * `additional_findings`.
+   */
+  toJson(): string;
 }
 
 export declare class LineItemBuilder {
@@ -972,15 +1354,37 @@ export declare class LineItemBuilder {
   addCharge(value: Adjustment): void;
   addDocumentReference(value: OriginalInvoiceRef): void;
   addTaxSubtotal(value: VatBreakdown): void;
-  setItemSellerIdentifier(value: string, scheme: string | null): void;
-  setItemBuyerIdentifier(value: string, scheme: string | null): void;
-  setItemStandardIdentifier(value: string, scheme: string | null): void;
+  setItemSellerIdentifier(value: string, scheme?: string | null): void;
+  setItemBuyerIdentifier(value: string, scheme?: string | null): void;
+  setItemStandardIdentifier(value: string, scheme?: string | null): void;
+}
+
+/**
+ * A signed invoice that passed the local checks before issuance, with its evidence.
+ *
+ * Only that validation creates one; it cannot be built from a report. It does not mean
+ * that ZATCA accepted or cleared the invoice, that the certificate is trusted or not
+ * revoked, or that no other invoice took the same chain position.
+ */
+export declare class LocallyValidatedInvoice {
+  #private;
+  private constructor();
+  /**
+   * The invoice that was checked, with exactly the same XML.
+   */
+  invoice(): SignedInvoice;
+  /**
+   * The whole evidence, to store. Its outcome is always `Passed`.
+   */
+  report(): IssuanceReportData;
+  /** Every warning: those of the profile report, then those about the certificate. */
+  warnings(): readonly ZatcaFindingData[];
 }
 
 export declare class OriginalInvoiceRef {
   #private;
   private constructor();
-  static create(id: string, uuid: string | null, date: string | null, time: string | null, typeCode: string | null): OriginalInvoiceRef;
+  static create(id: string, uuid?: string | null, date?: string | null, time?: string | null, typeCode?: string | null): OriginalInvoiceRef;
   get issueTime(): string | null;
   get documentTypeCode(): string | null;
   get id(): string;
@@ -998,7 +1402,11 @@ export declare class OtherId {
 export declare class Party {
   #private;
   private constructor();
+  /** Identifiers other than the VAT number. */
+  identifiers(): OtherId[];
+  /** @deprecated Use `identifiers()`. */
   get identifiersLen(): number;
+  /** @deprecated Use `identifiers()`. */
   identifier(index: number): OtherId;
   address(): Address | null;
   vatId(): VatId | null;
@@ -1010,10 +1418,14 @@ export declare class PaymentMeans {
   #private;
   private constructor();
   withInstructionNote(value: string): PaymentMeans;
+  /** Notes, such as the reason for a credit note. */
+  instructionNotes(): string[];
+  /** @deprecated Use `instructionNotes()`. */
   get instructionNotesLen(): number;
+  /** @deprecated Use `instructionNotes()`. */
   instructionNoteAt(index: number): string;
-  static create(code: string, instruction: string | null): PaymentMeans;
-  withAccount(id: string | null, terms: string | null): PaymentMeans;
+  static create(code: string, instruction?: string | null): PaymentMeans;
+  withAccount(id?: string | null, terms?: string | null): PaymentMeans;
   get code(): string;
   get instructionNote(): string | null;
   get hasAccount(): boolean;
@@ -1085,10 +1497,22 @@ export declare class ProductionCsid {
   #private;
   private constructor();
   static create(environment: Environment, requestId: string | null, token: string, secret: string): ProductionCsid;
+  /**
+   * Decode the response to a first production credential request, for example one stored
+   * before a restart. Decode a renewal with `RenewalOutcome` instead.
+   * `environment` is the one the request went to: the response does not say it. An error
+   * status is read from the status alone if the body is not complete. The body has the
+   * token and secret, so protect it like the credentials.
+   */
+  static decodeResponse(environment: Environment, response: HttpResponse): ProductionCsid;
   get env(): Environment;
   get requestId(): string | null;
   get binarySecurityToken(): string;
   get secret(): string;
+  /**
+   * The certificate in the binary security token, to sign invoices with or to check its expiry.
+   */
+  certificate(): Certificate;
 }
 
 /**
@@ -1101,11 +1525,22 @@ export declare class ProductionRequest {
   get url(): string;
   get headersJson(): string;
   body(): Bytes;
+  /**
+   * The environment of this request. Store it with the response to decode that later
+   * with `ProductionCsid`.
+   */
+  get env(): Environment;
+  /** @deprecated Decode the whole HTTP response. A status and a body do not say if a part is missing, or how long to wait. */
   decode(status: number, body: Uint8Array | readonly number[]): ProductionCsid;
+  /**
+   * Decode a response from `ZatcaClient.send`. A body that is not complete is a network
+   * error, unless the status says enough.
+   */
+  decodeResponse(response: HttpResponse): ProductionCsid;
 }
 
 /**
- * A secp256k1 public key, for building a CSR for an external key.
+ * A secp256k1 public key, from a certificate or for building a CSR for an external key.
  */
 export declare class PublicKey {
   #private;
@@ -1122,21 +1557,132 @@ export declare class PublicKey {
    * SEC1 point, uncompressed (65 bytes) or compressed (33 bytes).
    */
   static fromSec1(point: Uint8Array | readonly number[]): PublicKey;
+  /**
+   * DER `SubjectPublicKeyInfo`. Two keys are the same when these bytes are.
+   */
+  toSpkiDer(): Bytes;
+  /**
+   * PEM `SubjectPublicKeyInfo` (`BEGIN PUBLIC KEY`).
+   */
+  toSpkiPem(): string;
+  /**
+   * Uncompressed SEC1 point: the byte 4, then X and Y (65 bytes).
+   */
+  toSec1(): Bytes;
+}
+
+/**
+ * What ZATCA returned for a renewal. Exactly one of the two credentials is
+ * present: compliance credentials that must pass the compliance checks first, or
+ * the new production credentials. Keep the current production credentials until
+ * you have the new ones.
+ */
+export declare class RenewalOutcome {
+  #private;
+  private constructor();
+  /**
+   * Decode the response to a renewal, for example one stored before a restart.
+   * `environment` is the one the request went to: the response does not say it. An error
+   * status is read from the status alone if the body is not complete. The body has the
+   * token and secret, so protect it like the credentials.
+   */
+  static decodeResponse(environment: Environment, response: HttpResponse): RenewalOutcome;
+  /**
+   * The credentials for the compliance checks, to exchange for production
+   * credentials afterwards. Absent when the renewal is complete.
+   */
+  complianceCsid(): ComplianceCsid | null;
+  /**
+   * The new production credentials. Absent while compliance checks are required.
+   */
+  productionCsid(): ProductionCsid | null;
+}
+
+/**
+ * Owned request and decoding context; contains credentials.
+ */
+export declare class RenewalRequest {
+  #private;
+  private constructor();
+  get method(): string;
+  get url(): string;
+  get headersJson(): string;
+  body(): Bytes;
+  /**
+   * The environment of this request. Store it with the response to decode that later
+   * with `RenewalOutcome`.
+   */
+  get env(): Environment;
+  /** @deprecated Decode the whole HTTP response. A status and a body do not say if a part is missing, or how long to wait. */
+  decode(status: number, body: Uint8Array | readonly number[]): import('./http.mjs').RenewalOutcome;
+  /**
+   * Decode a response from `ZatcaClient.send`. A body that is not complete is a network
+   * error, unless the status says enough.
+   */
+  decodeResponse(response: HttpResponse): import('./http.mjs').RenewalOutcome;
 }
 
 export declare class SignedInvoice {
   #private;
   private constructor();
   static fromXml(value: string): SignedInvoice;
+  /**
+   * Read a signed invoice from its submission JSON, as written
+   * here or with `fatoora invoice-request`. The invoice keeps the exact XML and passes the
+   * same checks as signed XML. The UUID and the hash in the JSON must be those of the XML.
+   * Changes that the invoice hash leaves out, such as other line endings or comments, are
+   * not noticed.
+   */
+  static fromSubmissionJson(json: string): SignedInvoice;
   data(): InvoiceData;
   totals(): InvoiceTotals;
+  /**
+   * Fail unless the invoice has the position's counter and previous hash.
+   *
+   * The error has an issue for each value that differs. Nothing else is checked.
+   */
+  ensureChainPosition(position: ChainPosition): void;
+  /**
+   * Check the invoice strictly, as the last step before you issue and send it.
+   *
+   * Runs every stage of the local ZATCA profile that applies, and checks that the invoice
+   * has the counter and previous hash of `position`, and that the signing certificate
+   * has the VAT number of the seller (the buyer, if self-billed), permits this type of
+   * invoice and is within its validity period. A certificate that states no VAT number or
+   * no invoice types gives a warning. Throws an `IssuanceValidationError` with every finding
+   * if a check finds an error.
+   *
+   * Success does not mean that ZATCA accepts the invoice.
+   */
+  validateForIssuance(position: ChainPosition, options?: IssuanceValidationOptions | null): LocallyValidatedInvoice;
+  /**
+   * The Base64 invoice hash, calculated from the signed XML on each call. It always
+   * equals the stored hash, which needs no calculation.
+   */
+  computeInvoiceHash(): string;
+  /** @deprecated Renamed to `computeInvoiceHash`. */
   get hash(): string;
   get xml(): string;
   get qrCode(): string;
   get signature(): string;
+  /**
+   * The public key of the signing certificate as Base64 DER text, not a `PublicKey`.
+   */
   get publicKey(): string;
+  /**
+   * The Base64 invoice hash stored in the signed XML. The next invoice needs it as its
+   * previous invoice hash. Signing and reading signed XML fail unless it matches the
+   * content. ZATCA's clearance does not change it.
+   */
   get invoiceHash(): string;
   toXmlBase64(): string;
+  /**
+   * The JSON body that ZATCA receives when the invoice is reported, cleared or checked for
+   * compliance: the invoice hash, the UUID and the exact signed XML in Base64. It has no
+   * credentials, but it does contain the whole invoice, so do not log it. The order of the
+   * fields and the spacing may change between versions of this library.
+   */
+  toSubmissionJson(): string;
   get issuer(): string;
   get serial(): string;
   get certHash(): string;
@@ -1157,12 +1703,18 @@ export declare class SigningKey {
   static fromDer(der: Uint8Array | readonly number[]): SigningKey;
   toPem(): string;
   toDer(): Bytes;
+  /**
+   * The public key of this private key. It is not secret. Compare it with the public
+   * key of a certificate request or of a certificate to see that they belong to this
+   * key: two keys are the same when their DER bytes are.
+   */
+  publicKey(): PublicKey;
 }
 
 export declare class TaxExemption {
   #private;
   private constructor();
-  static create(code: string | null, reason: string | null): TaxExemption;
+  static create(code?: string | null, reason?: string | null): TaxExemption;
   get reasonCode(): string | null;
   get reason(): string | null;
 }
@@ -1194,12 +1746,42 @@ export declare class ValidationMessage {
 export declare class ValidationResponse {
   #private;
   private constructor();
+  /**
+   * Decode the response to `operation`, for example one stored before a restart. The
+   * result is the same as from the client or the prepared request. A status or operation
+   * inside the body is ignored. An incomplete response is never accepted and never a
+   * duplicate: it is a network error if the body matters, and otherwise the error of its
+   * status.
+   */
+  static decodeResponse(operation: InvoiceOperation, response: HttpResponse): ValidationResponse;
   get httpStatus(): number | null;
   get outcome(): InvoiceOutcome;
+  /**
+   * Whether ZATCA may have the reported or cleared invoice, and sending the same signed
+   * XML again is the way to find out: the outcome is unknown. If the second answer is the
+   * same, look into it yourself. ZATCA only recognises a duplicate for 24 hours. False
+   * for a compliance check, which neither reports nor clears the invoice. The library
+   * never sends anything again on its own.
+   */
+  get shouldResendToConfirm(): boolean;
   ensureAccepted(): void;
   /**
+   * Get the cleared invoice, after checking that ZATCA accepted it and that it is the
+   * submitted one.
+   *
+   * Null means that ZATCA accepted the invoice and did not return it. Look for the cleared
+   * invoice in an earlier response, and do not give the buyer the XML that you submitted.
+   *
+   * Fails unless ZATCA accepted the clearance request, and the returned invoice has the
+   * same UUID and invoice hash, a new signature, and a QR code that belongs to both. A
+   * duplicate works too, and fails if its body cannot be read. An error of the details type
+   * `api_cleared_invoice` does not mean that ZATCA rejected the invoice.
+   */
+  matchClearedInvoice(submitted: SignedInvoice): ClearedInvoice | null;
+  /**
    * The decoded cleared invoice, or null when the response has none.
-   * Fails when the content is not base64-encoded UTF-8 text without NUL.
+   * Fails when the content is not base64-encoded UTF-8 text without NUL, or when the body
+   * of a duplicate cannot be read.
    */
   get clearedInvoiceXml(): string | null;
   validationResults(): ValidationResults;
@@ -1235,11 +1817,23 @@ export declare class ValidationResults {
    * The overall status exactly as ZATCA sent it, or null when absent.
    */
   get statusRaw(): string | null;
+  /** Information that needs no action. */
+  infos(): ValidationMessage[];
+  /** @deprecated Use `infos()`. */
   get infoLen(): number;
+  /** @deprecated Use `infos()`. */
   infoMessage(index: number): ValidationMessage;
+  /** Problems that did not make ZATCA reject the invoice. */
+  warnings(): ValidationMessage[];
+  /** @deprecated Use `warnings()`. */
   get warningLen(): number;
+  /** @deprecated Use `warnings()`. */
   warningMessage(index: number): ValidationMessage;
+  /** Problems that made ZATCA reject the invoice. */
+  errors(): ValidationMessage[];
+  /** @deprecated Use `errors()`. */
   get errorLen(): number;
+  /** @deprecated Use `errors()`. */
   errorMessage(index: number): ValidationMessage;
 }
 
@@ -1265,8 +1859,16 @@ export declare class VatId {
 export declare class Xml {
   #private;
   private constructor();
-  /** Uses the host's current time for the certificate validity check. */
+  /** Signs at the host's current time: the certificate must be valid then. */
   static beginSigning(xml: string, certificate: Certificate): PendingXmlSignature;
+  /**
+   * `begin_signing` at a time that you give (RFC 3339) instead of the time of the system
+   * clock. The certificate must be valid at that time, and it is the signing time in
+   * the invoice. For an application that decides with another clock, such as its
+   * database, and for tests. JavaScript's `begin_signing` passes the time of the host,
+   * because WASM has no clock.
+   */
+  static beginSigningAt(xml: string, certificate: Certificate, signingTime: Date | string): PendingXmlSignature;
   /**
    * Run the local ZATCA validation profile and return its owned report.
    *
@@ -1274,12 +1876,19 @@ export declare class Xml {
    * `options_json` is limited to 4 KiB. Validation needs no configuration:
    * it mirrors the stateless core `Validator::validate_zatca`.
    */
-  static validateZatca(xml: string, optionsJson: string | null): ZatcaValidationReport;
+  static validateZatca(xml: string, optionsJson?: string | null): ZatcaValidationReport;
   /**
    * Check the XML against the UBL schema and business rules, mirroring core
    * `Validator::validate_xml`. Returns true or a validation error.
    */
   static validate(xml: string): boolean;
+  /**
+   * The Base64 invoice hash of invoice XML, signed or not. This is not a
+   * checksum of the text: the signature and the QR code are left out. It does not
+   * check the signature or the hash inside the invoice.
+   */
+  static computeInvoiceHash(xml: string): string;
+  /** @deprecated Renamed to `computeInvoiceHash`. */
   static hash(xml: string): string;
 }
 
@@ -1287,12 +1896,79 @@ export declare class ZatcaClient {
   #private;
   private constructor();
   static create(config: Config): ZatcaClient;
+  get timeoutMs(): number;
+  get maxResponseBytes(): number;
   prepareRequestComplianceCsid(csr: Csr, otp: string): ComplianceRequest;
   prepareRequestProductionCsid(credentials: ComplianceCsid): ProductionRequest;
-  prepareRenewCsid(credentials: ProductionCsid, csr: Csr, otp: string, acceptLanguage: string | null): ProductionRequest;
+  /**
+   * Prepare the renewal of production credentials, to send it yourself.
+   *
+   * `accept_language` is the language of ZATCA's messages: `en`, the default, or `ar`, with
+   * or without a region. Another value is an invalid input error.
+   */
+  prepareRenewCsid(credentials: ProductionCsid, csr: Csr, otp: string, acceptLanguage?: string | null): RenewalRequest;
   prepareCheckInvoiceCompliance(invoice: SignedInvoice, credentials: ComplianceCsid): InvoiceRequest;
-  prepareReportSimplifiedInvoice(invoice: SignedInvoice, credentials: ProductionCsid, clearanceMode: ClearanceMode, acceptLanguage: string | null): InvoiceRequest;
-  prepareClearStandardInvoice(invoice: SignedInvoice, credentials: ProductionCsid, clearanceMode: ClearanceMode, acceptLanguage: string | null): InvoiceRequest;
+  /**
+   * Prepare the report of a simplified invoice, to send it yourself.
+   *
+   * `accept_language` is the language of ZATCA's messages: `en`, the default, or `ar`, with
+   * or without a region. Another value is an invalid input error.
+   */
+  prepareReportSimplifiedInvoice(invoice: SignedInvoice, credentials: ProductionCsid, acceptLanguage?: string | null): InvoiceRequest;
+  /**
+   * Prepare the clearance of a standard invoice, to send it yourself. Leave
+   * `accept_language` unset, or `en`: that clearance is disabled is only recognised in
+   * English.
+   */
+  prepareClearStandardInvoice(invoice: SignedInvoice, credentials: ProductionCsid, acceptLanguage?: string | null): InvoiceRequest;
+  /**
+   * Prepare the report of a standard invoice while ZATCA has disabled clearance, to send
+   * it yourself. Use it only after the clearance of this invoice failed with an error for
+   * which `BindingError::is_clearance_disabled` is true, and pass the same signed invoice.
+   * HTTP 409 is an error here, although the invoice may already be reported.
+   *
+   * `accept_language` is the language of ZATCA's messages: `en`, the default, or `ar`, with
+   * or without a region. Another value is an invalid input error.
+   */
+  prepareReportStandardInvoice(invoice: SignedInvoice, credentials: ProductionCsid, acceptLanguage?: string | null): InvoiceRequest;
+}
+
+/**
+ * Settings for a client. Everything you do not set keeps its default: 60
+ * seconds for a request, 10 seconds to connect, 16 MiB for a response, the
+ * address of the environment, and the proxy settings of the system.
+ */
+export declare class ZatcaClientBuilder {
+  #private;
+  private constructor();
+  static create(config: Config): ZatcaClientBuilder;
+  /**
+   * Limit each whole request, from connecting until the response is read, in
+   * milliseconds. After a timeout ZATCA may still have processed the request.
+   */
+  setTimeout(timeoutMs: number): void;
+  /**
+   * Limit the size of a response, in bytes. Reading stops at the limit, and the
+   * request fails with a network error.
+   */
+  setMaxResponseBytes(bytes: number): void;
+  /**
+   * Send the requests, with the credentials and invoices in them, to another
+   * address: a test server, or a gateway that you are allowed to use. A
+   * production client only takes an https address, or http to this machine.
+   */
+  setEndpoint(url: string): void;
+  /**
+   * Make the sandbox answer every clearance as if ZATCA had disabled clearance, to try
+   * what your application does then. It changes nothing at ZATCA. For simulation and
+   * production it is an invalid setting.
+   */
+  disableSandboxClearance(): void;
+  /**
+   * Create the client. Invalid settings are reported here. The builder can be
+   * used again.
+   */
+  build(): ZatcaClient;
 }
 
 /**
@@ -1361,12 +2037,17 @@ export declare class ZatcaStageReport {
    * Pinned rule source, for the CEN and KSA business-rule stages.
    */
   provenance(): ZatcaRuleSource | null;
+  /** Rules whose selected contexts were all evaluated. */
+  evaluatedAssertions(): string[];
+  /** @deprecated Use `evaluatedAssertions()`. */
   get evaluatedAssertionsLen(): number;
-  /**
-   * Assertion site at `index` whose selected contexts were all evaluated.
-   */
+  /** @deprecated Use `evaluatedAssertions()`. */
   evaluatedAssertion(index: number): string;
+  /** The problems found. */
+  findings(): ZatcaFinding[];
+  /** @deprecated Use `findings()`. */
   get findingsLen(): number;
+  /** @deprecated Use `findings()`. */
   finding(index: number): ZatcaFinding;
 }
 
@@ -1403,10 +2084,11 @@ export declare class ZatcaValidationReport {
    * Whether validation is complete and contains no error findings.
    */
   get isValid(): boolean;
+  /** The report of each stage, in order. */
+  stages(): ZatcaStageReport[];
+  /** @deprecated Use `stages()`. */
   get stagesLen(): number;
-  /**
-   * The stage report at `index`, in stage order.
-   */
+  /** @deprecated Use `stages()`. */
   stage(index: number): ZatcaStageReport;
   /**
    * The report serialized as JSON, including the derived `is_complete`,

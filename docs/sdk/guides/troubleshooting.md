@@ -14,7 +14,7 @@ Search this page for the message you see.
     | You see | Do this |
     | --- | --- |
     | `No module named 'fatoority'` | `import fatoora`. The package and the import have different names. |
-    | `No matching distribution found for fatoority` | Use Python 3.10 to 3.13 on Linux x86-64, Windows x64 or an Apple Silicon Mac. Alpine, Linux on arm64 and Intel Macs have no package. In Docker on a Mac, add `--platform linux/amd64`. |
+    | `No matching distribution found for fatoority` | Use Python 3.10 to 3.14 on Linux x86-64, Windows x64 or an Apple Silicon Mac. Python 3.14 needs fatoority 0.9. Alpine, Linux on arm64 and Intel Macs have no package. In Docker on a Mac, add `--platform linux/amd64`. |
 
 === "JavaScript"
 
@@ -32,7 +32,8 @@ Search this page for the message you see.
     | --- | --- |
     | `The type or namespace name 'Fatoority' could not be found` | `using Fatoora;`. The package and the namespace have different names. |
     | `'Environment' does not contain a definition for 'NonProduction'` | Use `ZatcaEnvironment`. `Environment` is a .NET class. |
-    | `DllNotFoundException` | Run on Linux x64 (not Alpine), Windows x64 or an Apple Silicon Mac. In Docker, use a Debian image such as `mcr.microsoft.com/dotnet/aspnet:8.0`. |
+    | `DllNotFoundException` on another system | Run on Linux x64 (not Alpine), Windows x64 or an Apple Silicon Mac. In Docker, use a Debian image such as `mcr.microsoft.com/dotnet/aspnet:8.0`. |
+    | `DllNotFoundException` or `VCRUNTIME140.dll` on Windows | Install the [Visual C++ runtime](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist). |
     | `ObjectDisposedException` | You used an object after its `using` block. Copy the values you need first. |
 
 === "Kotlin, Java"
@@ -61,7 +62,8 @@ Search this page for the message you see.
 
     | You see | Do this |
     | --- | --- |
-    | `the trait bound ... From<DateTime<Utc>> is not satisfied`, or the same for `Uuid` | Add the features: `cargo add fatoora-core --features chrono,uuid`. |
+    | `the trait bound ... From<Uuid> is not satisfied` | Add the feature: `cargo add fatoora-core --features uuid`. |
+    | `the trait bound ... From<DateTime<Utc>> is not satisfied` | Convert the time [through `SystemTime`](../reference/package.md#dates-and-times). |
     | `use of moved value` after signing or building | `build` uses up the builder and `sign` uses up the invoice. Read what you need first. |
     | `there is no reactor running` | The API client is `async`. Run it inside Tokio. |
 
@@ -71,6 +73,7 @@ Search this page for the message you see.
     | --- | --- |
     | `undefined reference to fatoora_...` | Compile `src/fatoora.c` together with your program, and link `-lfatoora_ffi`. |
     | `error while loading shared libraries: libfatoora_ffi` | Add `-Wl,-rpath,'$ORIGIN'` and keep the library next to your program, or install it where the loader looks. |
+    | `VCRUNTIME140.dll was not found` on Windows | Ship the [Visual C++ runtime](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) with your installer. |
     | A crash in a function you call after freeing | Free each object once, after its last use. |
 
 === "CLI"
@@ -124,9 +127,12 @@ Search this page for the message you see.
 | You see | Do this |
 | --- | --- |
 | Status 401 | The token, the secret and the environment must belong together. Sandbox credentials work in the sandbox only. |
-| An error from {{ "ZATCA in `validationResults`" if slug == "cli" else "`" ~ name("ensure_accepted") ~ "`" }} | ZATCA answered, but did not accept the invoice. Read its messages and fix the data. |
-| Status 303 on clearance | Clearance is switched off at ZATCA. Report the invoice instead. |
-| A timeout or a server error | Send the same signed XML again. Never sign it again. |
+| A timeout or a server error | Send the same signed XML again. Do not [sign or build it again](api.md#read-the-result). {% if slug != "cli" %}`{{ "fatoora_error_" if slug == "c" }}{{ name("should_resend_to_confirm") }}` on the error [covers every such case](../reference/send-again.md). {% endif %}|
+| An error from {{ "ZATCA in `validationResults`" if slug == "cli" else "`" ~ name("ensure_accepted") ~ "`" }} | ZATCA responded, but did not accept the invoice. If the outcome is **Rejected**{ .fy-rejected }, read its messages, fix the data and issue a new invoice. {% if slug != "cli" %}If it is **Unknown**{ .fy-unknown }, do not: [send the same signed XML again](../reference/send-again.md). {% endif %}|
+| Status 400 | Only issue a new invoice if ZATCA says that it rejected this one{% if slug != "cli" %}, which is the [outcome](../reference/api-client.md#interpret-an-invoice-response) of the error{% endif %}. Otherwise see the rare cases below. |
+{% if slug not in ("cli", "javascript") %}
+| `FATOORA_ZATCA_BASE_URL is set but no longer used` | [Set the endpoint](../reference/api-client.md#endpoint) in your code, or unset the variable. |
+{% endif %}
 {% if slug == "dart" %}
 | Network errors only in an Android **release** build | Add the `INTERNET` permission to the main manifest. |
 {% endif %}
@@ -136,6 +142,17 @@ Search this page for the message you see.
 {% if slug == "dart" %}
 | Network errors only in a macOS app | Add the `com.apple.security.network.client` entitlement. |
 {% endif %}
+
+??? note "Rare cases: status 303 and some 400s"
+
+    Do not make a new invoice in any of these cases. Keep the response and read its message.
+
+    | You see | Do this |
+    | --- | --- |
+    | Status 303 on clearance | The invoice was not cleared. If ZATCA's message says that clearance is disabled, [report the same invoice](api.md#clearance-disabled). The status alone does not prove it: another server can redirect too. Then ask ZATCA. |
+    | Status 400 on clearance with a message to use the other endpoint | Nothing in the invoice is wrong. Ask ZATCA. |
+    | Status 400 when you report a standard invoice, because it is not a simplified document | It was not reported, and clearance is probably on again. Ask for clearance with the same signed XML. If an earlier report of it got no response, ask ZATCA first. |
+    | Another status 400 without a clear rejection | Ask ZATCA if the message does not say what is wrong. |
 
 ## Still stuck?
 

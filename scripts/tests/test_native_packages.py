@@ -82,6 +82,12 @@ class NativePackageChecks(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "expected a .tar.gz or .zip archive"):
             native.check_packages(self.dist, self.root)
 
+    def test_every_c_example_is_in_the_archives(self):
+        sources = SCRIPT.parents[1] / "bindings/c"
+        examples = {f"examples/{path.name}" for path in (sources / "examples").glob("*.c")}
+        listed = {name for name in native.C_API_FILES if name.startswith("examples/")}
+        self.assertEqual(listed, examples)
+
     def test_ffi_archives_require_current_c_api(self):
         facade = self.root / "bindings/c"
         entries = list(self.entries)

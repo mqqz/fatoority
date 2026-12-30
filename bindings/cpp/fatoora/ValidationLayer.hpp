@@ -33,6 +33,8 @@ inline fatoora::ValidationLayer fatoora::ValidationLayer::FromFFI(fatoora::capi:
         case fatoora::capi::ValidationLayer_Signature:
         case fatoora::capi::ValidationLayer_Qr:
         case fatoora::capi::ValidationLayer_PreviousInvoiceHash:
+        case fatoora::capi::ValidationLayer_InvoiceCounter:
+        case fatoora::capi::ValidationLayer_Certificate:
             return static_cast<fatoora::ValidationLayer::Value>(c_enum);
         default:
             std::abort();

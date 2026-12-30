@@ -58,7 +58,7 @@ public partial class InvoiceBuilder: IDisposable
     }
 
     /// <exception cref="FatooraException"></exception>
-    public void AddSellerIdentifier(string value, string? scheme)
+    public void AddSellerIdentifier(string value, string? scheme = null)
     {
         unsafe
         {
@@ -88,7 +88,7 @@ public partial class InvoiceBuilder: IDisposable
     }
 
     /// <exception cref="FatooraException"></exception>
-    public void AddBuyerIdentifier(string value, string? scheme)
+    public void AddBuyerIdentifier(string value, string? scheme = null)
     {
         unsafe
         {
@@ -144,6 +144,18 @@ public partial class InvoiceBuilder: IDisposable
         }
     }
 
+    /// <summary>
+    /// Like the other <c>AddVatBreakdown</c>, for a copy of <see cref="VatBreakdown"/>,
+    /// such as an item of a list.
+    /// </summary>
+    /// <exception cref="FatooraException"></exception>
+    public void AddVatBreakdown(VatBreakdownData value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        using var valueObject = value.ToNative();
+        AddVatBreakdown(valueObject);
+    }
+
     /// <exception cref="FatooraException"></exception>
     public void AddPaymentMeans(PaymentMeans value)
     {
@@ -169,6 +181,18 @@ public partial class InvoiceBuilder: IDisposable
                 valueLease?.Release();
             }
         }
+    }
+
+    /// <summary>
+    /// Like the other <c>AddPaymentMeans</c>, for a copy of <see cref="PaymentMeans"/>,
+    /// such as an item of a list.
+    /// </summary>
+    /// <exception cref="FatooraException"></exception>
+    public void AddPaymentMeans(PaymentMeansData value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        using var valueObject = value.ToNative();
+        AddPaymentMeans(valueObject);
     }
 
     /// <exception cref="FatooraException"></exception>
@@ -204,6 +228,7 @@ public partial class InvoiceBuilder: IDisposable
     /// <exception cref="FatooraException"></exception>
     public void AddAllowance(Adjustment value, VatCategory category, decimal rate, TaxExemption exemption)
     {
+        if (!Enum.IsDefined(category)) throw new ArgumentOutOfRangeException(nameof(category));
         unsafe
         {
             if (value == null) throw new ArgumentNullException(nameof(value));
@@ -236,9 +261,24 @@ public partial class InvoiceBuilder: IDisposable
         }
     }
 
+    /// <summary>
+    /// Like the other <c>AddAllowance</c>, for copies of <see cref="Adjustment"/> and <see cref="TaxExemption"/>,
+    /// such as an item of a list.
+    /// </summary>
+    /// <exception cref="FatooraException"></exception>
+    public void AddAllowance(AdjustmentData value, VatCategory category, decimal rate, TaxExemptionData exemption)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        ArgumentNullException.ThrowIfNull(exemption);
+        using var valueObject = value.ToNative();
+        using var exemptionObject = exemption.ToNative();
+        AddAllowance(valueObject, category, rate, exemptionObject);
+    }
+
     /// <exception cref="FatooraException"></exception>
     public void AddCharge(Adjustment value, VatCategory category, decimal rate, TaxExemption exemption)
     {
+        if (!Enum.IsDefined(category)) throw new ArgumentOutOfRangeException(nameof(category));
         unsafe
         {
             if (value == null) throw new ArgumentNullException(nameof(value));
@@ -271,8 +311,22 @@ public partial class InvoiceBuilder: IDisposable
         }
     }
 
+    /// <summary>
+    /// Like the other <c>AddCharge</c>, for copies of <see cref="Adjustment"/> and <see cref="TaxExemption"/>,
+    /// such as an item of a list.
+    /// </summary>
     /// <exception cref="FatooraException"></exception>
-    public void SetBuyerWithoutAddress(string name, string? vatId, string? otherId, string? scheme)
+    public void AddCharge(AdjustmentData value, VatCategory category, decimal rate, TaxExemptionData exemption)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        ArgumentNullException.ThrowIfNull(exemption);
+        using var valueObject = value.ToNative();
+        using var exemptionObject = exemption.ToNative();
+        AddCharge(valueObject, category, rate, exemptionObject);
+    }
+
+    /// <exception cref="FatooraException"></exception>
+    public void SetBuyerWithoutAddress(string name, string? vatId = null, string? otherId = null, string? scheme = null)
     {
         unsafe
         {
@@ -311,6 +365,8 @@ public partial class InvoiceBuilder: IDisposable
     /// </returns>
     public static InvoiceBuilder NewWithReference(InvoiceTypeKind kind, InvoiceSubType subtype, OriginalInvoiceRef reference, string reason)
     {
+        if (!Enum.IsDefined(kind)) throw new ArgumentOutOfRangeException(nameof(kind));
+        if (!Enum.IsDefined(subtype)) throw new ArgumentOutOfRangeException(nameof(subtype));
         unsafe
         {
             if (reference == null) throw new ArgumentNullException(nameof(reference));
@@ -335,6 +391,18 @@ public partial class InvoiceBuilder: IDisposable
                 referenceLease?.Release();
             }
         }
+    }
+
+    /// <summary>
+    /// Like the other <c>NewWithReference</c>, for a copy of <see cref="OriginalInvoiceRef"/>,
+    /// such as an item of a list.
+    /// </summary>
+    /// <exception cref="FatooraException"></exception>
+    public static InvoiceBuilder NewWithReference(InvoiceTypeKind kind, InvoiceSubType subtype, OriginalInvoiceRefData reference, string reason)
+    {
+        ArgumentNullException.ThrowIfNull(reference);
+        using var referenceObject = reference.ToNative();
+        return NewWithReference(kind, subtype, referenceObject, reason);
     }
 
     /// <exception cref="FatooraException"></exception>
@@ -420,7 +488,7 @@ public partial class InvoiceBuilder: IDisposable
     }
 
     /// <exception cref="FatooraException"></exception>
-    public void SetDelivery(string? actual, string? latest)
+    public void SetDelivery(string? actual = null, string? latest = null)
     {
         unsafe
         {
@@ -481,6 +549,7 @@ public partial class InvoiceBuilder: IDisposable
     /// <exception cref="FatooraException"></exception>
     public void AddTaxExemption(VatCategory category, decimal rate, TaxExemption exemption)
     {
+        if (!Enum.IsDefined(category)) throw new ArgumentOutOfRangeException(nameof(category));
         unsafe
         {
             if (exemption == null) throw new ArgumentNullException(nameof(exemption));
@@ -507,6 +576,18 @@ public partial class InvoiceBuilder: IDisposable
                 exemptionLease?.Release();
             }
         }
+    }
+
+    /// <summary>
+    /// Like the other <c>AddTaxExemption</c>, for a copy of <see cref="TaxExemption"/>,
+    /// such as an item of a list.
+    /// </summary>
+    /// <exception cref="FatooraException"></exception>
+    public void AddTaxExemption(VatCategory category, decimal rate, TaxExemptionData exemption)
+    {
+        ArgumentNullException.ThrowIfNull(exemption);
+        using var exemptionObject = exemption.ToNative();
+        AddTaxExemption(category, rate, exemptionObject);
     }
 
     /// <exception cref="FatooraException"></exception>
@@ -536,6 +617,18 @@ public partial class InvoiceBuilder: IDisposable
         }
     }
 
+    /// <summary>
+    /// Like the other <c>AddAdjustment</c>, for a copy of <see cref="AllowanceCharge"/>,
+    /// such as an item of a list.
+    /// </summary>
+    /// <exception cref="FatooraException"></exception>
+    public void AddAdjustment(AllowanceChargeData adjustment)
+    {
+        ArgumentNullException.ThrowIfNull(adjustment);
+        using var adjustmentObject = adjustment.ToNative();
+        AddAdjustment(adjustmentObject);
+    }
+
     /// <exception cref="FatooraException"></exception>
     public void AddItem(InvoiceLineItem item)
     {
@@ -563,12 +656,26 @@ public partial class InvoiceBuilder: IDisposable
         }
     }
 
+    /// <summary>
+    /// Like the other <c>AddItem</c>, for a copy of <see cref="InvoiceLineItem"/>,
+    /// such as an item of a list.
+    /// </summary>
+    /// <exception cref="FatooraException"></exception>
+    public void AddItem(InvoiceLineItemData item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        using var itemObject = item.ToNative();
+        AddItem(itemObject);
+    }
+
     /// <exception cref="FatooraException"></exception>
     /// <returns>
     /// A <c>InvoiceBuilder</c> allocated on Rust side.
     /// </returns>
-    public static InvoiceBuilder Create(InvoiceTypeKind kind, InvoiceSubType subtype, string? originalId, string? originalUuid, string? originalDate, string? reason)
+    public static InvoiceBuilder Create(InvoiceTypeKind kind, InvoiceSubType subtype, string? originalId = null, string? originalUuid = null, string? originalDate = null, string? reason = null)
     {
+        if (!Enum.IsDefined(kind)) throw new ArgumentOutOfRangeException(nameof(kind));
+        if (!Enum.IsDefined(subtype)) throw new ArgumentOutOfRangeException(nameof(subtype));
         unsafe
         {
             byte[]? originalIdBytes = originalId == null ? null : Diplomat.Utf8.Clone(originalId);
@@ -615,6 +722,18 @@ public partial class InvoiceBuilder: IDisposable
                 valueLease?.Release();
             }
         }
+    }
+
+    /// <summary>
+    /// Like the other <c>AddBillingReference</c>, for a copy of <see cref="OriginalInvoiceRef"/>,
+    /// such as an item of a list.
+    /// </summary>
+    /// <exception cref="FatooraException"></exception>
+    public void AddBillingReference(OriginalInvoiceRefData value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        using var valueObject = value.ToNative();
+        AddBillingReference(valueObject);
     }
 
     /// <exception cref="FatooraException"></exception>
@@ -758,6 +877,34 @@ public partial class InvoiceBuilder: IDisposable
     }
 
     /// <exception cref="FatooraException"></exception>
+    private void SetIssueDatetimeRfc3339(string value)
+    {
+        unsafe
+        {
+            if (value == null) throw new ArgumentNullException(nameof(value));
+            byte[] valueBytes = Diplomat.Utf8.Clone(value);
+            BorrowLease<Raw.InvoiceBuilder>? selfLease = null;
+            try
+            {
+                selfLease = _diplomatHandle.Lease(BorrowKind.Exclusive);
+                fixed (byte* valuePtr = valueBytes)
+                {
+                    var result = Raw.InvoiceBuilder.SetIssueDatetimeRfc3339(selfLease!.Ptr, new DiplomatSliceU8 { Ptr = valuePtr, Len = (nuint)valueBytes.Length });
+                    if (!result.IsOk)
+                    {
+                        throw FatooraException.FromNative(new BindingError(result.Err));
+                    }
+                    return;
+                }
+            }
+            finally
+            {
+                selfLease?.Release();
+            }
+        }
+    }
+
+    /// <exception cref="FatooraException"></exception>
     public void SetCurrency(string value)
     {
         unsafe
@@ -837,8 +984,37 @@ public partial class InvoiceBuilder: IDisposable
     }
 
     /// <exception cref="FatooraException"></exception>
+    public void SetChainPosition(ChainPosition value)
+    {
+        unsafe
+        {
+            if (value == null) throw new ArgumentNullException(nameof(value));
+            BorrowLease<Raw.InvoiceBuilder>? selfLease = null;
+            BorrowLease<Raw.ChainPosition>? valueLease = null;
+            try
+            {
+                selfLease = _diplomatHandle.Lease(BorrowKind.Exclusive);
+                valueLease = value._diplomatHandle.Lease(BorrowKind.Shared);
+                var result = Raw.InvoiceBuilder.SetChainPosition(selfLease!.Ptr, valueLease!.Ptr);
+                if (!result.IsOk)
+                {
+                    throw FatooraException.FromNative(new BindingError(result.Err));
+                }
+                return;
+            }
+            finally
+            {
+                selfLease?.Release();
+                valueLease?.Release();
+            }
+        }
+    }
+
+    /// <exception cref="FatooraException"></exception>
+    [Obsolete("Remove the call. It has no effect: every line has its own VAT category.")]
     public void SetVatCategory(VatCategory value)
     {
+        if (!Enum.IsDefined(value)) throw new ArgumentOutOfRangeException(nameof(value));
         unsafe
         {
             BorrowLease<Raw.InvoiceBuilder>? selfLease = null;
@@ -883,7 +1059,7 @@ public partial class InvoiceBuilder: IDisposable
     }
 
     /// <exception cref="FatooraException"></exception>
-    public void SetSeller(string name, Address address, string vatId, string? otherId, string? scheme)
+    public void SetSeller(string name, Address address, string vatId, string? otherId = null, string? scheme = null)
     {
         unsafe
         {
@@ -922,7 +1098,7 @@ public partial class InvoiceBuilder: IDisposable
     }
 
     /// <exception cref="FatooraException"></exception>
-    public void SetBuyer(string name, Address address, string? vatId, string? otherId, string? scheme)
+    public void SetBuyer(string name, Address address, string? vatId = null, string? otherId = null, string? scheme = null)
     {
         unsafe
         {
@@ -962,6 +1138,7 @@ public partial class InvoiceBuilder: IDisposable
     /// <exception cref="FatooraException"></exception>
     public void AddLineItem(string description, decimal quantity, string unitCode, decimal unitPrice, decimal vatRate, VatCategory category)
     {
+        if (!Enum.IsDefined(category)) throw new ArgumentOutOfRangeException(nameof(category));
         unsafe
         {
             if (description == null) throw new ArgumentNullException(nameof(description));

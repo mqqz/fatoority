@@ -55,6 +55,9 @@ namespace capi {
     typedef struct fatoora_InvoiceLineItem_item_standard_identifier_result {union {fatoora::capi::OtherId* ok; fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_InvoiceLineItem_item_standard_identifier_result;
     fatoora_InvoiceLineItem_item_standard_identifier_result fatoora_InvoiceLineItem_item_standard_identifier(const fatoora::capi::InvoiceLineItem* self);
 
+    typedef struct fatoora_InvoiceLineItem_prepayment_result {union {fatoora::capi::InvoiceLineItem* ok; fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_InvoiceLineItem_prepayment_result;
+    fatoora_InvoiceLineItem_prepayment_result fatoora_InvoiceLineItem_prepayment(diplomat::capi::DiplomatStringView description, const fatoora::capi::OriginalInvoiceRef* reference, const fatoora::capi::VatBreakdown* paid);
+
     typedef struct fatoora_InvoiceLineItem_with_document_reference_result {union {fatoora::capi::InvoiceLineItem* ok; fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_InvoiceLineItem_with_document_reference_result;
     fatoora_InvoiceLineItem_with_document_reference_result fatoora_InvoiceLineItem_with_document_reference(const fatoora::capi::InvoiceLineItem* self, const fatoora::capi::OriginalInvoiceRef* reference);
 
@@ -109,6 +112,9 @@ namespace capi {
     bool fatoora_InvoiceLineItem_has_tax_total(const fatoora::capi::InvoiceLineItem* self);
 
     bool fatoora_InvoiceLineItem_has_gross_amount(const fatoora::capi::InvoiceLineItem* self);
+
+    typedef struct fatoora_InvoiceLineItem_gross_amount_result { bool is_ok;} fatoora_InvoiceLineItem_gross_amount_result;
+    fatoora_InvoiceLineItem_gross_amount_result fatoora_InvoiceLineItem_gross_amount(const fatoora::capi::InvoiceLineItem* self, diplomat::capi::DiplomatWrite* write);
 
     fatoora::capi::VatCategory fatoora_InvoiceLineItem_vat_category(const fatoora::capi::InvoiceLineItem* self);
 
@@ -208,6 +214,13 @@ inline diplomat::result<diplomat::maybe_null<std::unique_ptr<fatoora::OtherId>>,
 inline diplomat::result<diplomat::maybe_null<std::unique_ptr<fatoora::OtherId>>, std::unique_ptr<fatoora::BindingError>> fatoora::InvoiceLineItem::item_standard_identifier() const {
     auto result = fatoora::capi::fatoora_InvoiceLineItem_item_standard_identifier(this->AsFFI());
     return result.is_ok ? diplomat::result<diplomat::maybe_null<std::unique_ptr<fatoora::OtherId>>, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<diplomat::maybe_null<std::unique_ptr<fatoora::OtherId>>>(std::unique_ptr<fatoora::OtherId>(fatoora::OtherId::FromFFI(result.ok)))) : diplomat::result<diplomat::maybe_null<std::unique_ptr<fatoora::OtherId>>, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
+}
+
+inline diplomat::result<std::unique_ptr<fatoora::InvoiceLineItem>, std::unique_ptr<fatoora::BindingError>> fatoora::InvoiceLineItem::prepayment(std::string_view description, const fatoora::OriginalInvoiceRef& reference, const fatoora::VatBreakdown& paid) {
+    auto result = fatoora::capi::fatoora_InvoiceLineItem_prepayment({description.data(), description.size()},
+        reference.AsFFI(),
+        paid.AsFFI());
+    return result.is_ok ? diplomat::result<std::unique_ptr<fatoora::InvoiceLineItem>, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::unique_ptr<fatoora::InvoiceLineItem>>(std::unique_ptr<fatoora::InvoiceLineItem>(fatoora::InvoiceLineItem::FromFFI(result.ok)))) : diplomat::result<std::unique_ptr<fatoora::InvoiceLineItem>, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
 }
 
 inline diplomat::result<std::unique_ptr<fatoora::InvoiceLineItem>, std::unique_ptr<fatoora::BindingError>> fatoora::InvoiceLineItem::with_document_reference(const fatoora::OriginalInvoiceRef& reference) const {
@@ -399,6 +412,21 @@ inline bool fatoora::InvoiceLineItem::has_tax_total() const {
 inline bool fatoora::InvoiceLineItem::has_gross_amount() const {
     auto result = fatoora::capi::fatoora_InvoiceLineItem_has_gross_amount(this->AsFFI());
     return result;
+}
+
+inline std::optional<std::string> fatoora::InvoiceLineItem::gross_amount() const {
+    std::string output;
+    diplomat::capi::DiplomatWrite write = diplomat::WriteFromString(output);
+    auto result = fatoora::capi::fatoora_InvoiceLineItem_gross_amount(this->AsFFI(),
+        &write);
+    return result.is_ok ? std::optional<std::string>(std::move(output)) : std::nullopt;
+}
+template<typename W>
+inline std::optional<std::monostate> fatoora::InvoiceLineItem::gross_amount_write(W& writeable) const {
+    diplomat::capi::DiplomatWrite write = diplomat::WriteTrait<W>::Construct(writeable);
+    auto result = fatoora::capi::fatoora_InvoiceLineItem_gross_amount(this->AsFFI(),
+        &write);
+    return result.is_ok ? std::optional<std::monostate>(std::monostate()) : std::nullopt;
 }
 
 inline fatoora::VatCategory fatoora::InvoiceLineItem::vat_category() const {

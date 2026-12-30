@@ -1,6 +1,7 @@
 use base64ct::{Base64, Encoding};
+use fatoora_core::ErrorKind;
 use fatoora_core::config::Environment;
-use fatoora_core::csr::{CsrError, CsrFields, CsrProperties, SigningKey};
+use fatoora_core::csr::{Csr, CsrError, CsrFields, CsrProperties, SigningKey};
 use std::path::Path;
 use std::str::FromStr;
 
@@ -162,6 +163,92 @@ fn validation_errors_name_the_failing_field() {
             }
             other => panic!("{field}: unexpected {other:?}"),
         }
+    }
+}
+
+/// Issue 155: ZATCA refuses these, which costs a one-time password.
+#[test]
+fn the_formats_of_the_guideline_are_checked() {
+    fn refused(edit: fn(&mut CsrFields)) -> (&'static str, String) {
+        let mut input = fields();
+        edit(&mut input);
+        match CsrProperties::new(input) {
+            Err(CsrError::Validation { field, message }) => (field, message),
+            other => panic!("unexpected {other:?}"),
+        }
+    }
+    for edit in [
+        (|f| f.organization_identifier = "12".into()) as fn(&mut CsrFields),
+        |f| f.organization_identifier = "39999999990000".into(),
+        |f| f.organization_identifier = "3999999999000033".into(),
+        |f| f.organization_identifier = "299999999900003".into(),
+        |f| f.organization_identifier = "399999999900002".into(),
+        |f| f.organization_identifier = "3999999999000a3".into(),
+        // Not ASCII digits.
+        |f| f.organization_identifier = "٣99999999900003".into(),
+    ] {
+        let (field, message) = refused(edit);
+        assert_eq!(field, "organization_identifier");
+        assert!(
+            message.contains("15-digit VAT registration number"),
+            "{message}"
+        );
+    }
+    for edit in [
+        (|f| f.serial_number = "nonsense".into()) as fn(&mut CsrFields),
+        |f| f.serial_number = "1-TST|2-TST".into(),
+        |f| f.serial_number = "1-TST|3-123|2-TST".into(),
+        |f| f.serial_number = "1-|2-TST|3-123".into(),
+        |f| f.serial_number = "1-TST|2- |3-123".into(),
+        |f| f.serial_number = "1-TST|2-TST|3-".into(),
+        |f| f.serial_number = " 1-TST|2-TST|3-123".into(),
+    ] {
+        let (field, message) = refused(edit);
+        assert_eq!(field, "serial_number");
+        assert!(message.contains("1-<solution name>|2-<model or version>|3-<serial number>"));
+    }
+    for edit in [
+        (|f| f.invoice_type = "0000".into()) as fn(&mut CsrFields),
+        |f| f.invoice_type = "0011".into(),
+    ] {
+        let (field, message) = refused(edit);
+        assert_eq!(field, "invoice_type");
+        assert!(message.contains("permits no invoice"), "{message}");
+    }
+    // The 11th digit of the VAT number says that it is a group.
+    for edit in [
+        (|f| f.organization_identifier = "399999999910003".into()) as fn(&mut CsrFields),
+        |f| {
+            f.organization_identifier = "399999999910003".into();
+            f.organization_unit_name = "399999999".into();
+        },
+        |f| {
+            f.organization_identifier = "399999999910003".into();
+            f.organization_unit_name = "39999999990".into();
+        },
+    ] {
+        let (field, message) = refused(edit);
+        assert_eq!(field, "organization_unit_name");
+        assert!(message.contains("10-digit TIN"), "{message}");
+    }
+
+    for accepted in [
+        (|f| f.invoice_type = "1000".into()) as fn(&mut CsrFields),
+        |f| f.invoice_type = "0100".into(),
+        |f| f.invoice_type = "1111".into(),
+        |f| f.serial_number = "1-My Solution|2-v1.2|3-ed22f1d8-e6a2-1118".into(),
+        // A part can have the separator of the next one in it.
+        |f| f.serial_number = "1-A|B|2-C|3-D|E".into(),
+        |f| {
+            f.organization_identifier = "399999999910003".into();
+            f.organization_unit_name = "3999999999".into();
+        },
+        // Outside a group the unit is any text, also ten digits.
+        |f| f.organization_unit_name = "1234567890".into(),
+    ] {
+        let mut input = fields();
+        accepted(&mut input);
+        CsrProperties::new(input).unwrap();
     }
 }
 
@@ -421,4 +508,198 @@ fn properties_preserve_validation_failures_when_loaded_from_a_file() {
             serde_json::json!({"type":"csr_validation", "field":"invoice_type", "diagnostics":[{"message":"invoice_type must contain exactly four binary digits"}]})
         );
     }
+}
+
+#[test]
+fn a_saved_csr_is_read_again() {
+    let csr = CsrProperties::new(fields())
+        .unwrap()
+        .build(&SigningKey::generate(), Environment::NonProduction)
+        .unwrap();
+    let pem = csr.to_pem().unwrap();
+    for text in [
+        pem.clone(),
+        pem.replace('\n', "\r\n"),
+        format!("\n  {pem}\n"),
+    ] {
+        let read = Csr::from_pem(&text).unwrap();
+        assert_eq!(read.to_der().unwrap(), csr.to_der().unwrap());
+        assert_eq!(read.to_pem_base64().unwrap(), csr.to_pem_base64().unwrap());
+    }
+
+    let key = SigningKey::generate().to_pem().unwrap();
+    let not_a_csr =
+        pem.lines().next().unwrap().to_owned() + "\nAQID\n" + pem.lines().last().unwrap() + "\n";
+    for (text, message) in [
+        (
+            key.as_str(),
+            "expected a CERTIFICATE REQUEST PEM block, got PRIVATE KEY",
+        ),
+        ("no PEM", "no CERTIFICATE REQUEST PEM block found"),
+        (&not_a_csr, "failed to read certificate request"),
+    ] {
+        let error = Csr::from_pem(text).unwrap_err();
+        assert!(matches!(error, CsrError::Decode(_)), "{error:?}");
+        assert_eq!(error.kind(), ErrorKind::InvalidInput);
+        assert!(error.to_string().contains(message), "{error}");
+        assert!(!error.to_string().contains(text), "{error}");
+    }
+
+    // The same mistake with DER, and what the bindings see.
+    let error = Csr::from_der(b"not a CSR").unwrap_err();
+    assert!(matches!(error, CsrError::Decode(_)), "{error:?}");
+    assert!(std::error::Error::source(&error).is_some());
+    let error = fatoora_core::Error::from(error);
+    assert_eq!(error.kind(), ErrorKind::InvalidInput);
+    let details: serde_json::Value = serde_json::from_str(&error.details_json()).unwrap();
+    assert_eq!(details["type"], "csr_decode");
+    assert!(details["diagnostics"][0]["message"].is_string());
+}
+
+/// Issue 176: a saved request and a saved key can be checked before the OTP is used.
+#[test]
+fn a_saved_csr_and_key_show_that_they_belong_together() {
+    let key = SigningKey::generate();
+    let other = SigningKey::generate();
+    let csr = CsrProperties::new(fields())
+        .unwrap()
+        .build(&key, Environment::NonProduction)
+        .unwrap();
+
+    let saved = Csr::from_pem(&csr.to_pem().unwrap()).unwrap();
+    let saved_key = SigningKey::from_pem(&key.to_pem().unwrap()).unwrap();
+    saved.verify().unwrap();
+    assert_eq!(saved.public_key().unwrap(), saved_key.public_key());
+    assert_ne!(saved.public_key().unwrap(), other.public_key());
+    // The key of the request is that of the certificate that ZATCA issues for it.
+    assert_eq!(key.public_key().to_sec1().len(), 65);
+}
+
+#[test]
+fn a_changed_csr_does_not_verify() {
+    let csr = CsrProperties::new(fields())
+        .unwrap()
+        .build(&SigningKey::generate(), Environment::NonProduction)
+        .unwrap();
+    let der = csr.to_der().unwrap();
+
+    // One changed byte of the subject. The request still parses.
+    let name = b"Company";
+    let at = der
+        .windows(name.len())
+        .position(|window| window == name)
+        .expect("the organization name of the fixture");
+    let mut changed = der.clone();
+    changed[at] = b'c';
+    let changed = Csr::from_der(&changed).unwrap();
+    let error = changed.verify().unwrap_err();
+    assert!(
+        matches!(error, CsrError::InvalidSignature { .. }),
+        "{error:?}"
+    );
+    assert_eq!(
+        error.to_string(),
+        "invalid CSR signature: the request is not signed by the key that it names"
+    );
+    assert_eq!(error.kind(), ErrorKind::InvalidInput);
+
+    // The public key of another request, with the signature of this one.
+    let other = CsrProperties::new(fields())
+        .unwrap()
+        .build(&SigningKey::generate(), Environment::NonProduction)
+        .unwrap();
+    let key = csr.public_key().unwrap().to_sec1();
+    let other_key = other.public_key().unwrap().to_sec1();
+    let at = der
+        .windows(key.len())
+        .position(|window| window == key)
+        .expect("the public key of the request");
+    let mut swapped = der.clone();
+    swapped[at..at + key.len()].copy_from_slice(&other_key);
+    let swapped = Csr::from_der(&swapped).unwrap();
+    assert_eq!(swapped.public_key().unwrap(), other.public_key().unwrap());
+    assert!(matches!(
+        swapped.verify(),
+        Err(CsrError::InvalidSignature { .. })
+    ));
+}
+
+/// A request from ZATCA's SDK, whose signature has the high form of `s`, is valid too.
+#[test]
+fn a_request_of_another_signer_with_a_high_s_signature_verifies() {
+    let der = std::fs::read(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/sdk-parity/cases/csr-en-group-production/sdk.csr.der"),
+    )
+    .unwrap();
+    let csr = Csr::from_der(&der).unwrap();
+    csr.verify().unwrap();
+    csr.public_key().unwrap();
+}
+
+/// The library only checks ECDSA with SHA-256, which is what ZATCA takes.
+#[test]
+fn a_request_with_another_signature_algorithm_does_not_verify() {
+    let key = SigningKey::generate();
+    let csr = CsrProperties::new(fields())
+        .unwrap()
+        .build(&key, Environment::NonProduction)
+        .unwrap();
+    let mut der = csr.to_der().unwrap();
+    // ecdsa-with-SHA256 (1.2.840.10045.4.3.2) becomes ecdsa-with-SHA384 (...4.3.3).
+    let sha256 = [0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d, 0x04, 0x03, 0x02];
+    let at = der
+        .windows(sha256.len())
+        .rposition(|window| window == sha256)
+        .unwrap();
+    der[at + sha256.len() - 1] = 0x03;
+    let changed = Csr::from_der(&der).unwrap();
+    let error = changed.verify().unwrap_err();
+    assert!(
+        matches!(error, CsrError::InvalidSignature { .. }),
+        "{error:?}"
+    );
+    assert!(error.to_string().contains("1.2.840.10045.4.3.3"), "{error}");
+    // The key is still the one that the request names.
+    assert_eq!(changed.public_key().unwrap(), key.public_key());
+}
+
+/// A request that can be read, but whose key or signature the library cannot use.
+#[test]
+fn a_request_with_another_curve_or_a_broken_signature_does_not_verify() {
+    let csr = CsrProperties::new(fields())
+        .unwrap()
+        .build(&SigningKey::generate(), Environment::NonProduction)
+        .unwrap();
+    let der = csr.to_der().unwrap();
+
+    // secp256k1 (1.3.132.0.10) becomes secp224r1 (1.3.132.0.33) in the public key.
+    let curve = [0x06, 0x05, 0x2b, 0x81, 0x04, 0x00, 0x0a];
+    let at = der
+        .windows(curve.len())
+        .position(|window| window == curve)
+        .unwrap();
+    let mut other_curve = der.clone();
+    other_curve[at + curve.len() - 1] = 0x21;
+    let changed = Csr::from_der(&other_curve).unwrap();
+    assert!(changed.public_key().is_err());
+    let error = changed.verify().unwrap_err();
+    assert!(error.to_string().contains("public key"), "{error}");
+
+    // The signature is the last bit string: its content is no longer a DER sequence.
+    let start = (0..der.len() - 3)
+        .rev()
+        .find(|&i| {
+            der[i] == 0x03 && usize::from(der[i + 1]) == der.len() - i - 2 && der[i + 2] == 0
+        })
+        .unwrap();
+    let mut broken = der.clone();
+    assert_eq!(broken[start + 3], 0x30);
+    broken[start + 3] = 0x31;
+    let error = Csr::from_der(&broken).unwrap().verify().unwrap_err();
+    assert!(
+        matches!(error, CsrError::InvalidSignature { .. }),
+        "{error:?}"
+    );
+    assert!(error.to_string().contains("malformed"), "{error}");
 }

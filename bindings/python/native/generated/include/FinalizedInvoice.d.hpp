@@ -15,6 +15,8 @@ namespace capi { struct BindingError; }
 class BindingError;
 namespace capi { struct Certificate; }
 class Certificate;
+namespace capi { struct ChainPosition; }
+class ChainPosition;
 namespace capi { struct FinalizedInvoice; }
 class FinalizedInvoice;
 namespace capi { struct InvoiceData; }
@@ -45,6 +47,25 @@ public:
 
   inline _native::diplomat::result<std::unique_ptr<_native::InvoiceTotals>, std::unique_ptr<_native::BindingError>> totals() const;
 
+  /**
+   * Fail unless the invoice has the position's counter and previous hash.
+   *
+   * The error has an issue for each value that differs. Nothing else is checked.
+   */
+  inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>> ensure_chain_position(const _native::ChainPosition& position) const;
+
+  /**
+   * The Base64 invoice hash of this invoice's XML, calculated on each call. Signing does
+   * not change it. For an invoice read from XML, this is the hash of the XML written
+   * again, which can differ from the hash of the source text.
+   */
+  inline _native::diplomat::result<std::string, std::unique_ptr<_native::BindingError>> compute_invoice_hash() const;
+  template<typename W>
+  inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>> compute_invoice_hash_write(W& writeable_output) const;
+
+  /**
+   * Deprecated: the former name of `compute_invoice_hash`.
+   */
   inline _native::diplomat::result<std::string, std::unique_ptr<_native::BindingError>> hash() const;
   template<typename W>
   inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>> hash_write(W& writeable_output) const;
@@ -57,6 +78,15 @@ public:
    * Prepare the invoice for an external signer (HSM, KMS, ...). The invoice stays usable.
    */
   inline _native::diplomat::result<std::unique_ptr<_native::PendingInvoiceSignature>, std::unique_ptr<_native::BindingError>> begin_signing(const _native::Certificate& certificate) const;
+
+  /**
+   * `begin_signing` at a time that you give (RFC 3339) instead of the time of the system
+   * clock. The certificate must be valid at that time, and it is the signing time in
+   * the invoice. For an application that decides with another clock, such as its
+   * database, and for tests. JavaScript's `begin_signing` passes the time of the host,
+   * because WASM has no clock.
+   */
+  inline _native::diplomat::result<std::unique_ptr<_native::PendingInvoiceSignature>, std::unique_ptr<_native::BindingError>> begin_signing_at(const _native::Certificate& certificate, std::string_view signing_time) const;
 
     inline const _native::capi::FinalizedInvoice* AsFFI() const;
     inline _native::capi::FinalizedInvoice* AsFFI();

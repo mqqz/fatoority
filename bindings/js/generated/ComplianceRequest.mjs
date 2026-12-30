@@ -2,6 +2,8 @@
 import { BindingError } from "./BindingError.mjs"
 import { Bytes } from "./Bytes.mjs"
 import { ComplianceCsid } from "./ComplianceCsid.mjs"
+import { Environment } from "./Environment.mjs"
+import { HttpResponse } from "./HttpResponse.mjs"
 import wasm from "./diplomat-wasm.mjs";
 import * as diplomatRuntime from "./diplomat-runtime.mjs";
 
@@ -22,8 +24,7 @@ export class ComplianceRequest {
 
     #internalConstructor(symbol, ptr, selfEdge) {
         if (symbol !== diplomatRuntime.internalConstructor) {
-            console.error("ComplianceRequest is an Opaque type. You cannot call its constructor.");
-            return;
+            throw new TypeError("ComplianceRequest has no public constructor; it is returned by ZatcaClient.prepareRequestComplianceCsid()");
         }
         this.#ptr = ptr;
         this.#selfEdge = selfEdge;
@@ -87,6 +88,32 @@ export class ComplianceRequest {
         }
     }
 
+    /**
+     * For `ZatcaClient::ensure_endpoint`.
+     */
+    endpoint() {
+        const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
+
+        const write = new diplomatRuntime.DiplomatWriteBuf(wasm);
+
+
+        const result = wasm.fatoora_ComplianceRequest_endpoint(diplomatReceive.buffer, this.ffiValue, write.buffer);
+
+        try {
+            if (!diplomatReceive.resultFlag) {
+                const cause = new BindingError(diplomatRuntime.internalConstructor, diplomatRuntime.ptrRead(wasm, diplomatReceive.buffer), []);
+                throw new globalThis.Error('BindingError: ' + cause.toString(), { cause });
+            }
+            return write.readString8();
+        }
+
+        finally {
+            diplomatRuntime.FUNCTION_PARAM_ALLOC.clean();
+            diplomatReceive.free();
+            write.free();
+        }
+    }
+
     headersJson() {
         const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
 
@@ -130,6 +157,30 @@ export class ComplianceRequest {
         }
     }
 
+    /**
+     * The environment of this request. Store it with the response to decode that later
+     * with `ComplianceCsid`.
+     */
+    env() {
+        const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
+
+
+        const result = wasm.fatoora_ComplianceRequest_env(diplomatReceive.buffer, this.ffiValue);
+
+        try {
+            if (!diplomatReceive.resultFlag) {
+                const cause = new BindingError(diplomatRuntime.internalConstructor, diplomatRuntime.ptrRead(wasm, diplomatReceive.buffer), []);
+                throw new globalThis.Error('BindingError: ' + cause.toString(), { cause });
+            }
+            return new Environment(diplomatRuntime.internalConstructor, diplomatRuntime.enumDiscriminant(wasm, diplomatReceive.buffer));
+        }
+
+        finally {
+            diplomatRuntime.FUNCTION_PARAM_ALLOC.clean();
+            diplomatReceive.free();
+        }
+    }
+
     decode(status, body) {
         let functionCleanupArena = new diplomatRuntime.CleanupArena();
 
@@ -151,6 +202,30 @@ export class ComplianceRequest {
             diplomatRuntime.FUNCTION_PARAM_ALLOC.clean();
             functionCleanupArena.free();
 
+            diplomatReceive.free();
+        }
+    }
+
+    /**
+     * Decode a response from `ZatcaClient.send`. A body that is not complete is a network
+     * error, unless the status says enough.
+     */
+    decodeResponse(response) {
+        const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
+
+
+        const result = wasm.fatoora_ComplianceRequest_decode_response(diplomatReceive.buffer, this.ffiValue, response instanceof HttpResponse ? response.ffiValue : diplomatRuntime.typeError('response', 'HttpResponse'));
+
+        try {
+            if (!diplomatReceive.resultFlag) {
+                const cause = new BindingError(diplomatRuntime.internalConstructor, diplomatRuntime.ptrRead(wasm, diplomatReceive.buffer), []);
+                throw new globalThis.Error('BindingError: ' + cause.toString(), { cause });
+            }
+            return new ComplianceCsid(diplomatRuntime.internalConstructor, diplomatRuntime.ptrRead(wasm, diplomatReceive.buffer), []);
+        }
+
+        finally {
+            diplomatRuntime.FUNCTION_PARAM_ALLOC.clean();
             diplomatReceive.free();
         }
     }

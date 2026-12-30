@@ -3,9 +3,9 @@ const EXAMPLE_BST: &str = "TUlJRDNqQ0NBNFNnQXdJQkFnSVRFUUFBT0FQRjkwQWpzL3hjWHdBQ
 const EXAMPLE_SECRET: &str = "CkYsEXfV8c1gFHAtFWoZv73pGMvh/Qyo4LzKM2h/8Hg=";
 
 // --8<-- [start:example]
-use fatoora_core::api::{ClearanceMode, CsidCredentials, Production, ZatcaClient};
-use fatoora_core::config::{Config, Environment};
-use fatoora_core::invoice::xml::parse::parse_signed_invoice_xml;
+use fatoora_core::api::{ProductionCsid, ZatcaClient};
+use fatoora_core::config::Environment;
+use fatoora_core::invoice::SignedInvoice;
 
 #[tokio::main]
 pub async fn main() {
@@ -13,15 +13,14 @@ pub async fn main() {
     let signed_xml_path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures/invoices/sample-simplified-invoice.xml");
     let xml = std::fs::read_to_string(&signed_xml_path).unwrap();
-    let signed = parse_signed_invoice_xml(&xml).unwrap();
+    let signed = SignedInvoice::from_xml(&xml).unwrap();
 
     // initialize the API client and credentials
-    let config = Config::new(Environment::NonProduction);
-    let client = ZatcaClient::new(config).unwrap();
+    let client = ZatcaClient::new(Environment::NonProduction).unwrap();
 
     // you can get the sandbox credentials from the ZATCA developer portal:
     // at https://sandbox.zatca.gov.sa/IntegrationSandbox/reporting-api
-    let pcsid = CsidCredentials::<Production>::new(
+    let pcsid = ProductionCsid::new(
         Environment::NonProduction,
         None,
         EXAMPLE_BST,
@@ -29,14 +28,11 @@ pub async fn main() {
     );
 
     let response = client
-        .report_simplified_invoice(&signed, &pcsid, ClearanceMode::Disabled, Some("en"))
+        .report_simplified_invoice(&signed, &pcsid, Some("en"))
         .await
         .unwrap();
 
+    // Also passes for a duplicate, whose status need not be `Reported`.
     response.ensure_accepted().expect("reporting accepted");
-    assert_eq!(
-        response.reporting_status(),
-        Some(&fatoora_core::api::ReportingStatus::Reported)
-    );
 }
 // --8<-- [end:example]

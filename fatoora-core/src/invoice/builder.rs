@@ -1,8 +1,11 @@
 //! Invoice builder and view types.
+mod text;
 use super::{
-    Buyer, CurrencyCode, InvoiceData, InvoiceError, InvoiceField, InvoiceFlags, InvoiceHash,
-    InvoiceNote, InvoiceTimestamp, InvoiceTotals, InvoiceType, InvoiceUuid, LineItem, QrCodeError,
-    QrResult, Seller, ValidationError, ValidationIssue, ValidationKind, VatCategory,
+    Buyer, ChainPosition, CurrencyCode, InvoiceData, InvoiceError, InvoiceField, InvoiceFlags,
+    InvoiceHash, InvoiceNote, InvoiceTotals, InvoiceType, InvoiceUuid, IssueTimestamp, LineItem,
+    Seller, ValidationError, ValidationIssue, ValidationKind, VatCategory,
+    line_builder::{amount_out_of_range, check_supplied},
+    validation::integrity::IntegrityError,
 };
 use crate::Decimal;
 use crate::invoice::sign::{InvoiceSigner, SignedProperties, SigningError};
@@ -12,10 +15,19 @@ use crate::invoice::sign::{InvoiceSigner, SignedProperties, SigningError};
 /// XML imports also check the supported supplied amounts against computed values.
 /// This type does not establish XSD conformance, full business-rule compliance,
 /// or signature authenticity.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub struct FinalizedInvoice {
     data: InvoiceData,
     pub(crate) totals: InvoiceTotals,
+}
+
+// Manual impl: the derived one would print the whole invoice into a log.
+impl std::fmt::Debug for FinalizedInvoice {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("FinalizedInvoice")
+            .field("uuid", self.data.uuid())
+            .finish_non_exhaustive()
+    }
 }
 
 /// An invoice carrying signature material, QR payload, and signed XML.
@@ -30,12 +42,23 @@ pub struct FinalizedInvoice {
 ///     invoice.to_xml_with_format(XmlFormat::Compact);
 /// }
 /// ```
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub struct SignedInvoice {
     finalized: FinalizedInvoice,
     signed_properties: SignedProperties,
+    certificate: crate::certificate::Certificate,
     qr_code: String,
     signed_xml: String,
+}
+
+// Manual impl: the derived one would print the whole invoice into a log.
+impl std::fmt::Debug for SignedInvoice {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("SignedInvoice")
+            .field("uuid", self.uuid())
+            .field("invoice_hash", self.invoice_hash())
+            .finish_non_exhaustive()
+    }
 }
 
 /// Builder that checks selected fields and computes invoice totals.
@@ -47,7 +70,8 @@ pub struct SignedInvoice {
 /// # Examples
 /// ```rust,no_run
 /// use fatoora_core::invoice::{
-///     InvoiceBuilder, InvoiceSubType, InvoiceType, LineItem, PaymentMeans, VatCategory, Seller,
+///     ChainPosition, InvoiceBuilder, InvoiceSubType, InvoiceType, LineItem, PaymentMeans,
+///     VatCategory, Seller,
 /// };
 ///
 /// let seller: Seller = unimplemented!();
@@ -56,12 +80,10 @@ pub struct SignedInvoice {
 ///     .uuid("uuid-1".parse()?)
 ///     .issue_datetime("2024-01-01T12:30:00Z".parse()?)
 ///     .currency("SAR".parse()?)
-///     .previous_invoice_hash("hash".parse()?)
-///     .invoice_counter(1)
+///     .chain_position(ChainPosition::first())
 ///     .seller(seller)
 ///     .payment_means(PaymentMeans::new("10"))
-///     .vat_category(VatCategory::Standard)
-///     .line_item(LineItem::new("Item", fatoora_core::Decimal::parse("1.0").unwrap(), "PCE", fatoora_core::Decimal::parse("100.0").unwrap(), fatoora_core::Decimal::parse("15.0").unwrap(), VatCategory::Standard).unwrap())
+///     .line_item(LineItem::new("Item", 1.into(), "PCE", 100.into(), 15.into(), VatCategory::Standard)?)
 ///     .build()?;
 /// # let _ = invoice;
 /// use fatoora_core::invoice::InvoiceError;
@@ -76,17 +98,18 @@ pub struct SignedInvoice {
 /// let invoice = builder.build(); // builder was moved into id()
 /// ```
 #[must_use = "builder methods return the updated builder"]
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct InvoiceBuilder {
     invoice_type: InvoiceType,
     id: Option<String>,
     uuid: Option<InvoiceUuid>,
-    issue_datetime: Option<InvoiceTimestamp>,
+    issue_datetime: Option<IssueTimestamp>,
     currency: Option<CurrencyCode>,
     tax_currency: Option<super::CurrencyCode>,
     tax_currency_amount: Option<Decimal>,
     previous_invoice_hash: Option<InvoiceHash>,
     invoice_counter: Option<u64>,
+    chain_position: Option<ChainPosition>,
     notes: Vec<InvoiceNote>,
     billing_references: Vec<super::OriginalInvoiceRef>,
     purchase_order_id: Option<String>,
@@ -96,47 +119,88 @@ pub struct InvoiceBuilder {
     delivery: Option<super::Delivery>,
     line_items: Vec<LineItem>,
     payment_means: Vec<super::PaymentMeans>,
-    payment_instruction_placeholder: bool,
-    prepaid_amount: Decimal,
+    // Goes onto the payment means in `build`.
+    payment_instruction: Option<String>,
+    // Added up from the prepayment lines in `build` if it is not set.
+    prepaid_amount: Option<Decimal>,
+    // The lines are those of an invoice that exists: see `imported`.
+    imported: bool,
     payable_rounding_amount: Decimal,
-    vat_category: Option<VatCategory>,
     flags: InvoiceFlags,
     adjustments: Vec<(super::AdjustmentKind, super::DocumentAdjustment)>,
     exemptions: Vec<(VatCategory, Decimal, super::TaxExemption)>,
     supplied_breakdowns: Vec<super::VatBreakdown>,
-    party_identifiers: Vec<(bool, super::OtherId)>,
+    // The party of an identifier that was added before the party was set.
+    identifier_without_party: Option<InvoiceField>,
+}
+
+// Manual impl: the derived one would print the whole invoice into a log.
+impl std::fmt::Debug for InvoiceBuilder {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("InvoiceBuilder")
+            .field("uuid", &self.uuid)
+            .finish_non_exhaustive()
+    }
 }
 
 impl InvoiceBuilder {
-    /// Append an additional seller identifier, applied to the seller during `build`.
+    // COMPAT(1.0): callers of 0.8 use these four identifier methods; remove them and
+    // `identifier_without_party`. `add_seller_identifier` and `add_buyer_identifier` of the bridge
+    // stay, so they must then change the party themselves. Tests: `builder_additions.rs` and
+    // `zatca_fields.rs`.
+    /// Append an additional identifier to the seller that is set.
     ///
-    /// Appends; earlier identifiers are kept in call order.
+    /// The identifier belongs to that seller, so [`seller`](Self::seller) replaces
+    /// it too. `build` fails if no seller was set before this call.
+    #[deprecated(
+        since = "0.9.0",
+        note = "add the identifier to the seller with `Party::identifier` before `seller`"
+    )]
     pub fn seller_identifier(mut self, value: super::OtherId) -> Self {
-        self.party_identifiers.push((true, value));
+        match self.seller.take() {
+            Some(seller) => self.seller = Some(seller.identifier(value)),
+            None => {
+                self.identifier_without_party
+                    .get_or_insert(InvoiceField::Seller);
+            }
+        }
         self
     }
-    /// Append an additional buyer identifier, applied to the buyer during `build`.
+    /// Append an additional identifier to the buyer that is set.
     ///
-    /// Appends; earlier identifiers are kept in call order. `build` fails if no
-    /// buyer is set.
+    /// The identifier belongs to that buyer, so [`buyer`](Self::buyer) replaces it
+    /// too. `build` fails if no buyer was set before this call.
+    #[deprecated(
+        since = "0.9.0",
+        note = "add the identifier to the buyer with `Party::identifier` before `buyer`"
+    )]
     pub fn buyer_identifier(mut self, value: super::OtherId) -> Self {
-        self.party_identifiers.push((false, value));
+        match self.buyer.take() {
+            Some(buyer) => self.buyer = Some(buyer.identifier(value)),
+            None => {
+                self.identifier_without_party
+                    .get_or_insert(InvoiceField::Buyer);
+            }
+        }
         self
     }
 
-    /// Append several seller identifiers, preserving iteration order.
-    ///
-    /// Appends; equivalent to calling [`seller_identifier`](Self::seller_identifier)
-    /// for each identifier.
+    /// Append several identifiers to the seller that is set, in iteration order.
+    #[deprecated(
+        since = "0.9.0",
+        note = "add the identifiers to the seller with `Party::identifier` before `seller`"
+    )]
+    #[allow(deprecated)]
     pub fn seller_identifiers(self, values: impl IntoIterator<Item = super::OtherId>) -> Self {
         values.into_iter().fold(self, Self::seller_identifier)
     }
 
-    /// Append several buyer identifiers, preserving iteration order.
-    ///
-    /// Appends; equivalent to calling [`buyer_identifier`](Self::buyer_identifier)
-    /// for each identifier. `build` fails if no buyer is set and any identifier
-    /// was supplied.
+    /// Append several identifiers to the buyer that is set, in iteration order.
+    #[deprecated(
+        since = "0.9.0",
+        note = "add the identifiers to the buyer with `Party::identifier` before `buyer`"
+    )]
+    #[allow(deprecated)]
     pub fn buyer_identifiers(self, values: impl IntoIterator<Item = super::OtherId>) -> Self {
         values.into_iter().fold(self, Self::buyer_identifier)
     }
@@ -159,30 +223,25 @@ impl InvoiceBuilder {
     ///
     /// # Examples
     /// ```rust
-    /// use fatoora_core::Decimal;
     /// use fatoora_core::invoice::{
     ///     Adjustment, DocumentAdjustment, InvoiceBuilder, InvoiceSubType, InvoiceType,
     ///     VatCategory,
     /// };
     ///
-    /// let rate = Decimal::parse("15").unwrap();
     /// let builder = InvoiceBuilder::new(InvoiceType::Tax(InvoiceSubType::Simplified))
     ///     .allowance(
     ///         DocumentAdjustment::new(
-    ///             Adjustment::amount(Decimal::parse("10").unwrap()),
+    ///             Adjustment::amount(10.into()),
     ///             VatCategory::Standard,
-    ///             rate,
+    ///             15.into(),
     ///         )
     ///         .with_reason("Loyalty discount"),
     ///     )
     ///     .charge(
     ///         DocumentAdjustment::new(
-    ///             Adjustment::percent_of(
-    ///                 Decimal::parse("100").unwrap(),
-    ///                 Decimal::parse("5").unwrap(),
-    ///             ),
+    ///             Adjustment::percent_of(100.into(), 5.into()),
     ///             VatCategory::Standard,
-    ///             rate,
+    ///             15.into(),
     ///         )
     ///         .with_reason_code("FC"),
     ///     );
@@ -204,40 +263,65 @@ impl InvoiceBuilder {
             .push((super::AdjustmentKind::Charge, adjustment));
         self
     }
-    /// Append payment means, or fill the placeholder created by `payment_instruction`.
-    /// The existing instruction precedes any notes supplied on the payment means.
+    /// Append a document-level allowance or charge that was read from an invoice with
+    /// [`InvoiceData::adjustments`], or made with [`AllowanceCharge::new`](super::AllowanceCharge::new).
     ///
-    /// Appends, except that the first call after `payment_instruction` on an
-    /// empty builder replaces the placeholder it created.
-    pub fn payment_means(mut self, mut value: super::PaymentMeans) -> Self {
-        if self.payment_instruction_placeholder {
-            let mut notes = std::mem::take(&mut self.payment_means[0].instruction_notes);
-            notes.append(&mut value.instruction_notes);
-            value.instruction_notes = notes;
-            self.payment_means[0] = value;
-            self.payment_instruction_placeholder = false;
-        } else {
-            self.payment_means.push(value);
-        }
+    /// The entry says itself whether it is an allowance or a charge. All its other values are
+    /// kept too, and `build` checks them again.
+    ///
+    /// Appends; allowances and charges keep their relative call order.
+    ///
+    /// # Examples
+    /// ```rust
+    /// use fatoora_core::invoice::{FinalizedInvoice, InvoiceBuilder};
+    ///
+    /// /// Copies the discounts and charges of an invoice.
+    /// fn copy_adjustments(builder: InvoiceBuilder, source: &FinalizedInvoice) -> InvoiceBuilder {
+    ///     let entries = source.data().adjustments().iter().cloned();
+    ///     entries.fold(builder, InvoiceBuilder::adjustment)
+    /// }
+    /// ```
+    pub fn adjustment(mut self, entry: super::AllowanceCharge) -> Self {
+        let kind = entry.kind();
+        self.adjustments
+            .push((kind, super::DocumentAdjustment::from_entry(entry)));
         self
     }
-    /// Set the instruction note on the first payment means, creating a placeholder
-    /// payment means if none exists.
+    /// Append payment means.
     ///
-    /// Replaces the first payment means' existing instruction notes.
+    /// Appends; earlier payment means are kept in call order.
+    pub fn payment_means(mut self, value: super::PaymentMeans) -> Self {
+        self.payment_means.push(value);
+        self
+    }
+    /// Set the reason for a credit or debit note: the first instruction note of every payment
+    /// means. In other invoices it only goes on the first payment means.
+    ///
+    /// ZATCA wants a note on every payment means of a credit or debit note (BR-KSA-17).
+    ///
+    /// The payment means can be added before or after this call, and their own notes follow this
+    /// one. If a payment means already starts with the same text, it is not repeated there.
+    /// `build` fails if there is no payment means.
+    ///
+    /// Replaces the note of an earlier call, but no note of a payment means.
     pub fn payment_instruction(mut self, instruction: impl Into<String>) -> Self {
-        if self.payment_means.is_empty() {
-            self.payment_means.push(super::PaymentMeans::new(""));
-            self.payment_instruction_placeholder = true;
-        }
-        self.payment_means[0].instruction_notes = vec![instruction.into()];
+        self.payment_instruction = Some(instruction.into());
         self
     }
-    /// Set the prepaid amount.
+    /// Keeps the VAT amounts of prepayment lines as the XML of an existing invoice states them.
+    pub(super) fn imported(mut self) -> Self {
+        self.imported = true;
+        self
+    }
+
+    /// Set the prepaid amount, which reduces the amount to pay.
+    ///
+    /// Not needed with [prepayment lines](super::LineItem::prepayment): `build` adds up what they
+    /// state. A value that is set, also zero, is checked against that sum. It must be equal.
     ///
     /// Replaces any previously set value.
     pub fn prepaid_amount(mut self, amount: Decimal) -> Self {
-        self.prepaid_amount = amount;
+        self.prepaid_amount = Some(amount);
         self
     }
     /// Set the payable rounding amount.
@@ -291,6 +375,7 @@ impl InvoiceBuilder {
             tax_currency_amount: None,
             previous_invoice_hash: None,
             invoice_counter: None,
+            chain_position: None,
             billing_references: Vec::new(),
             notes: Vec::new(),
             purchase_order_id: None,
@@ -300,15 +385,15 @@ impl InvoiceBuilder {
             delivery: None,
             line_items: Vec::new(),
             payment_means: Vec::new(),
-            payment_instruction_placeholder: false,
-            prepaid_amount: Decimal::ZERO,
+            payment_instruction: None,
+            prepaid_amount: None,
+            imported: false,
             payable_rounding_amount: Decimal::ZERO,
-            vat_category: None,
             flags: InvoiceFlags::empty(),
             adjustments: Vec::new(),
             exemptions: Vec::new(),
             supplied_breakdowns: Vec::new(),
-            party_identifiers: Vec::new(),
+            identifier_without_party: None,
         }
     }
 
@@ -329,12 +414,14 @@ impl InvoiceBuilder {
         self
     }
 
-    /// Set the issue timestamp; `cbc:IssueDate` and `cbc:IssueTime` are derived from it.
+    /// Set the issue time, in Riyadh time or UTC; `cbc:IssueDate` and `cbc:IssueTime` are
+    /// written as stated.
     ///
-    /// Parse a `YYYY-MM-DDTHH:MM:SSZ` string with [`InvoiceTimestamp::parse`]; with the
-    /// `chrono` feature a `chrono::DateTime<Utc>` converts via `From`. Replaces any
-    /// previously set value.
-    pub fn issue_datetime(mut self, issue_datetime: InvoiceTimestamp) -> Self {
+    /// Use Riyadh time: between 00:00 and 03:00 there, the UTC date is the day before, which
+    /// can be in another tax period. Parse a string with [`IssueTimestamp::parse`]. A
+    /// [`Timestamp`](crate::Timestamp) converts to Riyadh time: `Timestamp::now().into()`.
+    /// Replaces any previously set value.
+    pub fn issue_datetime(mut self, issue_datetime: IssueTimestamp) -> Self {
         self.issue_datetime = Some(issue_datetime);
         self
     }
@@ -347,9 +434,24 @@ impl InvoiceBuilder {
         self
     }
 
-    /// Set the previous invoice hash (PIH).
+    /// Set the invoice counter and the previous invoice hash together.
     ///
-    /// Parse a string with [`InvoiceHash::parse`]. Replaces any previously set value.
+    /// Use this instead of [`invoice_counter`](Self::invoice_counter) and
+    /// [`previous_invoice_hash`](Self::previous_invoice_hash). If one of them is
+    /// also set, before or after this call, to a value other than the position's,
+    /// [`build`](Self::build) fails with a [`ValidationKind::Mismatch`] issue for
+    /// that field. Replaces any previously set position.
+    pub fn chain_position(mut self, position: ChainPosition) -> Self {
+        self.chain_position = Some(position);
+        self
+    }
+
+    /// Set the previous invoice hash (PIH): the hash of the invoice this device issued
+    /// before this one, whatever its type and whether or not ZATCA accepted it.
+    ///
+    /// Take it from [`SignedInvoice::invoice_hash`] of that invoice, or parse the
+    /// text you stored with [`InvoiceHash::parse`]. Do not pass a checksum of the
+    /// XML file. The builder does not check the value. Replaces any previously set value.
     pub fn previous_invoice_hash(mut self, hash: InvoiceHash) -> Self {
         self.previous_invoice_hash = Some(hash);
         self
@@ -365,7 +467,8 @@ impl InvoiceBuilder {
 
     /// Set the seller.
     ///
-    /// Replaces any previously set value.
+    /// Replaces any previously set seller as a whole, with its identifiers. Give
+    /// the seller more identifiers with [`Party::identifier`](super::Party::identifier).
     pub fn seller(mut self, seller: Seller) -> Self {
         self.seller = Some(seller);
         self
@@ -389,14 +492,14 @@ impl InvoiceBuilder {
     ) -> Self {
         references.into_iter().fold(self, Self::billing_reference)
     }
-    /// Set the purchase order ID.
+    /// Set the purchase order ID, which must not be blank. Without an order, leave out the call.
     ///
     /// Replaces any previously set value.
     pub fn purchase_order_id(mut self, value: impl Into<String>) -> Self {
         self.purchase_order_id = Some(value.into());
         self
     }
-    /// Set the contract ID.
+    /// Set the contract ID, which must not be blank. Without a contract, leave out the call.
     ///
     /// Replaces any previously set value.
     pub fn contract_id(mut self, value: impl Into<String>) -> Self {
@@ -420,17 +523,23 @@ impl InvoiceBuilder {
 
     /// Set the buyer.
     ///
-    /// Replaces any previously set value.
+    /// Replaces any previously set buyer as a whole, with its identifiers. Give
+    /// the buyer more identifiers with [`Party::identifier`](super::Party::identifier).
     pub fn buyer(mut self, buyer: Buyer) -> Self {
         self.buyer = Some(buyer);
         self
     }
 
-    /// Set the document VAT category.
+    // COMPAT(1.0): callers of 0.8 use `InvoiceBuilder::vat_category`; remove it.
+    /// Does nothing: an invoice has no VAT category of its own.
     ///
-    /// Replaces any previously set value.
-    pub fn vat_category(mut self, vat_category: VatCategory) -> Self {
-        self.vat_category = Some(vat_category);
+    /// Every line and document-level allowance or charge has one, and
+    /// [`InvoiceTotals::vat_breakdown`] has the totals for each.
+    #[deprecated(
+        since = "0.9.0",
+        note = "remove the call: it has no effect, because every line has its own VAT category"
+    )]
+    pub fn vat_category(self, _vat_category: VatCategory) -> Self {
         self
     }
 
@@ -460,8 +569,24 @@ impl InvoiceBuilder {
     /// Run the implemented field checks and compute totals.
     ///
     /// Checks include required fields, supported formats, numeric ranges, and
-    /// selected amount consistency checks. This does not run XSD validation,
+    /// selected amount consistency checks. An identifier that is set must not be blank, and loses
+    /// the white space around it. At least one line or document-level charge must be for something else than a
+    /// [prepayment](super::LineItem::prepayment). This does not run XSD validation,
     /// full business rules, or signature verification.
+    ///
+    /// The VAT amounts of [prepayment lines](super::LineItem::prepayment) are checked too, also
+    /// in a line that was read from another invoice. A wrong one is a
+    /// [`ValidationKind::Mismatch`] issue for [`InvoiceField::VatBreakdownTaxAmount`], with the
+    /// index of the line.
+    ///
+    /// The XML of every invoice that this returns can be read again:
+    /// [`FinalizedInvoice::from_xml`] gives an equal invoice for the text of
+    /// [`FinalizedInvoice::to_xml`]. So a character that XML cannot have, such as U+001D, is a
+    /// [`ValidationKind::InvalidFormat`] issue for its field. Only the size is not checked here:
+    /// `to_xml` refuses an invoice above [`XmlLimit::Bytes`](super::xml::XmlLimit::Bytes) or
+    /// [`XmlLimit::Elements`](super::xml::XmlLimit::Elements). Signing has limits of its own, see
+    /// [`SigningError::TooLarge`] and, for a long seller name,
+    /// [`QrCodeError`](super::QrCodeError).
     ///
     /// # Errors
     /// Returns [`InvoiceError::Validation`] when required fields are missing or invalid,
@@ -474,35 +599,32 @@ impl InvoiceBuilder {
     ///
     /// Consumes the builder.
     pub fn build(mut self) -> Result<FinalizedInvoice, InvoiceError> {
+        for (index, line) in self.line_items.iter_mut().enumerate() {
+            if line.id.is_none() {
+                line.id = Some((index + 1).to_string());
+            }
+            line.calculate_adjustments();
+        }
+
+        let mut issues = Vec::new();
+        if let Some(position) = self.chain_position.take() {
+            issues = position.mismatches(self.invoice_counter, self.previous_invoice_hash.as_ref());
+            self.invoice_counter = Some(position.invoice_counter());
+            self.previous_invoice_hash = Some(position.previous_invoice_hash().clone());
+        }
+        self.check_texts(&mut issues);
         // Conversion errors are reported with the other adjustment checks below,
         // after the field checks.
         let entries: Vec<_> = std::mem::take(&mut self.adjustments)
             .into_iter()
             .map(|(kind, adjustment)| adjustment.into_entry(kind))
             .collect();
-
-        for (index, line) in self.line_items.iter_mut().enumerate() {
-            if line.id.is_none() {
-                line.id = Some((index + 1).to_string());
-            }
-        }
-
-        let mut issues = Vec::new();
         let mut push_issue = |field: InvoiceField, kind: ValidationKind, line_item_index| {
             issues.push(ValidationIssue::new(field, kind, line_item_index));
         };
 
-        for reference in &self.billing_references {
-            if reference.id().trim().is_empty() {
-                push_issue(InvoiceField::OriginalInvoiceId, ValidationKind::Empty, None);
-            }
-        }
-        match self.id.as_deref() {
-            None => push_issue(InvoiceField::Id, ValidationKind::Missing, None),
-            Some(value) if value.trim().is_empty() => {
-                push_issue(InvoiceField::Id, ValidationKind::Empty, None)
-            }
-            _ => {}
+        if self.id.is_none() {
+            push_issue(InvoiceField::Id, ValidationKind::Missing, None);
         }
         if self.uuid.is_none() {
             push_issue(InvoiceField::Uuid, ValidationKind::Missing, None);
@@ -523,126 +645,118 @@ impl InvoiceBuilder {
         if self.invoice_counter.is_none() {
             push_issue(InvoiceField::InvoiceCounter, ValidationKind::Missing, None);
         }
-        if self.seller.is_none() {
+        // A seller that was loaded from saved data can lack its address or VAT number.
+        if self
+            .seller
+            .as_ref()
+            .is_none_or(|seller| seller.address.is_none() || seller.vat_id.is_none())
+        {
             push_issue(InvoiceField::Seller, ValidationKind::Missing, None);
         }
-        for payment in &self.payment_means {
-            if payment.payment_means_type_code.trim().is_empty() {
-                push_issue(InvoiceField::PaymentMeansCode, ValidationKind::Empty, None);
+        if let Some(note) = self.payment_instruction.take() {
+            if self.payment_means.is_empty() {
+                push_issue(
+                    InvoiceField::PaymentMeansCode,
+                    ValidationKind::Missing,
+                    None,
+                );
             }
-        }
-        if self.vat_category.is_none() {
-            push_issue(InvoiceField::VatCategory, ValidationKind::Missing, None);
+            let count = match self.invoice_type {
+                InvoiceType::CreditNote(_) | InvoiceType::DebitNote(_) => self.payment_means.len(),
+                InvoiceType::Tax(_) | InvoiceType::Prepayment(_) => 1,
+            };
+            for payment in self.payment_means.iter_mut().take(count) {
+                // Payment means copied from another invoice can start with this note already.
+                if payment.instruction_notes.first() != Some(&note) {
+                    payment.instruction_notes.insert(0, note.clone());
+                }
+            }
         }
         if self.line_items.is_empty() {
             push_issue(InvoiceField::LineItems, ValidationKind::Missing, None);
         } else {
             for (idx, item) in self.line_items.iter().enumerate() {
-                if item.id().is_some_and(|id| id.trim().is_empty()) {
-                    push_issue(InvoiceField::LineItemId, ValidationKind::Empty, Some(idx));
-                }
-                for reference in item.document_references() {
-                    if reference.id().trim().is_empty() {
-                        push_issue(
-                            InvoiceField::LineItemDocumentReferenceId,
-                            ValidationKind::Empty,
-                            Some(idx),
-                        );
-                    }
-                }
-                if item.description().trim().is_empty() {
-                    push_issue(
-                        InvoiceField::LineItemDescription,
-                        ValidationKind::Empty,
-                        Some(idx),
-                    );
-                }
+                let mut push_issue = |field: InvoiceField, kind: ValidationKind| {
+                    issues.push(ValidationIssue::new(field, kind, Some(idx)));
+                };
                 if item.quantity() < Decimal::ZERO {
-                    push_issue(
-                        InvoiceField::LineItemQuantity,
-                        ValidationKind::OutOfRange,
-                        Some(idx),
-                    );
+                    push_issue(InvoiceField::LineItemQuantity, ValidationKind::OutOfRange);
                 }
                 if item.unit_price() < Decimal::ZERO {
-                    push_issue(
-                        InvoiceField::LineItemUnitPrice,
-                        ValidationKind::OutOfRange,
-                        Some(idx),
-                    );
+                    push_issue(InvoiceField::LineItemUnitPrice, ValidationKind::OutOfRange);
                 }
                 if item.total_amount() < Decimal::ZERO {
                     push_issue(
                         InvoiceField::LineItemTotalAmount,
                         ValidationKind::OutOfRange,
-                        Some(idx),
                     );
                 }
                 if item.vat_rate() < Decimal::ZERO
                     || item.vat_rate() > Decimal::from(100)
                     || item.vat_rate().scale() > 2
                 {
-                    push_issue(
-                        InvoiceField::LineItemVatRate,
-                        ValidationKind::OutOfRange,
-                        Some(idx),
-                    );
+                    push_issue(InvoiceField::LineItemVatRate, ValidationKind::OutOfRange);
                 }
                 if item.vat_amount() < Decimal::ZERO {
-                    push_issue(
-                        InvoiceField::LineItemVatAmount,
-                        ValidationKind::OutOfRange,
-                        Some(idx),
-                    );
+                    push_issue(InvoiceField::LineItemVatAmount, ValidationKind::OutOfRange);
                 }
                 if let Some(field) = item.tax_presence_error() {
-                    push_issue(field, ValidationKind::OutOfRange, Some(idx));
-                }
-                if item.is_prepayment_adjustment()
-                    && (item.quantity() != Decimal::ZERO
-                        || item.unit_price() != Decimal::ZERO
-                        || item.total_amount() != Decimal::ZERO
-                        || item.vat_amount() != Decimal::ZERO
-                        || item
-                            .adjustments()
-                            .iter()
-                            .any(|a| a.adjustment().value().is_ok_and(|v| v != Decimal::ZERO)))
-                {
-                    push_issue(
-                        InvoiceField::LineItemTotalAmount,
-                        ValidationKind::Mismatch,
-                        Some(idx),
-                    );
-                }
-                let expected = item.expected_net()?;
-                if super::line_builder::check_supplied(
-                    InvoiceField::LineItemTotalAmount,
-                    item.total_amount(),
-                    expected,
-                    "0.01".parse()?,
-                )
-                .is_err()
-                {
-                    push_issue(
-                        InvoiceField::LineItemTotalAmount,
-                        ValidationKind::Mismatch,
-                        Some(idx),
-                    );
+                    push_issue(field, ValidationKind::OutOfRange);
                 }
                 if item.vat_amount().scale() > 2 {
-                    push_issue(
-                        InvoiceField::LineItemVatAmount,
-                        ValidationKind::OutOfRange,
-                        Some(idx),
-                    );
+                    push_issue(InvoiceField::LineItemVatAmount, ValidationKind::OutOfRange);
                 }
                 if item.vat_category() != VatCategory::Standard && item.vat_rate() != Decimal::ZERO
                 {
-                    push_issue(
-                        InvoiceField::LineItemVatRate,
-                        ValidationKind::Mismatch,
-                        Some(idx),
+                    push_issue(InvoiceField::LineItemVatRate, ValidationKind::Mismatch);
+                }
+                if item.is_prepayment_adjustment() {
+                    let amounts = [
+                        (InvoiceField::LineItemQuantity, item.quantity()),
+                        (InvoiceField::LineItemUnitPrice, item.unit_price()),
+                        (InvoiceField::LineItemTotalAmount, item.total_amount()),
+                        (InvoiceField::LineItemVatAmount, item.vat_amount()),
+                    ];
+                    let adjustments = item
+                        .adjustments()
+                        .iter()
+                        .filter_map(|a| Some((a.field(), a.value().ok()?)));
+                    issues.extend(
+                        amounts
+                            .into_iter()
+                            .chain(adjustments)
+                            .filter(|(_, amount)| *amount != Decimal::ZERO)
+                            .map(|(field, amount)| ValidationIssue {
+                                line_item_index: Some(idx),
+                                ..ValidationIssue::mismatch(field, amount, Decimal::ZERO)
+                            }),
                     );
+                }
+                // The check above has reported this total already.
+                let reported =
+                    item.is_prepayment_adjustment() && item.total_amount() != Decimal::ZERO;
+                let net = item.expected_net().and_then(|expected| {
+                    if reported {
+                        return Ok(());
+                    }
+                    check_supplied(
+                        InvoiceField::LineItemTotalAmount,
+                        item.total_amount(),
+                        expected,
+                        "0.01".parse()?,
+                    )
+                });
+                let paid = item
+                    .tax_subtotals()
+                    .iter()
+                    .filter(|_| item.is_prepayment_adjustment() && !self.imported)
+                    .map(super::VatBreakdown::check_prepayment);
+                let subtotals = item.tax_subtotals().iter().map(super::VatBreakdown::check);
+                for result in std::iter::once(net).chain(subtotals).chain(paid) {
+                    match result.map_err(|error| error.at_line(idx)) {
+                        Err(InvoiceError::Validation(error)) => issues.extend(error.issues),
+                        result => result?,
+                    }
                 }
                 item.total_amount().add(item.vat_amount())?;
             }
@@ -651,57 +765,23 @@ impl InvoiceBuilder {
             return Err(InvoiceError::Validation(ValidationError::new(issues)));
         }
 
-        let mut adjustments = Vec::with_capacity(entries.len());
-        for entry in entries {
-            let adjustment = entry?;
-            super::Adjustment {
-                amount: Some(adjustment.amount),
-                base_amount: adjustment.base_amount,
-                percentage: adjustment.percentage,
-                reason: adjustment.reason.clone(),
-                reason_code: adjustment.reason_code.clone(),
-            }
-            .value()?;
-            if (adjustment.omitted_rate && adjustment.category != VatCategory::OutOfScope)
-                || adjustment.amount < Decimal::ZERO
-                || adjustment.amount.scale() > 2
-                || adjustment.rate < Decimal::ZERO
-                || adjustment.rate > Decimal::from(100)
-                || adjustment.rate.scale() > 2
-                || (adjustment.category != VatCategory::Standard
-                    && adjustment.rate != Decimal::ZERO)
-            {
-                return Err(ValidationError::new(vec![ValidationIssue::new(
-                    InvoiceField::InvoiceLevelDiscount,
-                    ValidationKind::OutOfRange,
-                    None,
-                )])
-                .into());
-            }
-            adjustments.push(adjustment);
+        let adjustments = entries.into_iter().collect::<Result<Vec<_>, _>>()?;
+        // An identifier was added while its party was not set.
+        if let Some(party) = self.identifier_without_party {
+            return Err(ValidationError::new(vec![ValidationIssue::new(
+                party,
+                ValidationKind::Missing,
+                None,
+            )])
+            .into());
         }
-        for (seller, value) in self.party_identifiers {
-            if seller {
-                self.seller = self.seller.map(|p| p.identifier(value));
-            } else {
-                let buyer = self.buyer.take().ok_or_else(|| {
-                    ValidationError::new(vec![ValidationIssue::new(
-                        InvoiceField::Buyer,
-                        ValidationKind::Missing,
-                        None,
-                    )])
-                })?;
-                self.buyer = Some(buyer.identifier(value));
-            }
-        }
+        let issue_datetime = self.issue_datetime.expect("validated issue datetime");
         let mut invoice = InvoiceData {
-            issue_date_override: None,
-            issue_time_override: None,
             document_tax_first: false,
             invoice_type: self.invoice_type,
             id: self.id.expect("validated id"),
             uuid: self.uuid.expect("validated uuid"),
-            issue_datetime: self.issue_datetime.expect("validated issue datetime"),
+            issue_datetime,
             currency: self.currency.expect("validated currency"),
             tax_currency: self.tax_currency,
             tax_currency_amount: self.tax_currency_amount,
@@ -718,32 +798,45 @@ impl InvoiceBuilder {
             delivery: self.delivery,
             line_items: self.line_items,
             payment_means: self.payment_means,
-            vat_category: self.vat_category.expect("validated vat category"),
-            flags: self.flags,
+            // The XML has no place for other bits, which saved data can have.
+            flags: InvoiceFlags::from_bits_truncate(self.flags.bits()),
             adjustments,
         };
 
-        if self.prepaid_amount < Decimal::ZERO
-            || self.prepaid_amount.scale() > 2
-            || self.payable_rounding_amount.scale() > 2
-            || invoice
-                .tax_currency_amount
-                .is_some_and(|v| v < Decimal::ZERO || v.scale() > 2)
-            || invoice.adjustments.iter().any(|a| {
-                !(1..=super::AllowanceCharge::MAX_TAX_CATEGORY_COUNT)
-                    .contains(&a.tax_category_count)
-            })
-        {
+        let issues: Vec<_> = [
+            (
+                InvoiceField::PrepaidAmount,
+                self.prepaid_amount.is_some_and(amount_out_of_range),
+            ),
+            (
+                InvoiceField::PayableRoundingAmount,
+                self.payable_rounding_amount.scale() > 2,
+            ),
+            (
+                InvoiceField::TaxCurrencyAmount,
+                invoice.tax_currency_amount.is_some_and(amount_out_of_range),
+            ),
+        ]
+        .into_iter()
+        .filter(|(_, out_of_range)| *out_of_range)
+        .map(|(field, _)| ValidationIssue::new(field, ValidationKind::OutOfRange, None))
+        .collect();
+        if !issues.is_empty() {
+            return Err(ValidationError::new(issues).into());
+        }
+        let mut totals = InvoiceTotals::from_data(&invoice)?;
+        if totals.groups.is_empty() {
+            // Every line deducts an advance payment. An invoice needs a VAT breakdown (BR-CO-18).
             return Err(ValidationError::new(vec![ValidationIssue::new(
-                InvoiceField::InvoiceLevelCharge,
-                ValidationKind::OutOfRange,
+                InvoiceField::LineItems,
+                ValidationKind::Missing,
                 None,
             )])
             .into());
         }
-        let mut totals = InvoiceTotals::from_data(&invoice)?;
         let mut seen_groups = Vec::new();
         for supplied in self.supplied_breakdowns {
+            supplied.check()?;
             let key = (supplied.category, supplied.rate);
             if seen_groups.contains(&key) {
                 return Err(ValidationError::new(vec![ValidationIssue::new(
@@ -773,20 +866,15 @@ impl InvoiceBuilder {
             .iter()
             .try_fold(Decimal::ZERO, |sum, g| sum.add(g.tax_amount))?;
         totals.tax_inclusive_amount = totals.taxable_amount.add(totals.tax_amount)?;
-        if invoice
-            .tax_currency
-            .as_ref()
-            .is_some_and(|c| c == &invoice.currency)
-            && invoice
-                .tax_currency_amount
-                .is_some_and(|amount| amount != totals.tax_amount)
+        if invoice.tax_currency.as_ref() == Some(&invoice.currency)
+            && let Some(amount) = invoice.tax_currency_amount
         {
-            return Err(ValidationError::new(vec![ValidationIssue::new(
-                InvoiceField::Currency,
-                ValidationKind::Mismatch,
-                None,
-            )])
-            .into());
+            check_supplied(
+                InvoiceField::TaxCurrencyAmount,
+                amount,
+                totals.tax_amount,
+                Decimal::ZERO,
+            )?;
         }
         if invoice.tax_currency.is_none() {
             invoice.tax_currency = Some(invoice.currency.clone());
@@ -795,31 +883,31 @@ impl InvoiceBuilder {
             invoice.tax_currency_amount = Some(totals.tax_amount);
         }
 
-        if invoice
+        let prepayments: Vec<_> = invoice
             .line_items
             .iter()
-            .any(|l| l.is_prepayment_adjustment())
-        {
-            let expected = invoice
-                .line_items
-                .iter()
-                .filter(|l| l.is_prepayment_adjustment())
-                .flat_map(|l| l.tax_subtotals())
-                .try_fold(Decimal::ZERO, |sum, g| {
-                    sum.add(g.taxable_amount)?.add(g.tax_amount)
-                })?;
-            super::line_builder::check_supplied(
-                InvoiceField::InvoiceLevelDiscount,
-                self.prepaid_amount,
+            .filter(|l| l.is_prepayment_adjustment())
+            .collect();
+        let expected = prepayments
+            .iter()
+            .flat_map(|l| l.tax_subtotals())
+            .try_fold(Decimal::ZERO, |sum, g| {
+                sum.add(g.taxable_amount)?.add(g.tax_amount)
+            })?;
+        let prepaid = self.prepaid_amount.unwrap_or(expected);
+        if !prepayments.is_empty() {
+            check_supplied(
+                InvoiceField::PrepaidAmount,
+                prepaid,
                 expected,
                 Decimal::ZERO,
             )?;
         }
-        totals.prepaid_amount = self.prepaid_amount;
+        totals.prepaid_amount = prepaid;
         totals.payable_rounding_amount = self.payable_rounding_amount;
         totals.payable_amount = totals
             .tax_inclusive_amount
-            .sub(self.prepaid_amount)?
+            .sub(prepaid)?
             .add(self.payable_rounding_amount)?;
         let mut assigned = Vec::new();
         for (category, rate, exemption) in self.exemptions {
@@ -829,7 +917,7 @@ impl InvoiceBuilder {
             {
                 if previous != &exemption {
                     return Err(ValidationError::new(vec![ValidationIssue::new(
-                        InvoiceField::VatCategory,
+                        InvoiceField::TaxExemption,
                         ValidationKind::Mismatch,
                         None,
                     )])
@@ -851,7 +939,7 @@ impl InvoiceBuilder {
                 })?;
             if seen_groups.contains(&(category, rate)) && group.exemption != exemption {
                 return Err(ValidationError::new(vec![ValidationIssue::new(
-                    InvoiceField::VatCategory,
+                    InvoiceField::TaxExemption,
                     ValidationKind::Mismatch,
                     None,
                 )])
@@ -879,16 +967,6 @@ impl FinalizedInvoice {
         }
         self.data.document_tax_first = document_first;
     }
-    pub(super) fn preserve_import_time(
-        &mut self,
-        date: super::InvoiceDate,
-        time: super::InvoiceTime,
-    ) {
-        if !time.as_str().ends_with('Z') || time.as_str() == "24:00:00Z" {
-            self.data.issue_date_override = Some(date);
-            self.data.issue_time_override = Some(time);
-        }
-    }
     pub(super) fn refresh_accounting_tax(&mut self) {
         if self.data.tax_currency.as_ref() == Some(&self.data.currency) {
             self.data.tax_currency_amount = Some(self.totals.tax_amount);
@@ -905,18 +983,54 @@ impl FinalizedInvoice {
         &self.totals
     }
 
-    /// Hash the XML serialization of this finalized model.
+    /// Return an error unless the invoice has the counter and previous hash of `position`.
     ///
-    /// This is the value the next invoice in the chain passes to
-    /// [`InvoiceBuilder::previous_invoice_hash`].
+    /// Compares the two values only. It does not validate the invoice, and it cannot tell
+    /// whether another invoice already took this position.
     ///
     /// # Errors
-    /// Returns [`SigningError`] if XML serialization, parsing, or hashing fails.
+    /// Returns [`InvoiceError::Validation`] with a [`ValidationKind::Mismatch`] issue for
+    /// [`InvoiceField::InvoiceCounter`], [`InvoiceField::PreviousInvoiceHash`], or both.
+    pub fn ensure_chain_position(&self, position: &ChainPosition) -> Result<(), InvoiceError> {
+        let issues = position.mismatches(
+            Some(self.data.invoice_counter()),
+            Some(self.data.previous_invoice_hash()),
+        );
+        if issues.is_empty() {
+            Ok(())
+        } else {
+            Err(ValidationError::new(issues).into())
+        }
+    }
+
+    /// Compute the invoice hash of the XML that [`to_xml`](Self::to_xml) writes.
+    ///
+    /// Signing does not change the hash, so the signed invoice has the same one, and the
+    /// next invoice in the chain carries it as its
+    /// [`previous_invoice_hash`](InvoiceBuilder::previous_invoice_hash).
+    ///
+    /// For an invoice parsed from XML, this is the hash of the regenerated XML, which can
+    /// differ from the hash of the source. Hash the source text itself with
+    /// [`compute_invoice_hash`](super::compute_invoice_hash).
+    ///
+    /// Each call writes and hashes the XML again.
+    ///
+    /// # Errors
+    /// Returns [`SigningError::TooLarge`] if the invoice is above a limit of the library, and
+    /// [`SigningError`] if XML serialization, parsing, or hashing fails.
+    pub fn compute_invoice_hash(&self) -> Result<InvoiceHash, SigningError> {
+        let xml = self.to_xml()?;
+        super::compute_invoice_hash(&xml)
+    }
+
+    // COMPAT(1.0): callers of 0.8 use `FinalizedInvoice::hash`; remove it.
+    /// The former name of [`compute_invoice_hash`](Self::compute_invoice_hash).
+    ///
+    /// # Errors
+    /// The same as [`compute_invoice_hash`](Self::compute_invoice_hash).
+    #[deprecated(since = "0.9.0", note = "renamed to `compute_invoice_hash`")]
     pub fn hash(&self) -> Result<InvoiceHash, SigningError> {
-        let xml = self
-            .to_xml()
-            .map_err(|e| SigningError::SigningError(e.to_string()))?;
-        super::hash_xml(&xml)
+        self.compute_invoice_hash()
     }
 
     /// Sign the invoice with the provided signer.
@@ -926,7 +1040,34 @@ impl FinalizedInvoice {
     /// # Errors
     /// Returns [`SigningError`] if signing or XML generation fails.
     pub fn sign(self, signer: &InvoiceSigner) -> Result<SignedInvoice, SigningError> {
-        signer.sign(self)
+        signer.sign(self, None)
+    }
+
+    /// [`sign`](Self::sign) at a time that you give, instead of the time of the system clock.
+    ///
+    /// The certificate must be valid at `at`, and `at` is the signing time that the signature
+    /// states. Use it if your application decides with another clock, such as that of its
+    /// database, so that signing and
+    /// [`validate_for_issuance`](super::validation::Validator::validate_for_issuance) see
+    /// the same instant, or to fix the time in a test. The issue time of the invoice is not
+    /// changed.
+    ///
+    /// ```
+    /// # fn run(invoice: fatoora_core::invoice::FinalizedInvoice, signer: &fatoora_core::invoice::sign::InvoiceSigner) -> Result<(), Box<dyn std::error::Error>> {
+    /// let now = "2026-12-27T09:00:00+03:00".parse()?; // from your own clock
+    /// let signed = invoice.sign_at(signer, now)?;
+    /// # let _ = signed; Ok(()) }
+    /// ```
+    ///
+    /// # Errors
+    /// Returns [`SigningError`] if signing or XML generation fails, or the certificate is
+    /// outside its validity period at `at`.
+    pub fn sign_at(
+        self,
+        signer: &InvoiceSigner,
+        at: crate::Timestamp,
+    ) -> Result<SignedInvoice, SigningError> {
+        signer.sign(self, Some(at))
     }
 
     /// Prepare the invoice for signing by an external signer (HSM, KMS, ...).
@@ -942,19 +1083,33 @@ impl FinalizedInvoice {
         &self,
         certificate: &crate::certificate::Certificate,
     ) -> Result<super::sign::PendingInvoiceSignature, SigningError> {
-        super::sign::PendingInvoiceSignature::prepare(self.clone(), certificate)
+        super::sign::PendingInvoiceSignature::prepare(self.clone(), certificate, None)
+    }
+
+    /// [`begin_signing`](Self::begin_signing) at a time that you give, instead of the time of
+    /// the system clock: see [`sign_at`](Self::sign_at).
+    ///
+    /// # Errors
+    /// Returns [`SigningError`] if XML generation fails, the certificate does not
+    /// hold a secp256k1 key, or the certificate is outside its validity period at `at`.
+    pub fn begin_signing_at(
+        &self,
+        certificate: &crate::certificate::Certificate,
+        at: crate::Timestamp,
+    ) -> Result<super::sign::PendingInvoiceSignature, SigningError> {
+        super::sign::PendingInvoiceSignature::prepare(self.clone(), certificate, Some(at))
     }
 
     pub(crate) fn sign_with_bundle(
         self,
         signed_properties: SignedProperties,
         signed_xml: String,
-    ) -> QrResult<SignedInvoice> {
-        let qr_code = super::validation::integrity::signed_qr(&signed_xml)
-            .map_err(QrCodeError::InvalidField)?;
+    ) -> Result<SignedInvoice, IntegrityError> {
+        let (qr_code, certificate) = super::validation::integrity::verify_signed(&signed_xml)?;
         Ok(SignedInvoice {
             finalized: self,
             signed_properties,
+            certificate,
             qr_code,
             signed_xml,
         })
@@ -972,9 +1127,26 @@ impl SignedInvoice {
         self.finalized.totals()
     }
 
+    /// Return an error unless the invoice has the counter and previous hash of `position`.
+    ///
+    /// Compares the two values only. It does not validate the invoice or its signature,
+    /// and it cannot tell whether another invoice already took this position.
+    ///
+    /// # Errors
+    /// Returns [`InvoiceError::Validation`] with a [`ValidationKind::Mismatch`] issue for
+    /// [`InvoiceField::InvoiceCounter`], [`InvoiceField::PreviousInvoiceHash`], or both.
+    pub fn ensure_chain_position(&self, position: &ChainPosition) -> Result<(), InvoiceError> {
+        self.finalized.ensure_chain_position(position)
+    }
+
     /// Signature metadata (hashes, certificate details and signing time).
     pub fn signed_properties(&self) -> &SignedProperties {
         &self.signed_properties
+    }
+
+    /// The certificate in the signed XML, which the signature was verified with.
+    pub(super) fn certificate(&self) -> &crate::certificate::Certificate {
+        &self.certificate
     }
 
     /// Borrow the exact Base64 payload embedded in the retained XML.
@@ -997,22 +1169,44 @@ impl SignedInvoice {
         self.finalized.data().uuid()
     }
 
-    /// Return the embedded digest without recomputing or verifying it.
+    /// The invoice hash stored in the signed XML, read without calculating anything.
     ///
-    /// Equality with [`hash()`](Self::hash) alone does not verify signature authenticity.
+    /// This is the hash that ZATCA receives with the invoice, and the hash that the next
+    /// invoice in the chain passes to [`InvoiceBuilder::previous_invoice_hash`]. That
+    /// stays true for a standard invoice after ZATCA has cleared it, because clearance
+    /// does not change the hash.
+    ///
+    /// It always equals [`compute_invoice_hash`](Self::compute_invoice_hash): signing and
+    /// [`from_xml`](Self::from_xml) fail unless the stored hash, the signature and the QR code
+    /// match the XML, and a `SignedInvoice` cannot be changed afterwards. It does not prove
+    /// that the signing certificate is trusted or that ZATCA accepted the invoice.
     pub fn invoice_hash(&self) -> &InvoiceHash {
         self.signed_properties.invoice_hash()
     }
 
-    /// Recompute the invoice digest from the exact stored XML using ZATCA exclusions.
+    /// Compute the invoice hash again from the stored XML.
     ///
-    /// This is the value the next invoice in the chain passes to
-    /// [`InvoiceBuilder::previous_invoice_hash`].
+    /// The result always equals [`invoice_hash`](Self::invoice_hash),
+    /// which costs nothing to read. Use this for an independent check; each call parses
+    /// and hashes the XML.
     ///
     /// # Errors
     /// Returns [`SigningError`] if XML parsing or hashing fails.
+    pub fn compute_invoice_hash(&self) -> Result<InvoiceHash, SigningError> {
+        super::compute_invoice_hash(self.xml())
+    }
+
+    // COMPAT(1.0): callers of 0.8 use `SignedInvoice::hash`; remove it.
+    /// The former name of [`compute_invoice_hash`](Self::compute_invoice_hash).
+    ///
+    /// # Errors
+    /// The same as [`compute_invoice_hash`](Self::compute_invoice_hash).
+    #[deprecated(
+        since = "0.9.0",
+        note = "renamed to `compute_invoice_hash`; `invoice_hash` returns the same value without calculating it"
+    )]
     pub fn hash(&self) -> Result<InvoiceHash, SigningError> {
-        super::hash_xml(self.xml())
+        self.compute_invoice_hash()
     }
 
     /// Base64 DER ECDSA signature over the invoice hash.
@@ -1073,6 +1267,3 @@ impl InvoiceView for SignedInvoice {
         Some(self.qr_code())
     }
 }
-
-#[cfg(test)]
-mod legacy_serde_tests;

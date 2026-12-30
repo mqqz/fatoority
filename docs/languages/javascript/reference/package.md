@@ -35,6 +35,7 @@ text.
 
 Simple values are properties, such as `invoice.xml`. Anything that takes an argument, returns
 another object or changes something is a method, such as `response.validationResults()`.
+[Lists](invoice-model.md#lists) are methods that return an array, such as `results.warnings()`.
 
 ## Objects and memory
 
@@ -50,26 +51,25 @@ A validation report is plain data, so you can send that.
 ## API requests
 
 `new ZatcaClient(config)` uses the global `fetch`. To use another one, for example with a proxy,
-pass `new ZatcaClient(config, { fetch: myFetch })`.
+pass `new ZatcaClient(config, { fetch: myFetch })`. For your own test server and more, see
+[client settings](api-client.md#client-settings).
 
-Every method takes `{ signal }` as its last argument. To limit the time of a request:
+Each request times out after 60 seconds. Set another limit like this:
 
 ```js
-await client.reportSimplifiedInvoice(invoice, credentials, ClearanceMode.Disabled, null, {
-  signal: AbortSignal.timeout(30_000),
-});
+const client = new ZatcaClient(config, { timeoutMs: 30_000 });
 ```
+
+To cancel a request yourself, or to give one less time than the others, pass an `AbortSignal` as
+`{ signal }` in the last argument of any method.
 
 ### Prepared requests
 
-A prepared request lets you send it with your own HTTP code. It needs the client from
-`fatoority/raw`:
+A prepared request lets you [keep ZATCA's response as it came](stored-responses.md#send), or send the request
+with your own HTTP code:
 
 ```js
-import { ZatcaClient } from 'fatoority/raw';
-
-const client = ZatcaClient.create(config);
-const request = client.prepareReportSimplifiedInvoice(invoice, credentials, ClearanceMode.Disabled, null);
+const request = client.prepareReportSimplifiedInvoice(invoice, credentials);
 ```
 
 | Member | Value |
@@ -77,10 +77,10 @@ const request = client.prepareReportSimplifiedInvoice(invoice, credentials, Clea
 | `method`, `url` | `string` |
 | `headersJson` | A JSON list of name and value pairs. They contain your credentials, so do not log them. |
 | `body()` | `Bytes`. Copy them with `toUint8Array()` before you `await` anything. |
-| `decode(status, bytes)` | The credentials or the response. It throws for a refused request. |
+| `decodeResponse(response)` | The credentials or the response, for a response from `client.send(request)` or [your own](stored-responses.md#http-failures-and-custom-transport) with its headers. It throws for a refused request. |
 
-Pass every answer to `decode`, failures too, and do not follow redirects. Or let
-`sendPrepared(request, { fetch, signal })` from `fatoority` do all of this.
+Pass every response to `decodeResponse`, failures too, and do not follow redirects. Or let
+`sendPrepared(request, { fetch, signal, timeoutMs, maxResponseBytes })` from `fatoority` do all of this.
 
 `Xml.validateZatca` from `fatoority/raw` does not read the clock, so there you have to set the
 time to check against.

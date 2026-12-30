@@ -13,12 +13,12 @@ The supported invoice profile is the ZATCA data dictionary dated 19 May 2023 and
 
 | Area | Representation and API |
 | --- | --- |
-| Issue time | UTC builder timestamps serialize with `Z`; imported AST dates/times retain their clock representation while `issue_datetime()` represents the corresponding UTC instant. Reference times also preserve `Z`. |
+| Issue time | `issue_datetime` takes an `IssueTimestamp` and serializes Riyadh time without `Z`, or UTC with it. Imported dates/times retain their clock representation. `issue_datetime()` returns the same type, so it rebuilds the same date and time, and its `timestamp()` is the moment. Reference times also preserve `Z`. |
 | Invoice kind | `InvoiceType::{Tax, Prepayment, CreditNote, DebitNote}(InvoiceSubType)`; credit/debit constructors no longer embed references or reasons |
 | References and reasons | Append `billing_reference(OriginalInvoiceRef)` and `payment_means(PaymentMeans)`; instructions belong to their payment entry |
 | Notes | `note(InvoiceNote)` appends in order; `notes()` exposes all entries; `note()` reads the first |
 | Line construction | Existing `LineItem::new` plus `LineItem::builder()`; named quantity, price, base quantity, gross price, price discount, supplied amounts, identifiers, allowances and charges |
-| Adjustments | `Adjustment::amount` or `percentage`; line `.allowance`/`.charge`; invoice `.allowance(DocumentAdjustment)`/`.charge(DocumentAdjustment)` specify VAT independently |
+| Adjustments | `Adjustment::amount` or `percentage`; line `.allowance`/`.charge`; invoice `.allowance(DocumentAdjustment)`/`.charge(DocumentAdjustment)` specify VAT independently; `.adjustment(AllowanceCharge)` adds an entry of another invoice |
 | VAT breakdowns | `vat_breakdown(VatBreakdown)` accepts checked supplied amounts; `tax_exemption` assigns document breakdown metadata independently of line metadata |
 | Delivery | `Delivery` has independent actual/latest dates, and preserves an explicitly present empty container |
 | Party identifiers | `identifier(OtherId)` appends, `identifiers()` reads all schemes in source order; first-ID getters remain available |
@@ -28,7 +28,7 @@ The supported invoice profile is the ZATCA data dictionary dated 19 May 2023 and
 | Totals | Prepaid amount and signed payable rounding amount are builder inputs |
 | Bindings | Mutable `set_*` and `add_*` methods; C/C++/Python/JS/C#/Kotlin/Dart generated from the shared FFI; Python also has a handwritten facade |
 
-Adding `province` to address struct literals, making `Party::address()` optional, and removing embedded credit/debit reference fields are intentional Rust breaking changes. Party identifiers and payment instructions now use collections. `AllowanceCharge::omit_vat_rate()` (read back with `has_vat_rate()`) preserves an absent rate for out-of-scope adjustments; other categories require a rate. Imported AST timestamps are converted to UTC for `issue_datetime()`; `issue_date()` and `issue_time()` preserve their XML representation. Rust tests and FFI callers are updated together. Existing aggregate discount/charge setters remain available for callers using one category; combining them with independent adjustment entries is rejected. First-entry convenience getters remain available, but collection getters are required to inspect all supplied values.
+Adding `province` to address struct literals, making `Party::address()` optional, and removing embedded credit/debit reference fields are intentional Rust breaking changes. Party identifiers and payment instructions now use collections. `AllowanceCharge::omit_vat_rate()` (read back with `has_vat_rate()`) preserves an absent rate for out-of-scope adjustments; other categories require a rate. Rust tests and FFI callers are updated together. Existing aggregate discount/charge setters remain available for callers using one category; combining them with independent adjustment entries is rejected. First-entry convenience getters remain available, but collection getters are required to inspect all supplied values.
 
 ## Monetary dependencies
 
@@ -45,7 +45,8 @@ Accepted supplied values are stored once. Expected values are calculated transie
 | Breakdown tax | Retain accepted supplied cents; standard-category tolerance is invoice-line count × 0.01 around the half-even rounded exact product; other categories require zero | Sum of document breakdown taxes |
 | Document VAT | Sum accepted breakdown taxes, exact equality with supplied document tax | Tax-inclusive total; same-currency accounting tax |
 | Tax-inclusive | Tax-exclusive plus document VAT, exact equality | Payable equation |
-| Prepaid | Supplied cents; when type-386 adjustment lines exist, equals their taxable plus tax subtotals | Subtract from payable; adjustment lines never add ordinary taxable sales |
+| Prepaid | Supplied cents; when type-386 adjustment lines exist, equals their taxable plus tax subtotals, and is that sum when absent in construction. An import without the element is zero, and fails with such lines | Subtract from payable; adjustment lines never add ordinary taxable sales |
+| Prepayment subtotal tax | Retain supplied cents. In construction, within 1% of the taxable amount (at least 1.00, at most 100.00) of the rounded product for a standard rate above zero, else zero. A taxable amount of zero requires zero. This is 0.01 per line of the advance invoice, as for the breakdown tax. Its line count is unknown, so one line per 1.00 of taxable amount is assumed, at least 100 and at most 10,000. Known limit: an advance of 300 lines of 0.10 with VAT rounded per line (taxable 30, VAT 6.00 instead of 4.50) is refused. An import is not checked, but its line is when it goes into a new invoice | Sum of prepaid |
 | Payable | Tax-inclusive minus prepaid plus payable rounding, exact equality | XML and QR tag 4 |
 
 Decimal input remains decimal, never binary floating point. Price-basis division uses integer rational arithmetic until the final cent rounding, so non-terminating per-unit prices do not lose precision prematurely. Zero or negative price bases fail. Supplied sub-cent monetary totals fail. No global epsilon or import-repair mode is introduced.

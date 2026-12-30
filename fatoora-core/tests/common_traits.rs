@@ -5,8 +5,8 @@ use fatoora_core::config::Config;
 use fatoora_core::csr::SigningKey;
 use fatoora_core::invoice::sign::InvoiceSigner;
 use fatoora_core::invoice::{
-    CountryCode, CurrencyCode, FinalizedInvoice, InvoiceBuilder, InvoiceDate, InvoiceTime,
-    InvoiceTimestamp, OtherId, SignedInvoice, VatId,
+    CountryCode, CurrencyCode, FinalizedInvoice, InvoiceBuilder, InvoiceDate, InvoiceTime, OtherId,
+    SignedInvoice, VatId,
 };
 
 const _: () = {
@@ -30,9 +30,6 @@ fn validated_newtypes_display_as_str() {
 
     let currency = CurrencyCode::parse("sar").unwrap();
     assert_eq!(currency.to_string(), currency.as_str());
-
-    let timestamp = InvoiceTimestamp::parse("2024-01-01T12:30:00Z").unwrap();
-    assert_eq!(timestamp.to_string(), timestamp.as_str());
 
     let date = InvoiceDate::parse("2024-01-01").unwrap();
     assert_eq!(date.to_string(), date.as_str());

@@ -1,6 +1,6 @@
 use super::{
     FailureKind, Limits,
-    ksa_currency::KsaCurrencyCheck as K,
+    ksa_currency::{KsaCurrencyCheck as K, SPECIAL},
     xml::{CAC, CBC, UBL, XmlView},
 };
 fn view(body: &str) -> XmlView {
@@ -12,11 +12,10 @@ fn view(body: &str) -> XmlView {
 }
 fn run(check: K, body: &str) -> Result<Vec<bool>, FailureKind> {
     let xml = view(body);
-    let patterns = super::patterns::MatchCache::default();
     check
         .contexts(&xml)?
         .into_iter()
-        .map(|n| check.passes(&xml, n, &patterns))
+        .map(|n| check.passes(&xml, n, &Default::default()))
         .collect()
 }
 #[test]
@@ -61,36 +60,10 @@ fn currency_membership_keeps_attribute_presence_and_source_contexts() {
     assert!(K::CurrencyCode.location(&xml, id).ends_with("/@currencyID"));
 }
 #[test]
-fn currency_equality_uses_xpath_regex_and_global_singletons() {
-    for (value, pass) in [
-        ("SAR", true),
-        ("S", true),
-        ("S.R", true),
-        ("[A-Z]+", true),
-        ("USD", false),
-        ("", false),
-        (" SAR ", false),
-    ] {
-        assert_eq!(
-            run(
-                K::AmountCurrency,
-                &format!(
-                    "<cbc:DocumentCurrencyCode> SAR </cbc:DocumentCurrencyCode><cbc:Amount currencyID='{value}'>0</cbc:Amount>"
-                )
-            ),
-            Ok(vec![pass])
-        );
-    }
+fn amount_currency_needs_an_attribute_and_one_document_currency() {
     assert_eq!(
         run(K::AmountCurrency, "<cbc:Amount>0</cbc:Amount>"),
         Ok(vec![false])
-    );
-    assert_eq!(
-        run(
-            K::AmountCurrency,
-            "<cbc:Amount currencyID='['>0</cbc:Amount>"
-        ),
-        Err(FailureKind::InvalidRegex)
     );
     assert_eq!(
         run(
@@ -107,6 +80,98 @@ fn currency_equality_uses_xpath_regex_and_global_singletons() {
         ),
         Ok(vec![])
     );
+}
+/// The three rules that compare a code with the currency of the invoice.
+fn compare(currency: &str, code: &str) -> [Result<bool, FailureKind>; 3] {
+    [
+        (
+            K::AmountCurrency,
+            "DocumentCurrencyCode",
+            format!("<cbc:Amount currencyID='{code}'>0</cbc:Amount>"),
+        ),
+        (
+            K::ExchangeSource,
+            "DocumentCurrencyCode",
+            format!("<cac:TaxExchangeRate><cbc:SourceCurrencyCode>{code}</cbc:SourceCurrencyCode></cac:TaxExchangeRate>"),
+        ),
+        (
+            K::ExchangeTarget,
+            "TaxCurrencyCode",
+            format!("<cac:TaxExchangeRate><cbc:TargetCurrencyCode>{code}</cbc:TargetCurrencyCode></cac:TaxExchangeRate>"),
+        ),
+    ]
+    .map(|(check, field, body)| {
+        // The exchange rules run on both currencies, with the same result.
+        let other = if field == "TaxCurrencyCode" {
+            "DocumentCurrencyCode"
+        } else {
+            "TaxCurrencyCode"
+        };
+        let results = run(
+            check,
+            &format!("<cbc:{field}>{currency}</cbc:{field}><cbc:{other}>EUR</cbc:{other}>{body}"),
+        )?;
+        assert!(results.iter().all(|r| *r == results[0]));
+        Ok(results[0])
+    })
+}
+#[test]
+fn a_code_is_a_part_of_the_currency() {
+    for (currency, code, pass) in [
+        ("SAR", "SAR", true),
+        (" SAR ", "SAR", true),
+        ("USD", "USD", true),
+        ("SAR", "S", true),
+        ("SAR", "AR", true),
+        ("SAR", "USD", false),
+        ("SAR", "SARX", false),
+        ("SAR", "sar", false),
+        ("SAR", " SAR ", false),
+        ("SAR", "S R", false),
+        ("SAR", " ", false),
+        ("SAR", "SAR/USD", false),
+        ("SAR", "\u{0631}", false),
+        ("\u{0631}\u{0633}", "\u{0633}", true),
+    ] {
+        assert_eq!(
+            compare(currency, code),
+            [Ok(pass), Ok(pass), Ok(pass)],
+            "{currency:?} / {code:?}"
+        );
+    }
+    // An amount needs a code. An empty field of the exchange rate counts as absent.
+    assert_eq!(compare("SAR", ""), [Ok(false), Ok(true), Ok(true)]);
+}
+#[test]
+fn a_code_with_a_character_of_a_regular_expression_is_refused() {
+    let refused = [Ok(false), Ok(false), Ok(false)];
+    assert_eq!(SPECIAL.iter().collect::<String>(), r"\|.?*+(){}[]^$");
+    for c in SPECIAL {
+        for code in [format!("{c}"), format!("S{c}"), format!("{c}SAR")] {
+            // Also if the currency has the same text.
+            for currency in ["SAR", code.as_str()] {
+                assert_eq!(compare(currency, &code), refused, "{currency:?} / {code:?}");
+            }
+        }
+    }
+    // Valid expressions that match SAR, then the four invalid ones of the SDK evidence.
+    for code in [
+        "S.R", ".*", "USD|SAR", "^SAR$", "[A-Z]{3}", "[", "S++", r"(S)\2", "(?=SAR)",
+    ] {
+        assert_eq!(compare("SAR", code), refused, "{code:?}");
+    }
+}
+#[test]
+fn a_very_long_currency_stops_the_check() {
+    assert_eq!(
+        compare(&"S".repeat(4096), "S"),
+        [Ok(true), Ok(true), Ok(true)]
+    );
+    // A code has no limit, and a longer one than the currency gives the finding.
+    let refused = [Ok(false), Ok(false), Ok(false)];
+    assert_eq!(compare("SAR", &"SAR".repeat(5000)), refused);
+    let limit = || Err(FailureKind::Limit("currency bytes"));
+    assert_eq!(compare(&"S".repeat(4097), "S"), [limit(), limit(), limit()]);
 }
 #[test]
 fn exchange_requirements_repeat_on_each_source_context() {

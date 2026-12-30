@@ -5,14 +5,27 @@ description: Create the CSR and sign ZATCA invoices with a key that never leaves
 
 # Sign with an HSM or KMS
 
-Your private key can stay inside an HSM or a cloud KMS. fatoority never sees it.
-Every signature takes three steps:
+Your private key can stay inside an HSM or a cloud KMS, where fatoority never sees it.
+Your application passes 32 bytes to the key service, and the signature back:
 
-1. **Begin.** fatoority gives you 32 bytes, called the *prehash*.
-2. **Sign.** Your HSM or KMS signs those bytes.
-3. **Finish.** You pass the signature back. fatoority checks it and gives you the signed invoice.
+```mermaid
+%%{init: {"sequence": {"mirrorActors": false, "actorMargin": 24, "width": 120}, "themeVariables": {"signalColor": "#8a827d", "actorLineColor": "#8a827d"}}}%%
+sequenceDiagram
+    participant F as fatoority
+    participant A as Your app
+    participant K as HSM or KMS
+    A->>F: 1. Begin: invoice, certificate
+    F-->>A: 32 bytes, the prehash
+    A->>K: 2. Sign the prehash
+    K-->>A: Signature
+    A->>F: 3. Finish: signature
+    F-->>A: Signed invoice
+```
 
-You do this for the CSR once, and then for every invoice.
+Before it gives you the invoice, fatoority checks that the signature fits the certificate.
+
+You do this for the CSR once, with the public key instead of a certificate, and then for every
+invoice. The certificate comes from [your credentials](api.md#use-the-certificate).
 
 You need [{{ "the command line installed" if slug == "cli" else "a project with the package installed" }}](../index.md#set-up-a-project) and
 these practice files:
@@ -43,7 +56,7 @@ these practice files:
       --signature invoice.sig --signature-format der --signed-invoice signed.xml
     ```
 
-    The signature file holds bytes, so decode a base64 answer from your KMS first.
+    The signature file holds bytes, so decode a base64 response from your KMS first.
     For simulation or production, add `--env` to both `prehash` and `csr`.
 
 === "Rust"
@@ -148,8 +161,8 @@ these practice files:
 **Sign the 32 bytes as they are. Do not hash them again.** Most KMS services call
 this signing a *digest*.
 
-If the signature does not match, the finish step fails right away, so you never
-end up with an invoice ZATCA rejects for this reason. Begin again to retry.
+If the signature does not match, the finish step fails, and ZATCA never sees a badly
+signed invoice. To try again, start from the begin step.
 
 ## Settings for your provider
 
@@ -198,6 +211,9 @@ The CSR needs the public half of your key.
 
     PKCS#11 wraps the point in an extra DER layer (an OCTET STRING); remove it first.
     For an Azure JWK, join the byte `04`, `x` and `y`.
+
+    To check that a certificate belongs to your key,
+    [read its public key](../reference/invoice-signing.md#public-key) and compare the two.
 
 ## Next
 

@@ -28,11 +28,30 @@ class InvoiceRequest internal constructor(internal val raw: com.fatoora.raw.Invo
             unwrap(raw.headersJson())
         }
 
+    /**
+     * The operation of this request. Store it with the response to decode that later
+     * with `ValidationResponse`.
+     */
+    val operation: InvoiceOperation
+        get() = nativeCall(listOfNotNull(this)) {
+            InvoiceOperation.valueOf(unwrap(raw.operation()).name)
+        }
+
     fun body(): Bytes = nativeCall(listOfNotNull(this)) {
         Bytes(unwrap(raw.body()))
     }
 
+    /** Deprecated: Decode the whole HTTP response. A status and a body do not say if a part is missing, or how long to wait. */
+    @Deprecated("Decode the whole HTTP response. A status and a body do not say if a part is missing, or how long to wait.")
     fun decode(status: Int, body: ByteArray): ValidationResponse = nativeCall(listOfNotNull(this)) {
         ValidationResponse(unwrap(raw.decode(checkedUnsigned(status.toLong(), 65535).toUShort(), body.asUByteArray())))
+    }
+
+    /**
+     * Decode a response from `ZatcaClient.send`. A body that is not complete is a network
+     * error, unless the status says enough.
+     */
+    fun decodeResponse(response: ZatcaHttpResponse): ValidationResponse = nativeCall(listOfNotNull(this, response)) {
+        ValidationResponse(unwrap(raw.decodeResponse(response.raw)))
     }
 }

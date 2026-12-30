@@ -18,7 +18,7 @@ def sign_with_external_key(xml: str, certificate: Certificate, kms_sign) -> str:
 
 
 if __name__ == "__main__":
-    from fatoora import FinalizedInvoice, InvoiceSigner
+    from fatoora import FinalizedInvoice, InvoiceSigner, SignedInvoice
 
     # Stand-in for an HSM holding the demonstration key: deterministic ECDSA
     # gives the same signature the software signer embeds.
@@ -26,4 +26,5 @@ if __name__ == "__main__":
         InvoiceSigner.from_der(certificate_der, (fixtures / "credentials" / "private-key.der").read_bytes()))
     signed = sign_with_external_key(
         invoice_xml, Certificate.from_der(certificate_der), lambda prehash: base64.b64decode(software.signature))
-    assert signed == software.xml
+    # Two signings differ only in the time. The QR code has the hash, signature and key.
+    assert SignedInvoice.from_xml(signed).qr_code == software.qr_code

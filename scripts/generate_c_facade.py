@@ -8,6 +8,8 @@ import argparse
 from pathlib import Path
 import re
 
+import deprecations
+
 ROOT = Path(__file__).resolve().parents[1]
 RECORDS = {
     ("Address", "new"): "FatooraAddressOptions",
@@ -26,8 +28,9 @@ ENUM_PREFIXES = {
     "VatCategory": "FATOORA_VAT_",
     "InvoiceFlag": "FATOORA_FLAG_",
     "AdjustmentKind": "FATOORA_ADJUSTMENT_",
-    "ClearanceMode": "FATOORA_CLEARANCE_",
     "InvoiceOutcome": "FATOORA_OUTCOME_",
+    "InvoiceOperation": "FATOORA_OPERATION_",
+    "IssuanceOutcome": "FATOORA_ISSUANCE_",
     "ReportingStatus": "FATOORA_REPORTING_STATUS_",
     "ClearanceStatus": "FATOORA_CLEARANCE_STATUS_",
     "ValidationStatus": "FATOORA_VALIDATION_STATUS_",
@@ -37,6 +40,18 @@ ENUM_PREFIXES = {
     "ValidationLayer": "FATOORA_VALIDATION_LAYER_",
     "Severity": "FATOORA_SEVERITY_",
     "ValidationLocationKind": "FATOORA_LOCATION_",
+}
+# Comments above functions whose names and parameters do not say enough: {(class, method): text}.
+COMMENTS = {
+    ("InvoiceData", "issue_datetime"): """The issue time on the clock that the invoice states: 2026-03-01T00:30:00+03:00 for Riyadh time,
+ * or with a final Z for UTC. The builder takes this text. An imported time of 24:00:00 reads as
+ * 00:00:00 on the next day.""",
+    ("ValidationResponse", "match_cleared_invoice"): """The cleared invoice, after checking that ZATCA accepted it and that it is the submitted one.
+ * FATOORA_OK with NULL in *out means that ZATCA accepted the invoice and did not return it.""",
+    ("Xml", "validate_zatca"): """Run the ZATCA check with its options as JSON text, such as from a file: an object with
+ * "previous_invoice_hash" and "evaluated_at", or NULL. The next function takes the two as arguments.""",
+    ("Xml", "validate_zatca_with_previous_invoice_hash"): """Run the ZATCA check. previous_invoice_hash is the hash of the invoice before this one:
+ * with NULL the report is incomplete. evaluated_at is the RFC 3339 time to check against: now, if NULL.""",
 }
 
 
@@ -105,6 +120,41 @@ void fatoora_error_free(FatooraError *error);
 FatooraStatus fatoora_error_code(const FatooraError *error);
 const char *fatoora_error_message(const FatooraError *error);
 const char *fatoora_error_details_json(const FatooraError *error);
+/* For an error of the client. The HTTP status is 0 when no response arrived. A transient
+ * error may not happen again for the same request, which says nothing about this one. An
+ * unsent request certainly never left; false does not mean that ZATCA received it. An
+ * error that is not from a request, such as one from loading an invoice, is false too.
+ * retry_after returns whether the server asked to wait, and for how long. */
+uint16_t fatoora_error_http_status(const FatooraError *error);
+bool fatoora_error_is_transient(const FatooraError *error);
+bool fatoora_error_is_unsent(const FatooraError *error);
+bool fatoora_error_retry_after_seconds(const FatooraError *error, uint32_t *out);
+/* Whether ZATCA may have the reported or cleared invoice, and sending the same signed XML
+ * again is the way to find out: no answer, HTTP 429 or 5xx, a successful answer that broke
+ * off, is too large or cannot be read, or an unknown outcome. If it is too large, raise
+ * the limit with fatoora_zatca_client_builder_set_max_response_bytes first. False does not
+ * mean that the outcome is known, or that there is nothing to send: an unsent request has
+ * nothing to confirm, but send it later if it is transient. A standard invoice that was
+ * reported with HTTP 409 may be reported already, but sending it again does not settle
+ * that. ZATCA only recognises a duplicate for 24 hours. Only ask about the error of a
+ * report or a clearance. Nothing is sent again for you.
+ * fatoora_validation_response_should_resend_to_confirm asks the same of a response: true
+ * if its outcome is unknown, and always false for a compliance check. */
+bool fatoora_error_should_resend_to_confirm(const FatooraError *error);
+/* Whether ZATCA answered a clearance with its message that clearance is disabled. The
+ * invoice is neither cleared nor reported: pass the same signed invoice to
+ * fatoora_zatca_client_report_standard_invoice. False for any other HTTP 303, and for a
+ * message that is not in English: when you clear, pass NULL or "en" as accept_language.
+ * HTTP 409 for that report is FATOORA_API, although the invoice may already be reported. */
+bool fatoora_error_is_clearance_disabled(const FatooraError *error);
+/* What ZATCA decided about the invoice, if this error is an answer of ZATCA that could be
+ * read: the same value as fatoora_validation_response_outcome. A rejection with HTTP 400 is
+ * FATOORA_OUTCOME_REJECTED, like one with HTTP 200, so ask both in the same way.
+ * FATOORA_OUTCOME_UNKNOWN means that ZATCA answered and did not clearly say what it decided.
+ * Returns false, and sets out to FATOORA_OUTCOME_UNKNOWN, if there is no answer to read:
+ * nothing arrived, it broke off, or it had another error status than 400, whatever its body says. See
+ * fatoora_error_should_resend_to_confirm then. out may be NULL. */
+bool fatoora_error_outcome(const FatooraError *error, FatooraInvoiceOutcome *out);
 
 /* UTF-8 inputs are NUL-terminated. Nullable inputs represent optional values.
  * Decimal inputs/outputs are exact decimal strings. All output pointers are
@@ -113,6 +163,8 @@ const char *fatoora_error_details_json(const FatooraError *error);
  * outputs are owned; NULL optional output means absence, not an empty string.
  * Byte views borrow their immutable owner. Free functions accept NULL.
  * build/sign/into_xml consume inner state; the outer handle still needs free.
+ * accept_language is the language of ZATCA's messages: "en", also for NULL, or "ar",
+ * with or without a region. Another value is FATOORA_INVALID_INPUT.
  * See https://docs.fatoority.com/c/reference/package/ for consumption and synchronization rules. */
 """)
     public.extend(f"typedef struct {t} Fatoora{t};" for t in handles)
@@ -122,6 +174,7 @@ const char *fatoora_error_details_json(const FatooraError *error);
     implementation.extend(f'#include "generated/{p.name}"' for p in headers if not p.name.endswith(".d.h") and p.name != "diplomat_runtime.h")
     implementation.append((ROOT / "scripts/c_facade_runtime.c").read_text())
     count = 0
+    methods = set()
     for path, text in texts.items():
         results = dict(re.findall(r"typedef struct (fatoora_\w+_result) \{union \{(.*?)\}; bool is_ok;\} \1;", text))
         # Tag-only results: a writer method returning Option<()> (optional string).
@@ -240,7 +293,9 @@ const char *fatoora_error_details_json(const FatooraError *error);
                 if record:
                     body.extend(["    if (!options)", '        return fatoora_private_fail(FATOORA_INVALID_INPUT, "options is NULL", error);', *bindings])
                 if checks:
-                    body.extend([f"    if ({' || '.join(checks)})", '        return fatoora_private_fail(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);'])
+                    # Every method of the client prepares or sends a request.
+                    fail = "fail_unsent" if params.startswith("const ZatcaClient* self") else "fail"
+                    body.extend([f"    if ({' || '.join(checks)})", f'        return fatoora_private_{fail}(FATOORA_INVALID_INPUT, "required argument is NULL or integer is out of range", error);'])
                 if presence:
                     if natives[presence] == "bool":
                         body.extend([f"    if (!{presence}(self))", "        return FATOORA_OK;"])
@@ -280,9 +335,18 @@ const char *fatoora_error_details_json(const FatooraError *error);
                         body.append(f"    *out = {cast}{value};")
                     body.append("    return FATOORA_OK;")
             # Keep declarations readable without requiring a formatter.
-            public.append(signature.replace(", ", ",\n    ") + ";")
+            note = ""
+            if text := COMMENTS.get((owner, method)):
+                note = f"/* {text} */\n"
+            if replacement := deprecations.DEPRECATED.get((owner, method)):
+                note = f"/* Deprecated: renamed to fatoora_{snake(owner)}_{replacement}. */\n"
+            if advice := deprecations.UNREPLACED.get((owner, method)):
+                note = f"/* Deprecated: {advice} */\n"
+            methods.add((owner, method))
+            public.append(note + signature.replace(", ", ",\n    ") + ";")
             implementation.append(signature + " {\n" + "\n".join(body) + "\n}")
             count += 1
+    deprecations.require_all(methods, deprecations.DEPRECATED | deprecations.UNREPLACED)
     record_declarations = [f"typedef struct {name} {{\n" + "\n".join(f"    {field};" for field in fields) + f"\n}} {name};\n" for name, fields in records.items()]
     public[records_index:records_index] = record_declarations
     public.append('#ifdef __cplusplus\n}\n#endif\n#endif /* FATOORA_H */')

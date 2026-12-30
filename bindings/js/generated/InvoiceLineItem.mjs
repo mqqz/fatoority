@@ -24,8 +24,7 @@ export class InvoiceLineItem {
 
     #internalConstructor(symbol, ptr, selfEdge) {
         if (symbol !== diplomatRuntime.internalConstructor) {
-            console.error("InvoiceLineItem is an Opaque type. You cannot call its constructor.");
-            return;
+            throw new TypeError("InvoiceLineItem has no public constructor; use InvoiceLineItem.create or InvoiceLineItem.prepayment");
         }
         this.#ptr = ptr;
         this.#selfEdge = selfEdge;
@@ -220,11 +219,45 @@ export class InvoiceLineItem {
         }
     }
 
+    /**
+     * Creates the line that deducts an invoice for an advance payment. ZATCA requires the ID,
+     * issue date and issue time of that invoice; its document type code is set to `386`.
+     * `paid` is the amount before VAT and the VAT that it states; a rate that it omits is
+     * stated as zero. The line itself is zero, and has the VAT category and rate of `paid`. If
+     * the advance invoice has more VAT categories or rates, start with one that this invoice
+     * also sells, and add the others as further tax subtotals of the line. Building the
+     * invoice adds up the prepaid amount.
+     */
+    static prepayment(description, reference, paid) {
+        let functionCleanupArena = new diplomatRuntime.CleanupArena();
+
+        const descriptionSlice = functionCleanupArena.alloc(diplomatRuntime.DiplomatBuf.sliceWrapper(wasm, diplomatRuntime.DiplomatBuf.str8(wasm, description)));
+        const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
+
+
+        const result = wasm.fatoora_InvoiceLineItem_prepayment(diplomatReceive.buffer, descriptionSlice.ptr, reference instanceof OriginalInvoiceRef ? reference.ffiValue : diplomatRuntime.typeError('reference', 'OriginalInvoiceRef'), paid instanceof VatBreakdown ? paid.ffiValue : diplomatRuntime.typeError('paid', 'VatBreakdown'));
+
+        try {
+            if (!diplomatReceive.resultFlag) {
+                const cause = new BindingError(diplomatRuntime.internalConstructor, diplomatRuntime.ptrRead(wasm, diplomatReceive.buffer), []);
+                throw new globalThis.Error('BindingError: ' + cause.toString(), { cause });
+            }
+            return new InvoiceLineItem(diplomatRuntime.internalConstructor, diplomatRuntime.ptrRead(wasm, diplomatReceive.buffer), []);
+        }
+
+        finally {
+            diplomatRuntime.FUNCTION_PARAM_ALLOC.clean();
+            functionCleanupArena.free();
+
+            diplomatReceive.free();
+        }
+    }
+
     withDocumentReference(reference) {
         const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
 
 
-        const result = wasm.fatoora_InvoiceLineItem_with_document_reference(diplomatReceive.buffer, this.ffiValue, reference instanceof OriginalInvoiceRef ? reference.ffiValue : typeError('reference', 'OriginalInvoiceRef'));
+        const result = wasm.fatoora_InvoiceLineItem_with_document_reference(diplomatReceive.buffer, this.ffiValue, reference instanceof OriginalInvoiceRef ? reference.ffiValue : diplomatRuntime.typeError('reference', 'OriginalInvoiceRef'));
 
         try {
             if (!diplomatReceive.resultFlag) {
@@ -244,7 +277,7 @@ export class InvoiceLineItem {
         const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
 
 
-        const result = wasm.fatoora_InvoiceLineItem_with_tax_subtotal(diplomatReceive.buffer, this.ffiValue, subtotal instanceof VatBreakdown ? subtotal.ffiValue : typeError('subtotal', 'VatBreakdown'));
+        const result = wasm.fatoora_InvoiceLineItem_with_tax_subtotal(diplomatReceive.buffer, this.ffiValue, subtotal instanceof VatBreakdown ? subtotal.ffiValue : diplomatRuntime.typeError('subtotal', 'VatBreakdown'));
 
         try {
             if (!diplomatReceive.resultFlag) {
@@ -361,7 +394,7 @@ export class InvoiceLineItem {
         const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
 
 
-        const result = wasm.fatoora_InvoiceLineItem_with_metadata(diplomatReceive.buffer, this.ffiValue, diplomatRuntime.optionToBufferForCalling(wasm, id, 8, 4, functionCleanupArena, (arrayBuffer, offset, jsValue) => [functionCleanupArena.alloc(diplomatRuntime.DiplomatBuf.str8(wasm, jsValue)).writePtrLenToArrayBuffer(arrayBuffer, offset + 0)]), exemption instanceof TaxExemption ? exemption.ffiValue : typeError('exemption', 'TaxExemption'));
+        const result = wasm.fatoora_InvoiceLineItem_with_metadata(diplomatReceive.buffer, this.ffiValue, diplomatRuntime.optionToBufferForCalling(wasm, id, 8, 4, functionCleanupArena, (arrayBuffer, offset, jsValue) => [functionCleanupArena.alloc(diplomatRuntime.DiplomatBuf.str8(wasm, jsValue)).writePtrLenToArrayBuffer(arrayBuffer, offset + 0)]), exemption instanceof TaxExemption ? exemption.ffiValue : diplomatRuntime.typeError('exemption', 'TaxExemption'));
 
         try {
             if (!diplomatReceive.resultFlag) {
@@ -612,6 +645,26 @@ export class InvoiceLineItem {
 
         finally {
             diplomatRuntime.FUNCTION_PARAM_ALLOC.clean();
+        }
+    }
+
+    /**
+     * The line amount with VAT (KSA-12, `cbc:RoundingAmount`), as the XML states it: the
+     * total amount plus the VAT amount. Absent if the line leaves it out of the XML.
+     */
+    grossAmount() {
+        const write = new diplomatRuntime.DiplomatWriteBuf(wasm);
+
+
+        const result = wasm.fatoora_InvoiceLineItem_gross_amount(this.ffiValue, write.buffer);
+
+        try {
+            return result === 0 ? null : write.readString8();
+        }
+
+        finally {
+            diplomatRuntime.FUNCTION_PARAM_ALLOC.clean();
+            write.free();
         }
     }
 

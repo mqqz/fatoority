@@ -130,7 +130,22 @@ fn csr_build_preserves_subject_key_and_owned_extensions() {
     let csr = ok(props.build(&key, Environment::NonProduction));
     let der = ok(csr.to_der());
     let parsed = ok(Csr::from_der(der.as_slice()));
+    let pem = written(|out| ok(parsed.to_pem(out)));
+    let parsed = ok(Csr::from_pem(pem.as_bytes()));
+    assert!(Csr::from_pem(b"\xff").is_err() && Csr::from_pem(b"no PEM").is_err());
     assert_eq!(ok(parsed.to_der()).as_slice(), der.as_slice());
+    // The saved request is signed, and asks for the public key of this signing key.
+    assert!(parsed.verify().is_ok());
+    let spki =
+        |key: Box<fatoora_ffi::crypto::ffi::PublicKey>| key.to_spki_der().as_slice().to_vec();
+    assert_eq!(spki(ok(parsed.public_key())), spki(ok(key.public_key())));
+    let other = ok(SigningKey::generate());
+    assert_ne!(spki(ok(parsed.public_key())), spki(ok(other.public_key())));
+    let mut changed = der.as_slice().to_vec();
+    let at = changed.windows(7).position(|w| w == b"Maximum").unwrap();
+    changed[at + 1] = b'i';
+    let changed = ok(Csr::from_der(&changed));
+    assert_eq!(changed.verify().err().map(|error| error.code()), Some(1));
     let subject = written(|out| ok(parsed.subject_string(out)));
     assert!(subject.contains("C=SA"));
     let extensions = ok(parsed.extension_values_der());
@@ -456,6 +471,49 @@ fn certificate_exposes_zatca_metadata_and_round_trips() {
 }
 
 #[test]
+fn credentials_give_the_certificate_of_their_token() {
+    use fatoora_ffi::api::ffi::{ComplianceCsid, ProductionCsid};
+    const TOKEN: &str = include_str!("../../fatoora-core/tests/fixtures/certs/zatca_cert_b64.txt");
+    let env = || Environment::NonProduction;
+    let token = TOKEN.trim().as_bytes();
+    let compliance = ok(ComplianceCsid::new(env(), None, token, b"secret"));
+    let production = ok(ProductionCsid::new(env(), None, token, b"secret"));
+    let (key, other) = (ok(SigningKey::from_der(KEY)), ok(SigningKey::generate()));
+    for certificate in [
+        ok(compliance.certificate()),
+        ok(production.certificate()),
+        ok(FfiCertificate::from_binary_security_token(token)),
+    ] {
+        assert_eq!(certificate.to_der().as_slice(), CERT);
+        ok(InvoiceSigner::new(&certificate, &key));
+        assert!(InvoiceSigner::new(&certificate, &other).is_err());
+    }
+
+    let bad = b"opaque-token";
+    for error in [
+        ok(ComplianceCsid::new(env(), None, bad, b"secret"))
+            .certificate()
+            .err(),
+        ok(ProductionCsid::new(env(), None, bad, b"secret"))
+            .certificate()
+            .err(),
+        FfiCertificate::from_binary_security_token(bad).err(),
+    ] {
+        let error = error.unwrap();
+        assert_eq!(error.code(), 1);
+        assert_eq!(
+            written(|out| error.details_json(out)),
+            r#"{"reason":"invalid_base64","type":"binary_security_token"}"#
+        );
+        assert!(!written(|out| error.message(out)).contains("opaque-token"));
+    }
+    let not_text = FfiCertificate::from_binary_security_token(&[0xff])
+        .err()
+        .unwrap();
+    assert_eq!(not_text.code(), 1);
+}
+
+#[test]
 fn public_keys_parse_every_supported_encoding() {
     use k256::pkcs8::{DecodePrivateKey, EncodePublicKey, LineEnding};
     let key = k256::ecdsa::SigningKey::from_pkcs8_der(KEY).unwrap();
@@ -467,6 +525,35 @@ fn public_keys_parse_every_supported_encoding() {
     assert!(PublicKey::from_sec1(&[4; 10]).is_err());
     assert!(PublicKey::from_spki_der(b"junk").is_err());
     assert!(PublicKey::from_spki_pem(b"junk").is_err());
+}
+
+#[test]
+fn a_certificate_gives_a_public_key_that_outlives_it() {
+    const P256: &[u8] =
+        include_bytes!("../../fatoora-core/tests/fixtures/certs/synthetic_p256.pem");
+    let certificate = ok(FfiCertificate::from_der(CERT));
+    let key = ok(certificate.public_key());
+    drop(certificate);
+    let spki = key.to_spki_der();
+    let pem = written(|out| ok(key.to_spki_pem(out)));
+    let point = key.to_sec1();
+    // PKCS#8 for secp256k1 ends with the 65-byte uncompressed public point.
+    assert_eq!(point.as_slice(), &KEY[KEY.len() - 65..]);
+    for read_back in [
+        ok(PublicKey::from_spki_der(spki.as_slice())),
+        ok(PublicKey::from_spki_pem(pem.as_bytes())),
+        ok(PublicKey::from_sec1(point.as_slice())),
+    ] {
+        assert_eq!(read_back.to_spki_der().as_slice(), spki.as_slice());
+    }
+
+    let error = ok(FfiCertificate::from_pem(P256))
+        .public_key()
+        .err()
+        .unwrap();
+    assert_eq!(error.code(), 1);
+    let details = written(|out| error.details_json(out));
+    assert!(details.contains(r#""type":"unsupported_key""#), "{details}");
 }
 
 #[test]
@@ -482,6 +569,11 @@ fn signer_new_validates_the_key_pair_and_exposes_its_certificate() {
             .map(|e| e.code()),
         Some(1)
     );
+}
+
+/// Two signings of one invoice differ only in the time. The QR code has everything else.
+fn qr_code(invoice: &SignedInvoice) -> String {
+    written(|out| ok(invoice.qr_code(out)))
 }
 
 #[test]
@@ -508,8 +600,7 @@ fn two_phase_invoice_signing_matches_software_signing_and_consumes() {
 
     let mut copy = ok(FinalizedInvoice::from_xml(INVOICE));
     let software = ok(signer.sign(&mut copy));
-    let xml = |invoice: &SignedInvoice| written(|out| ok(invoice.xml(out)));
-    assert_eq!(xml(&signed), xml(&software));
+    assert_eq!(qr_code(&signed), qr_code(&software));
 
     // begin_signing borrows: the original invoice can be prepared again.
     let mut again = ok(invoice.begin_signing(&certificate));
@@ -524,13 +615,19 @@ fn two_phase_invoice_signing_matches_software_signing_and_consumes() {
 fn two_phase_xml_signing_matches_sign_xml() {
     let certificate = ok(FfiCertificate::from_der(CERT));
     let signer = ok(InvoiceSigner::from_der(CERT, KEY));
-    let expected = written(|out| ok(signer.sign_xml(INVOICE, out)));
+    let read = |xml: String| {
+        let signed = ok(SignedInvoice::from_xml(xml.as_bytes()));
+        qr_code(&signed)
+    };
+    let expected = read(written(|out| ok(signer.sign_xml(INVOICE, out))));
     let mut pending = ok(Xml::begin_signing(INVOICE, &certificate));
     assert_eq!(pending.prehash_copy().as_ref(), pending.prehash());
     assert_eq!(pending.prehash_bytes().as_slice(), pending.prehash());
     let signature = hsm_sign(pending.prehash());
     assert_eq!(
-        written(|out| ok(pending.finish_der(signature.to_der().as_bytes(), out))),
+        read(written(|out| ok(
+            pending.finish_der(signature.to_der().as_bytes(), out)
+        ))),
         expected
     );
     written(|out| assert!(pending.finish_raw(&signature.to_bytes(), out).is_err()));
@@ -540,7 +637,7 @@ fn two_phase_xml_signing_matches_sign_xml() {
         b"2026-12-23T12:00:00Z",
     ));
     assert_eq!(
-        written(|out| ok(at.finish_raw(&signature.to_bytes(), out))),
+        read(written(|out| ok(at.finish_raw(&signature.to_bytes(), out)))),
         expected
     );
     assert!(Xml::begin_signing(b"<broken", &certificate).is_err());
@@ -573,4 +670,35 @@ fn two_phase_csr_matches_the_software_csr() {
     );
     let mut raw = ok(properties.begin_signing(&public, Environment::Production));
     assert!(raw.finish_raw(&hsm_sign(raw.prehash()).to_bytes()).is_ok());
+}
+
+#[test]
+fn submission_json_restores_the_exact_invoice() {
+    const STORED: &str =
+        include_str!("../../fatoora-core/tests/fixtures/submissions/simplified-invoice-0.8.0.json");
+    let stored: serde_json::Value = serde_json::from_str(STORED).unwrap();
+    let mut invoice = ok(SignedInvoice::from_submission_json(STORED.as_bytes()));
+    let json = written(|out| ok(invoice.to_submission_json(out)));
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&json).unwrap(),
+        stored
+    );
+    assert_eq!(
+        written(|out| ok(invoice.to_xml_base64(out))),
+        stored["invoice"].as_str().unwrap()
+    );
+    written(|out| ok(invoice.into_xml(out)));
+    written(|out| assert!(invoice.to_submission_json(out).is_err()));
+
+    let changed = STORED.replace(stored["uuid"].as_str().unwrap(), "other");
+    let error = SignedInvoice::from_submission_json(changed.as_bytes())
+        .err()
+        .unwrap();
+    assert_eq!(error.code(), 1);
+    assert_eq!(
+        written(|out| error.details_json(out)),
+        r#"{"reason":"uuid_mismatch","type":"submission_json"}"#
+    );
+    let not_text = SignedInvoice::from_submission_json(&[0xff]).err().unwrap();
+    assert_eq!(not_text.code(), 1);
 }

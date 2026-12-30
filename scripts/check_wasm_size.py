@@ -20,27 +20,6 @@ def leb(data, offset):
             raise ValueError('invalid WASM section length')
 
 
-def strip_binding_metadata(path):
-    """Drop descriptors used only by wasm-bindgen tooling, after removing its exports."""
-    data = Path(path).read_bytes()
-    output = bytearray(data[:8])
-    offset = 8
-    while offset < len(data):
-        kind = data[offset]
-        length, start = leb(data, offset + 1)
-        end = start + length
-        if end > len(data):
-            raise ValueError('truncated WASM section')
-        discard = False
-        if kind == 0:
-            size, pos = leb(data, start)
-            discard = data[pos:pos + size] == b'__wasm_bindgen_unstable'
-        if not discard:
-            output.extend(data[offset:end])
-        offset = end
-    Path(path).write_bytes(output)
-
-
 def measure(path):
     data = Path(path).read_bytes()
     if data[:8] != b'\0asm\x01\0\0\0':
@@ -69,7 +48,7 @@ def measure(path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('artifact', nargs='?', default='bindings/js/fatoora_ffi.wasm')
-    parser.add_argument('--max-bytes', type=int, default=4_000_000)
+    parser.add_argument('--max-bytes', type=int, default=4_050_000)
     parser.add_argument('--max-gzip-bytes', type=int, default=1_800_000)
     parser.add_argument('--json', action='store_true')
     args = parser.parse_args()

@@ -1,7 +1,8 @@
 //! XML signing and signature helpers.
+use crate::Timestamp;
 use crate::certificate::Certificate;
-use crate::invoice::QrPayload;
-use crate::invoice::{FinalizedInvoice, InvoiceHash, InvoiceTimestamp, SignedInvoice};
+use crate::invoice::qr::{QrApplicability, QrPayload};
+use crate::invoice::{FinalizedInvoice, InvoiceHash, SignedInvoice};
 use base64ct::{Base64, Encoding};
 use k256::ecdsa::Signature;
 #[cfg(test)]
@@ -25,9 +26,16 @@ pub enum SigningError {
     /// a key that does not match the certificate, or an inconsistent existing signature).
     #[error("invalid signing input: {0}")]
     InvalidInput(#[source] crate::Diagnostic),
+    /// The invoice is above a limit of the library and cannot be signed. An invoice of about
+    /// 2,000 lines reaches [`XmlLimit::Nodes`](super::xml::XmlLimit::Nodes).
+    #[error("the invoice is too large to sign: {limit}")]
+    TooLarge {
+        /// The limit that the invoice is above; [`max`](super::xml::XmlLimit::max) gives its value.
+        limit: super::xml::XmlLimit,
+    },
     /// Serializing the invoice to XML failed.
     #[error("{0}")]
-    Serialize(#[from] super::xml::InvoiceXmlError),
+    Serialize(#[source] super::xml::InvoiceXmlError),
     /// The invoice data is invalid.
     #[error("{0}")]
     Invoice(#[from] super::InvoiceError),
@@ -36,13 +44,85 @@ pub enum SigningError {
     Qr(#[from] super::QrCodeError),
 }
 
+/// The error for a signature that could not be put into the XML.
+fn fragments_error(message: String) -> SigningError {
+    // The signature made the XML longer than a document may be.
+    if message == super::xml::edit::OUTPUT_TOO_LARGE {
+        SigningError::TooLarge {
+            limit: super::xml::XmlLimit::Bytes,
+        }
+    } else {
+        invalid_input(message)
+    }
+}
+
+#[cfg(test)]
+mod size_error_tests {
+    use super::{SigningError, fragments_error};
+    use crate::invoice::xml::{InvoiceXmlError, XmlLimit, edit, lexical};
+
+    #[test]
+    fn only_the_size_of_the_output_is_too_large() {
+        let error = fragments_error(edit::OUTPUT_TOO_LARGE.to_owned());
+        let limit = XmlLimit::Bytes;
+        assert!(matches!(error, SigningError::TooLarge { limit: found } if found == limit));
+        let error = fragments_error("the signature has no place".to_owned());
+        assert!(matches!(error, SigningError::InvalidInput(_)), "{error:?}");
+    }
+
+    #[test]
+    fn an_invoice_that_cannot_be_written_is_not_too_large() {
+        let source = crate::Diagnostic::new("no XML");
+        let error = SigningError::from(InvoiceXmlError::Serialize { source });
+        assert!(matches!(error, SigningError::Serialize(_)), "{error:?}");
+    }
+
+    #[test]
+    fn output_that_fails_its_check_is_an_xml_error() {
+        use crate::invoice::validation::integrity::{IntegrityError, verify_signed};
+        let xml = "<Invoice/>";
+        let text = |error: IntegrityError| match SigningError::from(error) {
+            SigningError::Xml(diagnostic) => diagnostic.message().to_owned(),
+            error => panic!("{error:?}"),
+        };
+        let code = text(verify_signed(xml).unwrap_err());
+        assert!(code.starts_with("INTEGRITY_STRUCTURE: "), "{code}");
+        assert_eq!(text(IntegrityError::Unchecked("no".into())), "no");
+    }
+
+    #[test]
+    fn the_node_limit_of_the_parser_has_a_name() {
+        let limit = XmlLimit::of(&lexical::XmlError::Limit(lexical::LIMIT_NODES));
+        assert!(matches!(limit, Some(XmlLimit::Nodes)), "{limit:?}");
+    }
+}
+
+impl From<super::xml::InvoiceXmlError> for SigningError {
+    fn from(error: super::xml::InvoiceXmlError) -> Self {
+        match error {
+            super::xml::InvoiceXmlError::TooLarge { limit } => Self::TooLarge { limit },
+            error => Self::Serialize(error),
+        }
+    }
+}
+
+impl From<super::validation::integrity::IntegrityError> for SigningError {
+    fn from(error: super::validation::integrity::IntegrityError) -> Self {
+        use super::validation::integrity::IntegrityError::{Finding, Unchecked};
+        Self::Xml(crate::Diagnostic::new(match error {
+            Finding(finding) => format!("{}: {}", finding.code, finding.message),
+            Unchecked(message) => message,
+        }))
+    }
+}
+
 impl SigningError {
     /// Shared classification used by bindings.
     pub fn kind(&self) -> crate::ErrorKind {
         match self {
             Self::SigningError(_) => crate::ErrorKind::Crypto,
             Self::Xml(_) => crate::ErrorKind::Xml,
-            Self::InvalidInput(_) => crate::ErrorKind::InvalidInput,
+            Self::InvalidInput(_) | Self::TooLarge { .. } => crate::ErrorKind::InvalidInput,
             Self::Serialize(err) => err.kind(),
             Self::Invoice(err) => err.kind(),
             Self::Qr(err) => err.kind(),
@@ -50,7 +130,9 @@ impl SigningError {
     }
 }
 
-/// Signed properties extracted from or applied to an invoice.
+/// Signature values read from or written to an invoice.
+///
+/// The accessors return the values stored in the signed XML and calculate nothing.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct SignedProperties {
     pub(crate) invoice_hash: InvoiceHash,
@@ -60,12 +142,16 @@ pub struct SignedProperties {
     pub(crate) serial: String,
     pub(crate) cert_hash: String,
     pub(crate) signed_props_hash: String,
-    pub(crate) signing_time: InvoiceTimestamp,
+    pub(crate) signing_time: Timestamp,
     pub(crate) zatca_key_signature: Option<String>,
 }
 
 impl SignedProperties {
-    /// Base64 SHA-256 digest of the canonicalized invoice.
+    /// The invoice hash stored in the signed XML; see
+    /// [`SignedInvoice::invoice_hash`](crate::invoice::SignedInvoice::invoice_hash).
+    ///
+    /// Unlike [`cert_hash`](Self::cert_hash) and
+    /// [`signed_props_hash`](Self::signed_props_hash), this is the hash of the invoice.
     pub fn invoice_hash(&self) -> &InvoiceHash {
         &self.invoice_hash
     }
@@ -105,13 +191,15 @@ impl SignedProperties {
         &self.signed_props_hash
     }
 
-    /// XAdES signing time (`xades:SigningTime`).
+    /// XAdES signing time (`xades:SigningTime`), in whole seconds.
     ///
-    /// The XML element carries no zone suffix (`YYYY-MM-DDTHH:MM:SS`); the returned
-    /// [`InvoiceTimestamp`] holds the same clock value in its canonical
-    /// `YYYY-MM-DDTHH:MM:SSZ` form.
-    pub fn signing_time(&self) -> &InvoiceTimestamp {
-        &self.signing_time
+    /// This is the time of the clock when signing began, not the issue time of the invoice.
+    /// XML that already states a signing time keeps it.
+    ///
+    /// The XML states it in UTC without a `Z`. [`Timestamp::to_utc_string`] gives the same
+    /// clock with it.
+    pub fn signing_time(&self) -> Timestamp {
+        self.signing_time
     }
 
     #[cfg(test)]
@@ -129,10 +217,7 @@ impl SignedProperties {
             serial: "test".to_string(),
             cert_hash: "test".to_string(),
             signed_props_hash: "test".to_string(),
-            signing_time: InvoiceTimestamp::parse_xades(
-                &chrono::Utc::now().format("%Y-%m-%dT%H:%M:%S").to_string(),
-            )
-            .expect("formatted signing time"),
+            signing_time: Timestamp::now().whole_seconds(),
             zatca_key_signature: zatca_key_signature.map(|s| s.to_string()),
         }
     }
@@ -215,8 +300,12 @@ impl InvoiceSigner {
         &self.certificate
     }
 
-    pub(crate) fn sign(&self, invoice: FinalizedInvoice) -> Result<SignedInvoice, SigningError> {
-        let pending = PendingInvoiceSignature::prepare(invoice, &self.certificate)?;
+    pub(crate) fn sign(
+        &self,
+        invoice: FinalizedInvoice,
+        at: Option<Timestamp>,
+    ) -> Result<SignedInvoice, SigningError> {
+        let pending = PendingInvoiceSignature::prepare(invoice, &self.certificate, at)?;
         let signature = self.sign_prehash(pending.prehash())?;
         pending.finish(signature)
     }
@@ -233,7 +322,21 @@ impl InvoiceSigner {
     /// Returns [`SigningError`] if XML parsing or signature application fails, or
     /// the certificate is outside its validity period.
     pub fn sign_xml(&self, xml: &str) -> Result<String, SigningError> {
-        let pending = PendingXmlSignature::prepare(xml, &self.certificate)?;
+        self.sign_xml_with(xml, None)
+    }
+
+    /// [`sign_xml`](Self::sign_xml) at a time that you give, instead of the time of the system
+    /// clock: see [`FinalizedInvoice::sign_at`].
+    ///
+    /// # Errors
+    /// Returns [`SigningError`] if XML parsing or signature application fails, or
+    /// the certificate is outside its validity period at `at`.
+    pub fn sign_xml_at(&self, xml: &str, at: Timestamp) -> Result<String, SigningError> {
+        self.sign_xml_with(xml, Some(at))
+    }
+
+    fn sign_xml_with(&self, xml: &str, at: Option<Timestamp>) -> Result<String, SigningError> {
+        let pending = PendingXmlSignature::prepare(xml, &self.certificate, at)?;
         let signature = self.sign_prehash(pending.prehash())?;
         pending.finish(signature)
     }
@@ -243,7 +346,7 @@ impl InvoiceSigner {
         &self,
         xml: &str,
     ) -> Result<(SignedProperties, String), SigningError> {
-        let pending = PendingXmlSignature::prepare(xml, &self.certificate)?;
+        let pending = PendingXmlSignature::prepare(xml, &self.certificate, None)?;
         let signature = self.sign_prehash(pending.prehash())?;
         pending.prepared.finish(signature)
     }
@@ -273,19 +376,29 @@ impl InvoiceSigner {
 /// let signed = pending.finish_der(&signature)?;
 /// # let _ = signed; Ok(()) }
 /// ```
-#[derive(Debug)]
 pub struct PendingInvoiceSignature {
     invoice: FinalizedInvoice,
     prepared: Prepared,
+}
+
+// Manual impls: the derived ones would print the whole invoice into a log.
+impl std::fmt::Debug for PendingInvoiceSignature {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PendingInvoiceSignature")
+            .field("uuid", self.invoice.data().uuid())
+            .field("invoice_hash", &self.prepared.invoice_hash)
+            .finish_non_exhaustive()
+    }
 }
 
 impl PendingInvoiceSignature {
     pub(crate) fn prepare(
         invoice: FinalizedInvoice,
         certificate: &Certificate,
+        at: Option<Timestamp>,
     ) -> Result<Self, SigningError> {
         let xml = invoice.to_xml()?;
-        let prepared = Prepared::new(xml, certificate)?;
+        let prepared = Prepared::new(xml, certificate, at)?;
         Ok(Self { invoice, prepared })
     }
 
@@ -327,15 +440,26 @@ impl PendingInvoiceSignature {
 ///
 /// Created by [`crate::invoice::xml::begin_signing`]. Works like
 /// [`PendingInvoiceSignature`] but returns the signed XML string.
-#[derive(Debug)]
 pub struct PendingXmlSignature {
     prepared: Prepared,
 }
 
+impl std::fmt::Debug for PendingXmlSignature {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PendingXmlSignature")
+            .field("invoice_hash", &self.prepared.invoice_hash)
+            .finish_non_exhaustive()
+    }
+}
+
 impl PendingXmlSignature {
-    pub(crate) fn prepare(xml: &str, certificate: &Certificate) -> Result<Self, SigningError> {
+    pub(crate) fn prepare(
+        xml: &str,
+        certificate: &Certificate,
+        at: Option<Timestamp>,
+    ) -> Result<Self, SigningError> {
         Ok(Self {
-            prepared: Prepared::new(xml.to_owned(), certificate)?,
+            prepared: Prepared::new(xml.to_owned(), certificate, at)?,
         })
     }
 
@@ -400,12 +524,11 @@ pub(crate) fn verify_prehash(
 }
 
 // Everything except the signature value, captured before the external signer runs.
-#[derive(Debug)]
 struct Prepared {
     xml: String,
     certificate: Certificate,
     public_key: k256::ecdsa::VerifyingKey,
-    signing_time: InvoiceTimestamp,
+    signing_time: Timestamp,
     invoice_hash: InvoiceHash,
     prehash: [u8; 32],
     properties: String,
@@ -415,25 +538,36 @@ struct Prepared {
 }
 
 impl Prepared {
-    fn new(xml: String, certificate: &Certificate) -> Result<Self, SigningError> {
-        use super::xml::{fragments, lexical};
-        lexical::document(&xml)
-            .map_err(|e| SigningError::Xml(crate::Diagnostic::new(e.to_string())))?;
+    fn new(
+        xml: String,
+        certificate: &Certificate,
+        at: Option<Timestamp>,
+    ) -> Result<Self, SigningError> {
+        use super::xml::{XmlLimit, fragments, lexical};
+        lexical::document(&xml).map_err(|error| match XmlLimit::of(&error) {
+            Some(limit) => SigningError::TooLarge { limit },
+            None => SigningError::Xml(crate::Diagnostic::new(error.to_string())),
+        })?;
         let public_key = *certificate
             .public_key()
             .map_err(certificate_input)?
             .verifying_key();
-        certificate.ensure_valid_now()?;
-        let signing_time =
-            fragments::signing_time(&xml, certificate.der()).map_err(invalid_input)?;
-        let signing_time = InvoiceTimestamp::parse_xades(&signing_time)?;
+        // One reading of the clock: the certificate is valid at the stated signing time.
+        let now = match at {
+            Some(at) => at,
+            None => crate::clock::now()?,
+        };
+        certificate.ensure_valid_at(now)?;
+        let signing_time = fragments::signing_time(&xml, certificate.der())
+            .map_err(invalid_input)?
+            .unwrap_or(now.whole_seconds());
         let digest = invoice_digest(&xml)?;
         let prehash: [u8; 32] = Sha256::digest(digest).into();
         let invoice_hash = Base64::encode_string(&digest);
-        let cert_hash = certificate_hash_base64(certificate.inner())?;
-        let (issuer, serial) = issuer_and_serial(certificate.inner())?;
+        let cert_hash = certificate_hash_base64(certificate.der());
+        let (issuer, serial) = issuer_and_serial(certificate.inner());
         let properties =
-            signed_properties_xml(signing_time.xades_str(), &cert_hash, &issuer, &serial);
+            signed_properties_xml(&xades_time(signing_time), &cert_hash, &issuer, &serial);
         Ok(Self {
             xml,
             certificate: certificate.clone(),
@@ -467,22 +601,22 @@ impl Prepared {
             issuer: self.issuer,
             serial: self.serial,
             cert_hash: self.cert_hash,
-            signed_props_hash: signed_properties_hash_base64(&self.properties)?,
+            signed_props_hash: signed_properties_hash_base64(&self.properties),
             signing_time: self.signing_time,
             zatca_key_signature: Some(certificate_signature_base64(self.certificate.inner())?),
         };
         let xml = self.xml;
-        let applicability = super::qr::QrApplicability::from_xml(&xml)?;
-        let qr = QrPayload::from_xml(&xml)?
+        let payload = QrPayload::from_xml(&xml)?;
+        let zatca_key_signature = match payload.applicability() {
+            QrApplicability::Simplified => signing.zatca_key_signature(),
+            QrApplicability::Standard => None,
+        };
+        let qr = payload
             .with_signing_parts(
                 Some(signing.invoice_hash().as_str()),
                 Some(signing.signature()),
                 Some(signing.public_key()),
-                if applicability == super::qr::QrApplicability::Simplified {
-                    signing.zatca_key_signature()
-                } else {
-                    None
-                },
+                zatca_key_signature,
             )
             .encode()?;
         let fragments = fragments::render(
@@ -495,7 +629,7 @@ impl Prepared {
         )
         .map_err(|e| SigningError::Xml(crate::Diagnostic::new(e)))?;
         let output =
-            fragments::apply_signature_fragments(&xml, &fragments).map_err(invalid_input)?;
+            fragments::apply_signature_fragments(&xml, &fragments).map_err(fragments_error)?;
         super::validation::integrity::signing_postcondition(&output, &signing, certificate, &qr)
             .map_err(|e| SigningError::Xml(crate::Diagnostic::new(e)))?;
         Ok((signing, output))
@@ -509,8 +643,14 @@ pub(crate) fn invoice_hash_base64_from_xml(xml: &str) -> Result<String, SigningE
 }
 
 fn invoice_digest(xml: &str) -> Result<[u8; 32], SigningError> {
-    let canonical = super::xml::canonicalize::prepare_invoice_digest_input(xml)
-        .map_err(|e| SigningError::Xml(crate::Diagnostic::new(e)))?;
+    let canonical = super::xml::canonicalize::prepare_invoice_digest_input(xml).map_err(
+        |error| match error {
+            super::xml::canonicalize::DigestInputError::TooLarge(limit) => {
+                SigningError::TooLarge { limit }
+            }
+            error => SigningError::Xml(crate::Diagnostic::new(error.to_string())),
+        },
+    )?;
     Ok(Sha256::digest(canonical).into())
 }
 
@@ -518,13 +658,11 @@ fn crypto_error(error: impl std::fmt::Display) -> SigningError {
     SigningError::SigningError(error.to_string())
 }
 
-fn certificate_hash_base64(cert: &x509_cert::Certificate) -> Result<String, SigningError> {
-    let der = cert.to_der().map_err(|e| {
-        SigningError::SigningError(format!("Certificate DER encoding error: {e:?}"))
-    })?;
-    let b64_der = Base64::encode_string(der.as_ref());
-    let hash = Sha256::digest(b64_der.as_bytes());
-    Ok(hex_hash_to_base64(&hash))
+/// `der` is the certificate as it was read. Encoding it again can give other bytes: some
+/// certificates write a default value that DER leaves out.
+fn certificate_hash_base64(der: &[u8]) -> String {
+    let b64_der = Base64::encode_string(der);
+    Base64::encode_string(sha256_hex(b64_der.as_bytes()).as_bytes())
 }
 
 pub(crate) fn certificate_signature_base64(
@@ -538,17 +676,17 @@ pub(crate) fn certificate_signature_base64(
     Ok(Base64::encode_string(bytes))
 }
 
-fn issuer_and_serial(cert: &x509_cert::Certificate) -> Result<(String, String), SigningError> {
+fn issuer_and_serial(cert: &x509_cert::Certificate) -> (String, String) {
     let serial_bytes = cert.tbs_certificate().serial_number().as_bytes();
     let serial = serial_bytes_to_decimal_string(serial_bytes);
 
-    let subject = cert.tbs_certificate().issuer().to_string();
-    let subject = subject
+    let issuer = cert.tbs_certificate().issuer().to_string();
+    let issuer = issuer
         .split(',')
         .map(|part| part.trim())
         .collect::<Vec<_>>()
         .join(", ");
-    Ok((subject, serial))
+    (issuer, serial)
 }
 
 pub(crate) fn serial_bytes_to_decimal_string(bytes: &[u8]) -> String {
@@ -575,6 +713,13 @@ pub(crate) fn serial_bytes_to_decimal_string(bytes: &[u8]) -> String {
     }
 
     digits.iter().rev().map(|d| (b'0' + *d) as char).collect()
+}
+
+/// `xades:SigningTime`: UTC, without the `Z`.
+pub(crate) fn xades_time(time: Timestamp) -> String {
+    let mut text = time.to_utc_string();
+    text.pop();
+    text
 }
 
 fn signed_properties_xml(
@@ -614,20 +759,19 @@ fn signed_properties_xml(
         x509_serial_number = serial,
     )
     .replace("\r\n", "\n")
-    .to_string()
 }
 
-fn signed_properties_hash_base64(signed_props_xml: &str) -> Result<String, SigningError> {
-    let hash = Sha256::digest(signed_props_xml.as_bytes());
-    Ok(hex_hash_to_base64(&hash))
+fn signed_properties_hash_base64(signed_props_xml: &str) -> String {
+    Base64::encode_string(sha256_hex(signed_props_xml.as_bytes()).as_bytes())
 }
 
-fn hex_hash_to_base64(hash: &[u8]) -> String {
-    let mut hex_hash = String::with_capacity(hash.len() * 2);
-    for byte in hash {
-        let _ = write!(&mut hex_hash, "{:02x}", byte);
+/// The SHA-256 digest as lowercase hexadecimal text.
+pub(crate) fn sha256_hex(bytes: &[u8]) -> String {
+    let mut hex = String::with_capacity(64);
+    for byte in Sha256::digest(bytes) {
+        let _ = write!(&mut hex, "{byte:02x}");
     }
-    Base64::encode_string(hex_hash.as_bytes())
+    hex
 }
 
 #[cfg(test)]
@@ -664,7 +808,7 @@ mod tests {
             let _ = write!(&mut hex_hash, "{:02x}", byte);
         }
         let expected = Base64::encode_string(hex_hash.as_bytes());
-        let actual = certificate_hash_base64(&cert).expect("cert hash");
+        let actual = certificate_hash_base64(&cert_der);
         assert_eq!(actual, expected);
     }
 
@@ -672,7 +816,7 @@ mod tests {
     fn issuer_and_serial_extracts_values() {
         let key = SigningKey::from_bytes((&[0x33; 32]).into()).expect("signing key");
         let cert = build_test_cert(&key);
-        let (issuer, serial) = issuer_and_serial(&cert).expect("issuer serial");
+        let (issuer, serial) = issuer_and_serial(&cert);
         assert!(issuer.contains("CN=Test"));
         assert_eq!(serial, "1");
     }
@@ -691,8 +835,36 @@ mod tests {
             let _ = write!(&mut hex_hash, "{:02x}", byte);
         }
         let expected = Base64::encode_string(hex_hash.as_bytes());
-        let actual = signed_properties_hash_base64(&xml).expect("signed props hash");
+        let actual = signed_properties_hash_base64(&xml);
         assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn debug_output_leaves_the_invoice_out() {
+        let signer = test_signer(&SigningKey::from_bytes((&[0x55; 32]).into()).unwrap());
+        let xml =
+            include_str!("../../tests/fixtures/sdk-parity/cases/simplified-invoice/input.xml");
+        let invoice = super::super::FinalizedInvoice::from_xml(xml).unwrap();
+        let (uuid, name) = (invoice.data().uuid(), invoice.data().seller().name());
+        let pending = invoice.clone().begin_signing(signer.certificate()).unwrap();
+        let pending_xml = PendingXmlSignature::prepare(xml, signer.certificate(), None).unwrap();
+        for (shown, expected) in [
+            (format!("{invoice:?}"), vec![uuid.as_str()]),
+            (format!("{:?}", invoice.data()), vec![uuid.as_str()]),
+            (
+                format!("{pending:?}"),
+                vec![uuid.as_str(), pending.prepared.invoice_hash.as_str()],
+            ),
+            (
+                format!("{pending_xml:?}"),
+                vec![pending_xml.prepared.invoice_hash.as_str()],
+            ),
+        ] {
+            for value in expected {
+                assert!(shown.contains(value), "{value}: {shown}");
+            }
+            assert!(!shown.contains(name) && !shown.contains("<"), "{shown}");
+        }
     }
 
     #[test]
@@ -717,7 +889,7 @@ mod tests {
             for changed in [
                 output.replace(signing.signature(), "AQ=="),
                 output.replace(signing.cert_hash(), "AQ=="),
-                output.replace(signing.signing_time().xades_str(), "2000-01-01T00:00:00"),
+                output.replace(&xades_time(signing.signing_time()), "2000-01-01T00:00:00"),
                 output.replace("URI=\"#xadesSignedProperties\"", "URI=\"#other\""),
                 output.replace(&qr, "AQFB"),
             ] {
@@ -748,24 +920,45 @@ mod tests {
         let cert = signer.certificate().clone();
         let xml =
             include_str!("../../tests/fixtures/sdk-parity/cases/simplified-invoice/input.xml");
-        let second = chrono::Duration::seconds(1);
-        let riyadh = chrono::FixedOffset::east_opt(3 * 3600).unwrap();
-        let minus_ten = chrono::FixedOffset::west_opt(10 * 3600).unwrap();
         for (at, ok) in [
-            (cert.not_before() - second, false),
+            (cert.not_before().plus_millis(-1), false),
             (cert.not_before(), true),
             (cert.not_after(), true),
-            (cert.not_after() + second, false),
+            (cert.not_after().plus_millis(1), false),
         ] {
-            // The same instant in any offset yields the same decision.
-            for zone in [at, at.with_timezone(&riyadh), at.with_timezone(&minus_ten)] {
-                let result = crate::clock::with_test_time(zone, || signer.sign_xml(xml));
-                assert_eq!(result.is_ok(), ok, "{zone}: {result:?}");
-                let pending =
-                    crate::clock::with_test_time(zone, || PendingXmlSignature::prepare(xml, &cert));
-                assert_eq!(pending.is_ok(), ok, "{zone}");
-            }
+            let result = crate::clock::with_test_time(at, || signer.sign_xml(xml));
+            assert_eq!(result.is_ok(), ok, "{at}: {result:?}");
+            let pending =
+                crate::clock::with_test_time(at, || PendingXmlSignature::prepare(xml, &cert, None));
+            assert_eq!(pending.is_ok(), ok, "{at}");
         }
+    }
+
+    #[test]
+    fn signing_time_is_the_clock_in_utc_and_not_the_issue_time() {
+        let key = SigningKey::from_bytes((&[0x66; 32]).into()).unwrap();
+        let signer = test_signer(&key);
+        // Issued in 2022. The clock has a fraction of a second.
+        let xml =
+            include_str!("../../tests/fixtures/sdk-parity/cases/simplified-invoice/input.xml");
+        let start = signer.certificate().not_before();
+        let now = start.plus_millis(1999);
+        let (signing, signed) =
+            crate::clock::with_test_time(now, || signer.sign_xml_bundle(xml)).unwrap();
+        assert_eq!(signing.signing_time(), start.plus_millis(1000));
+
+        // Signing begins with `begin_signing`. The external signer can take its time.
+        let pending = crate::clock::with_test_time(now, || {
+            PendingXmlSignature::prepare(xml, signer.certificate(), None)
+        })
+        .unwrap();
+        let signature = signer.sign_prehash(pending.prehash()).unwrap();
+        assert_eq!(pending.finish(signature).unwrap(), signed);
+
+        // XML that states a signing time keeps it.
+        let later = now.plus_millis(30 * 60 * 1000);
+        let again = crate::clock::with_test_time(later, || signer.sign_xml(&signed)).unwrap();
+        assert_eq!(again, signed);
     }
 
     fn test_signer(key: &SigningKey) -> InvoiceSigner {
@@ -834,11 +1027,7 @@ mod migration_canonical_corpus {
         assert_eq!(artifacts.len(), 10);
         for (path, expected) in artifacts {
             let bytes = std::fs::read(root.join(path)).unwrap();
-            assert_eq!(
-                format!("{:x}", Sha256::digest(&bytes)),
-                expected.as_str().unwrap(),
-                "{path}"
-            );
+            assert_eq!(sha256_hex(&bytes), expected.as_str().unwrap(), "{path}");
             if let Some(case) = path.strip_suffix("/input.xml") {
                 let xml = std::str::from_utf8(&bytes).unwrap();
                 let expected =

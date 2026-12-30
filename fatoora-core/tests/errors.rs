@@ -14,17 +14,17 @@ fn decimal(value: &str) -> Decimal {
 
 #[test]
 fn wrapping_retains_validation_fields_and_exact_amounts() {
-    let original = LineItem::try_from_parts(
-        "item",
-        decimal("1"),
-        "PCE",
-        decimal("100"),
-        decimal("99"),
-        decimal("15"),
-        decimal("10"),
-        VatCategory::Standard,
-    )
-    .unwrap_err();
+    let original = LineItem::builder()
+        .item_name("item")
+        .invoiced_quantity(decimal("1"))
+        .invoiced_quantity_unit_code("PCE")
+        .item_net_price(decimal("100"))
+        .line_net_amount(decimal("99"))
+        .vat_rate(decimal("15"))
+        .line_vat_amount(decimal("10"))
+        .vat_category(VatCategory::Standard)
+        .build()
+        .unwrap_err();
     let error: Error = original.into();
     assert_eq!(error.kind(), ErrorKind::Validation);
     let Error::Invoice(InvoiceError::Validation(validation)) = &error else {
@@ -115,7 +115,7 @@ fn api_response_fields_survive_and_json_escapes_diagnostics() {
 fn unreadable_file_keeps_io_classification_and_path() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("tests/fixtures/nonexistent-issue-9/invoice.xml");
-    let error: Error = fatoora_core::invoice::xml::parse::parse_finalized_invoice_xml_file(&path)
+    let error: Error = fatoora_core::invoice::FinalizedInvoice::from_file(&path)
         .unwrap_err()
         .into();
     assert_eq!(error.kind(), ErrorKind::Io);
@@ -147,7 +147,6 @@ fn incomplete_builder_reports_every_missing_field_to_bindings() {
         "previous_invoice_hash",
         "invoice_counter",
         "seller",
-        "vat_category",
         "line_items",
     ];
     let locations: Vec<_> = report
@@ -195,11 +194,19 @@ fn invalid_imported_line_reports_zero_based_locations_and_numeric_ranges() {
         VatCategory::Standard,
     )
     .unwrap();
-    let bad: LineItem = serde_json::from_value(json!({
-        "description":"", "quantity":"-1", "unit_code":"", "unit_price":"-1",
-        "total_amount":"-1", "vat_rate":"101", "vat_amount":"-0.15", "vat_category":"Standard"
-    }))
-    .unwrap();
+    let mut bad = serde_json::to_value(&good).unwrap();
+    for (name, value) in [
+        ("description", ""),
+        ("quantity", "-1"),
+        ("unit_code", ""),
+        ("unit_price", "-1"),
+        ("total_amount", "-1"),
+        ("vat_rate", "101"),
+        ("vat_amount", "-0.15"),
+    ] {
+        bad[name] = json!(value);
+    }
+    let bad: LineItem = serde_json::from_value(bad).unwrap();
     let original = InvoiceBuilder::new(InvoiceType::Tax(InvoiceSubType::Simplified))
         .line_item(good)
         .line_item(bad)
@@ -389,17 +396,17 @@ fn binding_error_schema_preserves_nested_failures_and_stable_classifications() {
             }
             .into(),
             ErrorKind::Network,
-            json!({"type":"api_response_read","http_status":502,"message":message,"transient":true}),
+            json!({"type":"api_response_read","http_status":502,"message":message,"transient":true,"unsent":false,"resend_to_confirm":true}),
         ),
         (
             ZatcaError::NetworkError(message.into()).into(),
             ErrorKind::Network,
-            json!({"type":"network","diagnostics":[{"message":message}],"transient":true}),
+            json!({"type":"network","diagnostics":[{"message":message}],"transient":true,"unsent":false,"resend_to_confirm":true}),
         ),
         (
             ZatcaError::Http(message.into()).into(),
             ErrorKind::Network,
-            json!({"type":"http","diagnostics":[{"message":message}],"transient":false}),
+            json!({"type":"http","diagnostics":[{"message":message}],"transient":false,"unsent":true,"resend_to_confirm":false}),
         ),
     ];
     for (error, kind, expected) in cases {

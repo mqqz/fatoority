@@ -4,7 +4,7 @@ fn report() -> ZatcaValidationReport {
     ZatcaValidationReport {
         schema_version: 1,
         profile: "zatca-sdk-238-R3.4.8".to_owned(),
-        evaluated_at: chrono::DateTime::parse_from_rfc3339("2026-09-23T12:00:00+03:00").unwrap(),
+        evaluated_at: "2026-09-23T12:00:00+03:00".parse().unwrap(),
         stages: [
             ZatcaStage::Xsd,
             ZatcaStage::Cen,

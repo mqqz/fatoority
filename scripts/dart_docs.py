@@ -80,18 +80,17 @@ production: The live environment.""",
 data: The invoice's contents.
 fromFile: Reads invoice XML from a local file.
 fromXml: Reads invoice XML.
-hash: The invoice hash in Base64. The next invoice needs it as its previous invoice hash.
 totals: The calculated totals.
 xml: The unsigned invoice XML.""",
     "InvoiceBuilder": """
 addAdjustment: Adds a document-level discount or charge, such as one read from another invoice.
 addBillingReference: Adds a reference to an earlier invoice.
-addBuyerIdentifier: Adds another buyer identifier. Needs a buyer.
+addBuyerIdentifier: Adds another identifier to the buyer that is set. Setting the buyer again replaces it too. Throws if no buyer is set yet.
 addItem: Adds a line, after any earlier ones.
 addLineItem: Adds a line and calculates its amounts. See [InvoiceLineItem.new].
 addNote: Adds a note. [language] is a code such as `ar`.
 addPaymentMeans: Adds a means of payment.
-addSellerIdentifier: Adds another seller identifier.
+addSellerIdentifier: Adds another identifier to the seller that is set. Setting the seller again replaces it too. Throws if no seller is set yet.
 addTaxExemption: States why VAT does not apply to [category] at [rate].
 addVatBreakdown: Adds a VAT subtotal to state as given, after checking its arithmetic.
 build: Checks the values, calculates the totals and returns the invoice.\\n\\nThrows a [ValidationException] listing every missing or invalid field.
@@ -102,14 +101,13 @@ setCurrency: Sets the document currency, an ISO 4217 code such as `SAR`.
 setDelivery: Sets the delivery dates, as `YYYY-MM-DD`.
 setId: Sets the invoice number.
 setPayableRoundingAmount: Sets the rounding added to the payable amount.
-setPaymentInstruction: Sets the note on the first means of payment, such as the reason for a credit note.
+setPaymentInstruction: Sets the reason for a credit or debit note: the first note of every means of payment.\\n\\nZATCA wants a note on each one (BR-KSA-17). In other invoices it only goes on the first means of payment.\\n\\nThe means of payment can be added before or after this call, and their own notes follow. If one already starts with the same text, it is not repeated there. Replaces the note of an earlier call and the reason given to the constructor, but no note of a means of payment.
 setPrepaidAmount: Sets the amount already paid.
-setPreviousInvoiceHash: Sets the hash of the previous invoice, which links the invoices in a chain.
+setPreviousInvoiceHash: Sets the hash of the invoice issued before this one, in Base64.\\n\\nTake it from [SignedInvoice.invoiceHash] of that invoice. It is not a checksum of the XML file, and the builder does not check it.
 setPurchaseOrderId: Sets the purchase order number.
 setSeller: Sets the seller. [otherId] is a further identifier, such as a commercial registration number with the [scheme] `CRN`.
 setTaxCurrency: Sets the currency for tax reporting and the VAT total in it.
-setUuid: Sets the invoice UUID.
-setVatCategory: Sets the VAT category of the document.""",
+setUuid: Sets the invoice UUID.""",
     "InvoiceData": """The contents of an invoice.
 actualDeliveryDate: The delivery date, as `YYYY-MM-DD`.
 adjustments: Document-level discounts and charges.
@@ -139,8 +137,7 @@ purchaseOrderId: The purchase order number.
 seller: The seller.
 taxCurrency: The currency for tax reporting, when stated.
 taxCurrencyAmount: The VAT total in [taxCurrency].
-uuid: The invoice UUID.
-vatCategory: The VAT category of the document.""",
+uuid: The invoice UUID.""",
     "InvoiceFlag": """
 export: An export invoice.
 nominal: A supply for no or token payment.
@@ -169,9 +166,10 @@ totalAmount: The net amount, excluding VAT.
 unitCode: The unit of [quantity], such as `PCE`.
 unitPrice: The net price, excluding VAT.
 vatAmount: The VAT amount.
+grossAmount: The amount with VAT (KSA-12), as the XML states it: [totalAmount] plus [vatAmount]. Null if the line leaves it out of the XML.
 vatCategory: The VAT category.
 vatRate: The VAT rate in percent. Zero when the XML does not state one.
-withDocumentReference: Returns a copy that also refers to [reference], such as a prepayment invoice.
+withDocumentReference: Returns a copy that also refers to [reference].
 withMetadata: Returns a copy with [exemption] and, when given, the line number [id].
 withTaxSubtotal: Returns a copy with another VAT subtotal, used for prepayments.""",
     "InvoiceNote": """A note on an invoice.
@@ -208,7 +206,7 @@ addAllowance: Adds a discount, which reduces the net amount.
 addCharge: Adds a charge, which increases the net amount.
 addDocumentReference: Adds a document this line refers to, such as a prepayment invoice.
 addTaxSubtotal: Adds a VAT subtotal, used for prepayments.
-build: Calculates the amounts you did not set, checks those you did and returns the line.
+build: Calculates the amounts you did not set and returns the line. A net amount or an amount including VAT that you set is checked.
 setExemption: Sets why VAT does not apply.
 setGrossAmountPresent: Sets whether the XML states the amount including VAT. It does by default.
 setId: Sets the line number. Lines without one are numbered automatically.
@@ -225,7 +223,7 @@ setItemSellerIdentifier: Sets the seller's identifier for the item.
 setItemStandardIdentifier: Sets a standard identifier for the item, such as a GTIN.
 setLineAmountWithVat: Sets the amount including VAT, which must equal net plus VAT.
 setLineNetAmount: Sets the net amount, which must be within 0.01 of the calculated one.
-setLineVatAmount: Sets the VAT amount instead of calculating it.
+setLineVatAmount: Sets the VAT amount instead of calculating it. It is kept and not compared with the calculation, but it must be zero in a category other than standard.
 setTaxTotalPresent: Sets whether the XML states the line's VAT amount. It does by default, and must unless the VAT is zero.
 setVatCategory: Sets the VAT category. Required.
 setVatRate: Sets the VAT rate in percent. Required unless the line is out of scope.""",
@@ -258,17 +256,17 @@ withInstructionNote: Returns a copy with another note.""",
     "SignedInvoice": """A signed invoice, ready to report or clear.
 certificateHash: The hash of the signing certificate, as embedded in the signature.
 data: The invoice's contents.
-fromFile: Reads signed invoice XML from a local file. Does not verify the signature.
-fromXml: Reads signed invoice XML. Does not verify the signature.
-hash: The invoice hash in Base64, calculated from [xml]. The next invoice needs it as its previous invoice hash.
+fromFile: Reads signed invoice XML from a local file, with the same checks as [SignedInvoice.fromXml].
+fromSubmissionJson: Reads a signed invoice from the JSON that [toSubmissionJson] or the `fatoora invoice-request` command wrote.\\n\\nThe invoice keeps the exact XML and passes the same checks as in [SignedInvoice.fromXml]. Throws an error unless the UUID and the hash in the JSON are those of the XML. Changes that the invoice hash leaves out, such as other line endings or comments, are not noticed.
+fromXml: Reads signed invoice XML.\\n\\nThrows an error unless the signature, the invoice hash and the QR code match the content. It does not check that the signing certificate is trusted.
 issuer: The issuer of the signing certificate.
-publicKey: The public key of the signing certificate, as Base64 DER.
+publicKey: The public key of the signing certificate as Base64 DER text, not a [PublicKey].
 qrCode: The QR code's content in Base64. Draw it with any QR package.
 serialNumber: The serial number of the signing certificate, in decimal.
 signature: The signature, as Base64 DER.
-signedHash: The invoice hash stated in the signature.\\n\\nIt equals [hash] unless the XML changed after signing. Use [Xml.validateZatca] to verify the signature itself.
 signedPropertiesHash: The hash of the signature's signed properties.
-signingTime: The signing time exactly as in the signature.\\n\\nIt is text because ZATCA's format has no time zone. This library states the issue time as the invoice gives it.
+signingTime: The time when signing began, exactly as in the signature.\\n\\nIt is in UTC, and text because ZATCA's format has no time zone.
+toSubmissionJson: The JSON body that ZATCA receives when the invoice is reported, cleared or checked for compliance: the invoice hash, the UUID and the exact signed XML in Base64.\\n\\nIt has no credentials, but it does contain the whole invoice, so do not log it. The order of the fields and the spacing may change between versions of this package.
 toXmlBase64: The signed XML as Base64.
 totals: The invoice's totals.
 xml: The exact signed XML. Store and send it unchanged.""",

@@ -1,6 +1,6 @@
 {
   "name": "fatoority",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "ZATCA Phase 2 e-invoicing SDK for JavaScript and TypeScript: generate, sign, validate and submit Saudi Arabian (Fatoora) invoices in Node.js or the browser.",
   "keywords": [
     "zatca",
@@ -22,9 +22,12 @@
     "csr",
     "vat",
     "typescript",
+    "nodejs",
+    "nestjs",
+    "express",
     "wasm"
   ],
-  "homepage": "https://docs.fatoority.com/javascript/",
+  "homepage": "https://fatoority.com",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/mqqz/fatoority.git",
@@ -57,7 +60,10 @@
     "index.d.mts",
     "errors.mjs",
     "errors.d.mts",
+    "http.mjs",
+    "http.d.mts",
     "patch.mjs",
+    "report.mjs",
     "raw.mjs",
     "raw.d.mts",
     "members.mjs",

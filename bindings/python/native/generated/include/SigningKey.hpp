@@ -13,6 +13,7 @@
 #include <cstdlib>
 #include "BindingError.hpp"
 #include "Bytes.hpp"
+#include "PublicKey.hpp"
 #include "diplomat_runtime.hpp"
 
 
@@ -34,6 +35,9 @@ namespace capi {
 
     typedef struct fatoora_SigningKey_to_der_result {union {_native::capi::Bytes* ok; _native::capi::BindingError* err;}; bool is_ok;} fatoora_SigningKey_to_der_result;
     fatoora_SigningKey_to_der_result fatoora_SigningKey_to_der(const _native::capi::SigningKey* self);
+
+    typedef struct fatoora_SigningKey_public_key_result {union {_native::capi::PublicKey* ok; _native::capi::BindingError* err;}; bool is_ok;} fatoora_SigningKey_public_key_result;
+    fatoora_SigningKey_public_key_result fatoora_SigningKey_public_key(const _native::capi::SigningKey* self);
 
     void fatoora_SigningKey_destroy(SigningKey* self);
 
@@ -74,6 +78,11 @@ inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::Bindin
 inline _native::diplomat::result<std::unique_ptr<_native::Bytes>, std::unique_ptr<_native::BindingError>> _native::SigningKey::to_der() const {
     auto result = _native::capi::fatoora_SigningKey_to_der(this->AsFFI());
     return result.is_ok ? _native::diplomat::result<std::unique_ptr<_native::Bytes>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::unique_ptr<_native::Bytes>>(std::unique_ptr<_native::Bytes>(_native::Bytes::FromFFI(result.ok)))) : _native::diplomat::result<std::unique_ptr<_native::Bytes>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
+}
+
+inline _native::diplomat::result<std::unique_ptr<_native::PublicKey>, std::unique_ptr<_native::BindingError>> _native::SigningKey::public_key() const {
+    auto result = _native::capi::fatoora_SigningKey_public_key(this->AsFFI());
+    return result.is_ok ? _native::diplomat::result<std::unique_ptr<_native::PublicKey>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::unique_ptr<_native::PublicKey>>(std::unique_ptr<_native::PublicKey>(_native::PublicKey::FromFFI(result.ok)))) : _native::diplomat::result<std::unique_ptr<_native::PublicKey>, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
 }
 
 inline const _native::capi::SigningKey* _native::SigningKey::AsFFI() const {

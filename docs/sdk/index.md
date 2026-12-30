@@ -14,7 +14,7 @@ connection after the install.
 
 === "Python"
 
-    You need Python 3.10 to 3.13.
+    You need Python 3.10 to 3.14. Python 3.14 needs fatoority 0.9.
 
     ```sh
     python -m venv .venv
@@ -103,8 +103,7 @@ connection after the install.
 
     ```sh
     cargo new zatca-demo && cd zatca-demo
-    cargo add fatoora-core --features chrono,uuid
-    cargo add chrono
+    cargo add fatoora-core --features uuid
     cargo add uuid --features v4
     ```
 
@@ -138,17 +137,13 @@ Your hash will be different, because every invoice has its own ID and time.
 
 ## What happened
 
-1. **Build.** You gave the seller and the items. fatoority calculated the VAT and wrote the XML.
-2. **Sign.** It added the signature, the hash and the QR code.
-3. **Validate.** It checked the result against all of ZATCA's business rules, on your computer.
+1. You gave the seller and the items, and fatoority calculated the VAT and wrote the XML.
+2. Signing added the signature, the hash and the QR code.
+3. The strict check ran all of ZATCA's business rules on your computer. It also compared the
+   invoice with the certificate and with its place in the chain.
 
-Nothing was sent to ZATCA.
-
-## Next
-
-- [Understand how e-invoicing works](concepts/e-invoicing.md), in five minutes
-- [Send your first invoice to the ZATCA sandbox](guides/sandbox-walkthrough.md)
-- [Add discounts, credit notes and other VAT rates](guides/invoice-recipes.md)
+Nothing was sent to ZATCA. [How e-invoicing works](concepts/e-invoicing.md) explains the
+signature, the chain and the two kinds of invoice in five minutes.
 
 ## Add it to your application
 
@@ -186,32 +181,20 @@ Nothing was sent to ZATCA.
 
 Wherever it runs, four things matter:
 
-- **Load the certificate and key once**, when the application starts, and reuse the signer.
-- **Keep the counter and the last hash in your database.** Every invoice contains the hash of
-  the one before it. Lock the device while you issue an invoice, and save everything in one
+- Load the certificate and key once, when the application starts, and reuse the signer.
+- Keep the counter and the last hash in your database, because every invoice contains the hash
+  of the one before it. Lock the device while you issue an invoice, and save everything in one
   transaction.
-- **Store the signed XML exactly as you got it.** Even formatting it breaks the signature.
-- **Know when to send it.** ZATCA must clear a standard (B2B) invoice before you give it to the
-  buyer. You can hand over a simplified (B2C) invoice right away, and report it within 24 hours.
-
-## Common tasks
-
-| You want to | Read |
-| --- | --- |
-| Register a device with ZATCA | [Create a CSR and private key](guides/csr.md) |
-| Report or clear invoices | [Use the ZATCA API](guides/api.md) |
-| Issue a credit note, a discount or a prepayment | [Discounts, VAT and credit notes](guides/invoice-recipes.md) |
-| Check invoices from another system | [Validate an invoice](guides/validation.md) |
-| Print the QR code on a receipt | [Read the QR code](guides/qr.md) |
-| Keep the key in an HSM or cloud KMS | [Sign with an HSM or KMS](guides/external-signing.md) |
-| Move from the sandbox to production | [Go live](guides/go-live.md) |
+- Store the signed XML exactly as you got it. Even formatting it breaks the signature.
+- ZATCA must clear a standard (B2B) invoice before you give it to the buyer. You can hand over a
+  simplified (B2C) invoice right away, and report it within 24 hours.
 
 ## Common errors
 
 {{ common_errors() }}
 
-[Fix common errors](guides/troubleshooting.md) has the rest, with the errors from building,
-validating and sending. For a ZATCA code such as `BR-KSA-98`, see
+[Fix common errors](guides/troubleshooting.md) has the errors from building, validating and
+sending. For a ZATCA code such as `BR-KSA-98`, see
 [ZATCA errors explained](https://fatoority.com/errors/).
 
 ## Questions
@@ -220,8 +203,8 @@ validating and sending. For a ZATCA code such as `BR-KSA-98`, see
 
 **Does it work offline?** Yes. Only getting credentials and sending invoices use the network.
 
-**If it passes here, will ZATCA accept it?** Usually. It checks the schema and all 257 business
-rules of ZATCA's SDK, but ZATCA has the final word. See
+**If it passes here, will ZATCA accept it?** Usually. The library checks the schema and all 257
+business rules of ZATCA's SDK, but ZATCA has the final word. See
 [what local validation proves](concepts/validation.md).
 
 **Which invoices can it create?** Standard (B2B) and simplified (B2C) tax invoices, credit notes,
@@ -265,7 +248,7 @@ debit notes and prepayments.
     **Does it run in Docker?** Yes, on an x86-64 image with glibc, such as Debian or Ubuntu. Alpine
     is not supported.
 
-    **How fast is it?** In [our benchmarks](/benchmarks/), validation was over 70 times as fast
+    **How fast is it?** In [our benchmarks](/benchmarks/), validation was over 85 times as fast
     as ZATCA's own Java SDK, and signing 3 to 4 times.
 
 === "Dart"
@@ -294,3 +277,26 @@ debit notes and prepayments.
 
 **What does it cost?** Nothing. It is open source under the MIT or Apache 2.0 license. The ZATCA
 rules inside it [keep their own terms](reference/xml-and-schemas.md#licenses).
+
+## Next
+
+<div class="fy-next" markdown>
+
+- [Send your first sandbox invoice](guides/sandbox-walkthrough.md)  
+  One complete program that you run offline, then against ZATCA's test system.
+- [Discounts, VAT and credit notes](guides/invoice-recipes.md)  
+  Short recipes, with prepayments and other VAT rates.
+- [Validate an invoice](guides/validation.md)  
+  Check your own invoices, or those of another system.
+- [Read the QR code](guides/qr.md)  
+  Get its text and draw it on a receipt.
+- [Create a CSR and private key](guides/csr.md)  
+  The first step to register a device with ZATCA.
+- [Report and clear invoices](guides/api.md)  
+  Get credentials, send invoices and read the result.
+- [Sign with an HSM or KMS](guides/external-signing.md)  
+  Keep the private key out of your application.
+- [Go live](guides/go-live.md)  
+  Move from the sandbox to production.
+
+</div>

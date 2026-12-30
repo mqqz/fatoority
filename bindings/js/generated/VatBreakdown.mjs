@@ -19,8 +19,7 @@ export class VatBreakdown {
 
     #internalConstructor(symbol, ptr, selfEdge) {
         if (symbol !== diplomatRuntime.internalConstructor) {
-            console.error("VatBreakdown is an Opaque type. You cannot call its constructor.");
-            return;
+            throw new TypeError("VatBreakdown has no public constructor; use VatBreakdown.create");
         }
         this.#ptr = ptr;
         this.#selfEdge = selfEdge;
@@ -80,7 +79,7 @@ export class VatBreakdown {
         const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
 
 
-        const result = wasm.fatoora_VatBreakdown_new(diplomatReceive.buffer, new VatCategory(category).ffiValue, rateSlice.ptr, taxableAmountSlice.ptr, taxAmountSlice.ptr, exemption instanceof TaxExemption ? exemption.ffiValue : typeError('exemption', 'TaxExemption'));
+        const result = wasm.fatoora_VatBreakdown_new(diplomatReceive.buffer, new VatCategory(category).ffiValue, rateSlice.ptr, taxableAmountSlice.ptr, taxAmountSlice.ptr, exemption instanceof TaxExemption ? exemption.ffiValue : diplomatRuntime.typeError('exemption', 'TaxExemption'));
 
         try {
             if (!diplomatReceive.resultFlag) {

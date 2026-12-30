@@ -12,7 +12,7 @@ export class InvoiceSigner {
     /** @internal */
     get ffiValue(): pointer;
     /** @internal */
-    constructor();
+    private constructor();
 
 
     static fromPem(certPem: string, keyPem: string): InvoiceSigner;
@@ -30,14 +30,20 @@ export class InvoiceSigner {
     certificate(): Certificate;
 
     /**
-     * `sign` with the host's current time (RFC 3339) for the certificate
-     * validity check; JavaScript supplies it, as WASM has no clock.
+     * `sign` at a time that you give (RFC 3339) instead of the time of the system
+     * clock. The certificate must be valid at that time, and it is the signing time in
+     * the invoice. For an application that decides with another clock, such as its
+     * database, and for tests. JavaScript's `sign` passes the time of the host,
+     * because WASM has no clock.
      */
-    signAt(invoice: FinalizedInvoice, hostTime: string): SignedInvoice;
+    signAt(invoice: FinalizedInvoice, signingTime: string): SignedInvoice;
 
     /**
-     * `sign_xml` with the host's current time (RFC 3339) for the certificate
-     * validity check; JavaScript supplies it, as WASM has no clock.
+     * `sign_xml` at a time that you give (RFC 3339) instead of the time of the system
+     * clock. The certificate must be valid at that time, and it is the signing time in
+     * the invoice. For an application that decides with another clock, such as its
+     * database, and for tests. JavaScript's `sign_xml` passes the time of the host,
+     * because WASM has no clock.
      */
-    signXmlAt(xml: string, hostTime: string): string;
+    signXmlAt(xml: string, signingTime: string): string;
 }

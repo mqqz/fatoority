@@ -6,18 +6,20 @@
 //! ```
 use anyhow::{Context, Result, bail};
 use base64ct::{Base64, Encoding};
-use clap::{Parser, Subcommand, ValueEnum};
+use clap::{
+    ArgGroup, Parser, Subcommand, ValueEnum,
+    error::{ContextKind, ContextValue},
+};
 use fatoora_core::{
     certificate::{Certificate, PublicKey},
     config::Environment,
     csr::CsrProperties,
     invoice::{
-        FinalizedInvoice, InvoiceHash, SignedInvoice, hash_xml,
+        FinalizedInvoice, InvoiceHash, SignedInvoice, compute_invoice_hash,
         validation::{
             Severity, ValidationFinding, ValidationLocation, Validator, ZatcaStage,
             ZatcaStageStatus, ZatcaValidationOptions, ZatcaValidationReport,
         },
-        xml::parse::{parse_finalized_invoice_xml, parse_signed_invoice_xml},
     },
 };
 use serde_json::json;
@@ -87,14 +89,26 @@ enum Commands {
         #[arg(long, value_enum, default_value_t = PrehashFormat::Base64, help = "Output encoding; raw writes the 32 bytes")]
         format: PrehashFormat,
     },
-    /// Show a certificate's subject, issuer, validity and ZATCA fields.
+    /// Show a certificate's subject, issuer, validity and ZATCA fields, or save it as PEM.
+    #[command(group(ArgGroup::new("source").required(true).args(["cert", "credentials"])))]
     CertInfo {
         #[arg(long, help = "Path to certificate")]
-        cert: String,
-        #[arg(long, value_enum, default_value_t = KeyFormat::Pem, help = "Certificate format")]
+        cert: Option<String>,
+        #[arg(
+            long,
+            help = "Path to ZATCA's JSON answer with credentials, to read the certificate from. The secret and the token are never printed"
+        )]
+        credentials: Option<String>,
+        #[arg(
+            long,
+            value_enum,
+            default_value_t = KeyFormat::Pem,
+            conflicts_with = "credentials",
+            help = "Certificate format"
+        )]
         cert_format: KeyFormat,
-        #[arg(long, value_enum, default_value_t = ValidationFormat::Text, help = "Output format")]
-        format: ValidationFormat,
+        #[arg(long, value_enum, default_value_t = CertificateOutput::Text, help = "Output format; pem writes the certificate itself")]
+        format: CertificateOutput,
     },
     /// Sign invoice XML with a certificate and key, or an external signature.
     Sign {
@@ -130,7 +144,7 @@ enum Commands {
         previous_invoice_hash: Option<String>,
         #[arg(
             long,
-            help = "Evaluation instant and timezone in RFC3339 format (ZATCA profile)"
+            help = "Evaluation instant in RFC3339 format; dates are read in Riyadh time (ZATCA profile)"
         )]
         evaluated_at: Option<String>,
     },
@@ -149,7 +163,10 @@ enum Commands {
         #[arg(long, help = "Path to signed invoice XML")]
         invoice: String,
     },
-    /// Compute the base64 invoice hash.
+    /// Calculate the invoice hash of a signed or unsigned invoice, for the next invoice.
+    ///
+    /// This is not a checksum of the file: the signature and the QR code are left out.
+    /// It does not check the signature or the hash inside the invoice.
     GenerateHash {
         #[arg(long, help = "Path to invoice XML")]
         invoice: String,
@@ -232,8 +249,15 @@ enum ValidationFormat {
     Json,
 }
 
+#[derive(Clone, Copy, Debug, ValueEnum)]
+enum CertificateOutput {
+    Text,
+    Json,
+    Pem,
+}
+
 fn main() -> Result<ExitCode> {
-    let cli = Cli::parse();
+    let cli = Cli::try_parse().unwrap_or_else(|error| without_values(error).exit());
 
     match cli.command {
         Commands::Csr {
@@ -291,18 +315,11 @@ fn main() -> Result<ExitCode> {
                 Base64::encode_string(&der)
             };
 
-            if let Some(path) = generated_csr {
-                std::fs::write(&path, csr_output.as_bytes())
-                    .with_context(|| format!("failed to write CSR to {path}"))?;
-            } else {
-                println!("{csr_output}");
-            }
-
-            if let Some(path) = private_key {
-                std::fs::write(&path, key_output.as_bytes())
-                    .with_context(|| format!("failed to write private key to {path}"))?;
-            } else {
-                println!("{key_output}");
+            write_or_print(generated_csr.as_deref(), &csr_output, "CSR")?;
+            match private_key {
+                Some(path) => write_private_key(&path, &key_output)
+                    .with_context(|| format!("failed to write private key to {path}"))?,
+                None => println!("{key_output}"),
             }
         }
         Commands::Sign {
@@ -331,7 +348,7 @@ fn main() -> Result<ExitCode> {
             let signer = match (cert_format, key_format) {
                 (KeyFormat::Pem, KeyFormat::Pem) => {
                     let cert_pem = std::fs::read_to_string(&cert)
-                        .with_context(|| format!("failed to read cert file {cert}"))?;
+                        .context("failed to read cert file given with --cert")?;
                     let key_pem = std::fs::read_to_string(&key)
                         .with_context(|| format!("failed to read key file {key}"))?;
                     fatoora_core::invoice::sign::InvoiceSigner::from_pem(
@@ -341,7 +358,7 @@ fn main() -> Result<ExitCode> {
                 }
                 (KeyFormat::Der, KeyFormat::Der) => {
                     let cert_der = std::fs::read(&cert)
-                        .with_context(|| format!("failed to read cert file {cert}"))?;
+                        .context("failed to read cert file given with --cert")?;
                     let key_der = std::fs::read(&key)
                         .with_context(|| format!("failed to read key file {key}"))?;
                     fatoora_core::invoice::sign::InvoiceSigner::from_der(&cert_der, &key_der)?
@@ -352,12 +369,7 @@ fn main() -> Result<ExitCode> {
             };
 
             let signed_xml = signer.sign_xml(&xml)?;
-            if let Some(path) = signed_invoice {
-                std::fs::write(&path, signed_xml.as_bytes())
-                    .with_context(|| format!("failed to write signed invoice to {path}"))?;
-            } else {
-                println!("{signed_xml}");
-            }
+            write_or_print(signed_invoice.as_deref(), &signed_xml, "signed invoice")?;
         }
         Commands::Prehash {
             invoice,
@@ -408,10 +420,16 @@ fn main() -> Result<ExitCode> {
         }
         Commands::CertInfo {
             cert,
+            credentials,
             cert_format,
             format,
         } => {
-            let certificate = read_certificate(&cert, cert_format)?;
+            let certificate = if let Some(path) = credentials {
+                read_credentials_certificate(&path)?
+            } else {
+                // clap requires one of the two.
+                read_certificate(&cert.context("--cert is required")?, cert_format)?
+            };
             print_certificate(&certificate, format);
         }
         Commands::Validate {
@@ -435,7 +453,7 @@ fn main() -> Result<ExitCode> {
         } => {
             let xml = std::fs::read_to_string(&invoice)
                 .with_context(|| format!("failed to read invoice file {invoice}"))?;
-            let qr = match parse_signed_invoice_xml(&xml) {
+            let qr = match SignedInvoice::from_xml(&xml) {
                 Ok(signed) => {
                     if fail_on_signed {
                         bail!(
@@ -445,7 +463,7 @@ fn main() -> Result<ExitCode> {
                     generate_signed_invoice_qr(&signed)?
                 }
                 Err(signed_parse_error) => {
-                    let finalized = parse_finalized_invoice_xml(&xml).with_context(|| {
+                    let finalized = FinalizedInvoice::from_xml(&xml).with_context(|| {
                         format!(
                             "failed to parse invoice XML from {invoice}; signed parse error: {signed_parse_error}"
                         )
@@ -480,14 +498,14 @@ fn main() -> Result<ExitCode> {
         Commands::QrRead { invoice } => {
             let xml = std::fs::read_to_string(&invoice)
                 .with_context(|| format!("failed to read invoice file {invoice}"))?;
-            let signed = parse_signed_invoice_xml(&xml)
+            let signed = SignedInvoice::from_xml(&xml)
                 .with_context(|| format!("failed to parse signed invoice from {invoice}"))?;
             println!("{}", signed.qr_code());
         }
         Commands::GenerateHash { invoice } => {
             let xml = std::fs::read_to_string(&invoice)
                 .with_context(|| format!("failed to read invoice file {invoice}"))?;
-            let hash = hash_xml(&xml)
+            let hash = compute_invoice_hash(&xml)
                 .with_context(|| format!("failed to hash invoice XML from {invoice}"))?;
             println!("{hash}");
         }
@@ -497,22 +515,14 @@ fn main() -> Result<ExitCode> {
         } => {
             let xml = std::fs::read_to_string(&invoice)
                 .with_context(|| format!("failed to read invoice file {invoice}"))?;
-            let signed = parse_signed_invoice_xml(&xml)
+            let signed = SignedInvoice::from_xml(&xml)
                 .with_context(|| format!("failed to parse signed invoice from {invoice}"))?;
-            let payload = json!({
-                "invoiceHash": signed.invoice_hash(),
-                "uuid": signed.uuid(),
-                "invoice": signed.to_xml_base64(),
-            });
-            let output = serde_json::to_string_pretty(&payload)
+            // The same JSON as the SDK sends, indented for reading.
+            let payload: serde_json::Value = serde_json::from_str(&signed.to_submission_json())
                 .context("failed to serialize invoice request")?;
+            let output = format!("{payload:#}");
 
-            if let Some(path) = api_request {
-                std::fs::write(&path, output.as_bytes())
-                    .with_context(|| format!("failed to write request to {path}"))?;
-            } else {
-                println!("{output}");
-            }
+            write_or_print(api_request.as_deref(), &output, "request")?;
         }
     }
 
@@ -535,6 +545,26 @@ impl ExternalSignature {
     }
 }
 
+/// The error for wrong arguments of `cert-info`, without their values: someone may paste the
+/// token or the secret there.
+fn without_values(mut error: clap::Error) -> clap::Error {
+    if std::env::args_os()
+        .nth(1)
+        .is_some_and(|command| command == "cert-info")
+    {
+        let hidden = || ContextValue::String("<value>".into());
+        if error.get(ContextKind::InvalidValue).is_some() {
+            error.insert(ContextKind::InvalidValue, hidden());
+        }
+        // An option starts with a hyphen, and helps to find the mistake.
+        if matches!(error.get(ContextKind::InvalidArg), Some(ContextValue::String(argument)) if !argument.starts_with('-'))
+        {
+            error.insert(ContextKind::InvalidArg, hidden());
+        }
+    }
+    error
+}
+
 fn read_csr_config(path: &str) -> Result<CsrProperties> {
     std::fs::read_to_string(path)
         .with_context(|| format!("failed to read CSR config from {path}"))?
@@ -542,17 +572,59 @@ fn read_csr_config(path: &str) -> Result<CsrProperties> {
         .context("failed to parse CSR config")
 }
 
+/// The errors leave out the path: someone may paste the token in its place.
 fn read_certificate(path: &str, format: KeyFormat) -> Result<Certificate> {
     let certificate = match format {
         KeyFormat::Pem => Certificate::from_pem(
-            &std::fs::read_to_string(path)
-                .with_context(|| format!("failed to read cert file {path}"))?,
+            &std::fs::read_to_string(path).context("failed to read cert file given with --cert")?,
         ),
         KeyFormat::Der => Certificate::from_der(
-            &std::fs::read(path).with_context(|| format!("failed to read cert file {path}"))?,
+            &std::fs::read(path).context("failed to read cert file given with --cert")?,
         ),
     };
-    certificate.with_context(|| format!("failed to parse certificate {path}"))
+    certificate.context("failed to parse certificate given with --cert")
+}
+
+/// The certificate in ZATCA's answer to a request for credentials, or to a renewal, which can
+/// have the fields in a `value` object. Says so if it belongs to temporary credentials.
+///
+/// The errors leave out the path too: someone may paste the credentials in its place.
+fn read_credentials_certificate(path: &str) -> Result<Certificate> {
+    const TOKEN: &str = "binarySecurityToken";
+    let json = std::fs::read_to_string(path).context("failed to read the --credentials file")?;
+    let answer: serde_json::Value =
+        serde_json::from_str(&json).context("the --credentials file is not valid JSON")?;
+    let nested = answer
+        .get("value")
+        .filter(|value| value.get(TOKEN).is_some());
+    if nested.is_some() && answer.get(TOKEN).is_some() {
+        bail!("the --credentials file has two `binarySecurityToken` fields, which could disagree");
+    }
+    let credentials = nested.unwrap_or(&answer);
+    let token = credentials
+        .get(TOKEN)
+        .and_then(|token| token.as_str())
+        .context(
+            "the --credentials file has no `binarySecurityToken`; it must be ZATCA's answer to a request for credentials",
+        )?;
+    let certificate = Certificate::from_binary_security_token(token)
+        .context("failed to read the certificate in the --credentials file")?;
+    // Also if the message is not beside the token.
+    let provisional = [Some(&answer), answer.get("value")]
+        .into_iter()
+        .flatten()
+        .any(|object| {
+            object
+                .get("dispositionMessage")
+                .and_then(|text| text.as_str())
+                == Some("NOT_COMPLIANT")
+        });
+    if provisional {
+        eprintln!(
+            "warning: this renewal answer is NOT_COMPLIANT, so it has the certificate of temporary compliance credentials. Only sign your sample invoices with it."
+        );
+    }
+    Ok(certificate)
 }
 
 fn read_public_key(path: &str, format: KeyFormat) -> Result<PublicKey> {
@@ -579,30 +651,51 @@ fn write_or_print(path: Option<&str>, output: &str, what: &str) -> Result<()> {
     Ok(())
 }
 
-fn print_certificate(certificate: &Certificate, format: ValidationFormat) {
+/// Only the owner can read the file. On Windows it has the permissions of its folder.
+fn write_private_key(path: &str, key: &str) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut options = std::fs::OpenOptions::new();
+    // Not emptied yet: a file of another user stays as it is if its permissions cannot change.
+    options.write(true).create(true).truncate(false);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let mut file = options.open(path)?;
+    if file.metadata()?.is_file() {
+        // The mode above is only for a new file.
+        #[cfg(unix)]
+        file.set_permissions(std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
+        file.set_len(0)?;
+    }
+    file.write_all(key.as_bytes())
+}
+
+fn print_certificate(certificate: &Certificate, format: CertificateOutput) {
     let standard = certificate.permits_standard_invoices();
     let simplified = certificate.permits_simplified_invoices();
+    let utc = |time: fatoora_core::Timestamp| time.to_utc_string().replace('Z', "+00:00");
+    let (not_before, not_after) = (utc(certificate.not_before()), utc(certificate.not_after()));
     match format {
-        ValidationFormat::Json => println!(
+        CertificateOutput::Pem => print!("{}", certificate.to_pem()),
+        CertificateOutput::Json => println!(
             "{}",
             json!({
                 "subject": certificate.subject(),
                 "issuer": certificate.issuer(),
                 "serial_number": certificate.serial_number(),
-                "not_before": certificate.not_before().to_rfc3339(),
-                "not_after": certificate.not_after().to_rfc3339(),
+                "not_before": not_before,
+                "not_after": not_after,
                 "vat_number": certificate.vat_number().map(|vat| vat.as_str()),
                 "invoice_types": certificate.invoice_types(),
                 "permits_standard_invoices": standard,
                 "permits_simplified_invoices": simplified,
             })
         ),
-        ValidationFormat::Text => {
+        CertificateOutput::Text => {
             println!("Subject:       {}", certificate.subject());
             println!("Issuer:        {}", certificate.issuer());
             println!("Serial number: {}", certificate.serial_number());
-            println!("Not before:    {}", certificate.not_before().to_rfc3339());
-            println!("Not after:     {}", certificate.not_after().to_rfc3339());
+            println!("Not before:    {not_before}");
+            println!("Not after:     {not_after}");
             let vat = certificate
                 .vat_number()
                 .map_or("(absent)", |vat| vat.as_str());
@@ -767,7 +860,7 @@ fn validation_input_failure(format: ValidationFormat, kind: &str, message: &str)
 
 fn print_zatca_report(report: &ZatcaValidationReport) {
     println!("Profile: {}", report.profile);
-    println!("Evaluated at: {}", report.evaluated_at.to_rfc3339());
+    println!("Evaluated at: {}", report.evaluated_at);
     for stage in &report.stages {
         println!(
             "{}: {}",

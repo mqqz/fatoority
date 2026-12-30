@@ -1,6 +1,6 @@
 ---
 title: "ZATCA API - Report and Clear Invoices{{ in_language }}"
-description: Send signed invoices to ZATCA in {{ language }}. Get credentials, report simplified invoices, clear standard ones and handle every answer.
+description: Send signed invoices to ZATCA in {{ language }}. Get credentials, report simplified invoices, clear standard ones and handle every response.
 ---
 
 # Report and clear invoices
@@ -19,10 +19,14 @@ with the certificate that belongs to your credentials.
 You do this once per device.
 
 1. [Create a CSR and private key](csr.md).
+   {% if slug != "cli" %}
+   To read the saved files again, use
+   `{{ {"c": "fatoora_csr_from_pem", "rust": "Csr::from_pem"}.get(slug, "Csr." ~ name("from_pem")) }}` and {{ api("SigningKey.from_pem", c="fatoora_signing_key_from_pem") }}.
+   {% endif %}
 2. Get a one-time password (OTP) from the Fatoora portal. In the sandbox, use the
    one in the [developer portal](https://sandbox.zatca.gov.sa/IntegrationSandbox).
-3. Exchange both for temporary credentials, send your sample invoices, and ask for
-   the final credentials:
+3. Exchange both for temporary credentials. Sign your sample invoices with the
+   certificate in them, send the samples, and ask for the final credentials:
 
 === "CLI"
 
@@ -35,8 +39,10 @@ You do this once per device.
     curl -s $API/compliance -H 'Accept-Version: V2' -H "OTP: $ZATCA_OTP" \
       --json "{\"csr\": \"$(base64 < csr.pem | tr -d '\n')\"}" > compliance.json
 
-    # 2. Send each sample invoice
-    fatoora invoice-request --invoice sample.xml --api-request request.json
+    # 2. Sign each sample invoice with the temporary certificate, and send it
+    fatoora cert-info --credentials compliance.json --format pem > compliance.pem
+    fatoora sign --invoice sample.xml --cert compliance.pem --key key.pem --signed-invoice sample-signed.xml
+    fatoora invoice-request --invoice sample-signed.xml --api-request request.json
     curl -s $API/compliance/invoices -H 'Accept-Version: V2' \
       -u "$(jq -r '.binarySecurityToken + ":" + .secret' compliance.json)" --json @request.json
 
@@ -57,8 +63,41 @@ You do this once per device.
     {{ snippet("onboarding", "onboard") }}
 
 Send one sample of each document your CSR allows: invoice, credit note and debit
-note, for simplified and for standard invoices. Keep the final token, secret and
-certificate in a secret store.
+note, for simplified and for standard invoices. Keep the key and the final token and
+secret in a secret store.
+
+## Sign with your certificate { #use-the-certificate }
+
+The token of your credentials holds your certificate, so you do not need to store it
+separately. Real invoices need the certificate of the **final** credentials:
+
+=== "CLI"
+
+    ```sh
+    fatoora cert-info --credentials credentials.json --format pem > certificate.pem
+    fatoora cert-info --cert certificate.pem # its expiry, VAT number and invoice types
+    fatoora sign --invoice invoice.xml --cert certificate.pem --key key.pem --signed-invoice signed.xml
+    ```
+
+=== "Dart"
+
+    ```dart
+    --8<-- "bindings/dart/example/api.dart:signer"
+    ```
+
+=== "Other languages"
+
+    {{ snippet("onboarding", "signer") }}
+
+A key that does not belong to the certificate is an error. If the key is in an HSM or KMS,
+[use the certificate to sign there](external-signing.md) instead of creating a signer.
+
+!!! note "The sandbox gives everyone the same final certificate"
+
+    The final certificate in the sandbox is ZATCA's public sample, not one for your key. Sign
+    with the [practice certificate and key](invoice-signing.md), which are that sample, and send
+    the invoice with the token and secret you got. In simulation and production, the
+    certificate belongs to your own key.
 
 {% if exists("guides/sandbox-walkthrough.md") %}
 The [first sandbox invoice](sandbox-walkthrough.md) walks through this step by step.
@@ -82,7 +121,8 @@ request to the sandbox.
       --json @request.json
     ```
 
-    The invoice is accepted when the answer has `"reportingStatus": "REPORTED"`.
+    The invoice is accepted when the response has `"reportingStatus": "REPORTED"`. With HTTP 409, ZATCA already
+    has it, whatever the body says. To see the status, add `-w '\n%{http_code}\n'`.
 
 === "Rust"
 
@@ -96,7 +136,7 @@ request to the sandbox.
 
 === "Python"
 
-    {{ example("api", output="Invoice reporting accepted: REPORTED") }}
+    {{ example("api", output="Invoice reporting accepted: ACCEPTED") }}
 
     In `asyncio` code, use `AsyncZatcaClient`; see
     [the asynchronous client](../reference/package.md#asynchronous-client).
@@ -105,15 +145,15 @@ request to the sandbox.
 
     {{ example("api", output="Invoice reporting accepted") }}
 
-    To limit how long a call may take, pass `{ signal: AbortSignal.timeout(30_000) }`
-    as the last argument. Send from a server: your secret must not reach a browser.
+    A call can take 60 seconds. To change that, create the client with
+    `new ZatcaClient(config, { timeoutMs: 30_000 })`. Send from a server: your secret must not reach a browser.
 
 === "C#"
 
     {{ example("api", output="Invoice reporting accepted") }}
 
     The call blocks its thread. In an `async` method, use `Task.Run`, or send a
-    [prepared request](../reference/api-client.md#http-failures-and-custom-transport)
+    [prepared request](../reference/stored-responses.md#http-failures-and-custom-transport)
     with your own `HttpClient`.
 
 === "Kotlin"
@@ -142,22 +182,54 @@ request to the sandbox.
 
 <span id="response-receipt-and-acceptance"></span>
 
-A `200` status is not enough. ZATCA can answer `200` and still reject the invoice.
-{% if slug != "cli" %}
-The `{{ "fatoora_validation_response_" if slug == "c" }}{{ name("ensure_accepted") }}` call in the example checks this for you.
-{% endif %}
+A `200` status is not enough: ZATCA can send it and still reject the invoice.
+
+```mermaid
+%%{init: {"flowchart": {"nodeSpacing": 16, "rankSpacing": 28, "padding": 10}}}%%
+flowchart TD
+  sent["ZATCA responded,<br>or not"] --> good("Accepted or<br>duplicate?")
+  good -->|Yes| store["Store the<br>response"]
+  good -->|No| refused("Rejected?")
+  refused -->|Yes| new["Fix the data,<br>issue a new<br>invoice"]
+  refused -->|No| open("No clear response,<br>HTTP 429 or 5xx?")
+  open -->|Yes| again["Send the<br>same signed<br>XML again"]
+  open -->|No| fix["Fix the cause,<br>such as the<br>credentials"]
+  classDef good stroke:#1f8a64,stroke-width:2px
+  classDef bad stroke:#e0443a,stroke-width:2px
+  classDef wait stroke:#b07a1a,stroke-width:2px
+  class store good
+  class new bad
+  class again,fix wait
+```
 
 | Result | What to do |
 | --- | --- |
-| Accepted | Store the answer with the invoice. Look at any warnings. |
-| Duplicate | ZATCA already has it. Treat it as sent. |
-| Rejected | Read the messages, fix the data, and issue a **new** invoice. |
-| No answer, a timeout or a server error | Send **the same signed XML** again later. |
+| **Accepted**{ .fy-accepted } | Store the response with the invoice. Look at any warnings. |
+| **Duplicate**{ .fy-duplicate } | ZATCA already has it. Treat it as sent. |
+| **Rejected**{ .fy-rejected } | Read the messages, fix the data, and issue a **new** invoice. |
+| **No response**{ .fy-unknown } after a timeout, or a server error | ZATCA may have the invoice. Send **the same signed XML** again later. |
 
-!!! warning "Never sign an invoice twice"
+??? note "Unusual responses"
 
-    ZATCA recognizes a repeat by its hash. Signing again changes the hash, so the
-    sale could be reported twice.
+    | Result | What to do |
+    | --- | --- |
+    | **Unknown**{ .fy-unknown } because the response has no status that you know | This is no rejection. Send **the same signed XML** again. If the response is the same, look into it. |
+    | HTTP 400 that does not clearly say that the invoice was rejected | Do **not** issue a new invoice. Keep the response and read its message. If it does not say what is wrong, ask ZATCA. |
+
+{% if slug != "cli" %}
+The `{{ "fatoora_validation_response_" if slug == "c" }}{{ name("ensure_accepted") }}` call in the example passes for an accepted invoice and for a duplicate. It
+promises nothing else: a duplicate can have any status, and an accepted one can come without the cleared invoice.
+
+The library sends each request once. `{{ "fatoora_validation_response_" if slug == "c" }}{{ name("should_resend_to_confirm") }}` {{ "and `fatoora_error_should_resend_to_confirm`" if slug == "c" else "on the response and on the error" }} {{ "tell" if slug == "c" else "tells" }} you when to send
+the same XML again: see [Send again safely](../reference/send-again.md).
+{% endif %}
+
+!!! warning "Never build or sign an invoice twice"
+
+    ZATCA recognizes a repeat by its UUID and hash. An invoice that you build again, with a new
+    UUID or time, is a different invoice, so the sale could be reported twice. If you only sign it
+    again, the hash stays the same, but the signature and the QR code change: your copy is then
+    not the document that ZATCA has. Store the signed XML and send that.
 
 ## Clear a standard invoice
 
@@ -167,7 +239,7 @@ back. **Give the buyer that version.**
 === "CLI"
 
     Send the same `request.json` to `/invoices/clearance/single` with
-    `Clearance-Status: 1`. When the answer has `"clearanceStatus": "CLEARED"`, decode the
+    `Clearance-Status: 1`. When the response has `"clearanceStatus": "CLEARED"`, decode the
     invoice:
 
     ```sh
@@ -184,14 +256,58 @@ back. **Give the buyer that version.**
 
     {{ snippet("onboarding", "clear") }}
 
-Store the cleared invoice as soon as you get it. If you send the same invoice again, ZATCA may
-answer that it is a duplicate and leave the cleared version out. Then use the one you stored.
-**Never give the buyer the XML you sent:** it does not have ZATCA's stamp.
+{% if slug != "cli" %}
+The example also checks that ZATCA returned the invoice you sent, and not another one. It returns no
+invoice if ZATCA accepted yours without sending it back.
+[The cleared invoice](../reference/cleared-invoices.md) explains what is checked, what is
+not, and what each error means.
+
+{% endif %}
+Store the cleared invoice as soon as you get it. If you send the same invoice again, you get a duplicate. That response
+normally has the cleared invoice too, but do not count on it: use the one you stored.
+**When ZATCA has cleared an invoice, never give the buyer the XML you sent:** it does not have ZATCA's stamp.
+
+### If ZATCA has disabled clearance { #clearance-disabled }
+
+{% if slug != "cli" %}**New in 0.9**{ .fy-new } {% endif %}ZATCA can disable clearance for a time. It then responds to a clearance request with HTTP 303 and a message, and
+standard invoices are reported instead.
+
+{% if slug == "cli" %}
+Read the message, because a proxy can send 303 too. ZATCA documents this one, with the spelling mistake:
+
+```json
+{ "message": "Clearance is deactiviated. Please use the /invoices/reporting/single endpoint instead." }
+```
+
+Only then send the **same** `request.json` to `/invoices/reporting/single` with `Clearance-Status: 0`. Do not
+follow the redirect with `curl -L`. The invoice is reported when the response has `"reportingStatus": "REPORTED"`.
+No invoice comes back then, and ZATCA's documents do not say what to give the buyer. Ask ZATCA.
+
+If the report gets no response, send the same request to the same endpoint again. HTTP 409 can mean that the invoice was
+already reported: read the message, and do not make a new invoice.
+{% else %}
+The library tells you, and you decide whether to report the same signed invoice:
+
+=== "Dart"
+
+    ```dart
+    --8<-- "bindings/dart/example/api.dart:clear-or-report"
+    ```
+
+=== "Other languages"
+
+    {{ snippet("onboarding", "clear-or-report") }}
+
+When you report an invoice, no invoice comes back, only a status. ZATCA's documents do not say what to give the buyer
+then, so ask ZATCA.
+[When clearance is disabled](../reference/clearance-disabled.md) explains when to use this, and what nobody could test in simulation or production yet.
+{% endif %}
 
 ## Next
 
 - [Go live](go-live.md)
+- [Renew your credentials](renewal.md)
 - [Fix common errors](troubleshooting.md)
 {% if exists("reference/api-client.md") %}
-- [API client reference](../reference/api-client.md), with renewal, timeouts and custom HTTP clients
+- [API client reference](../reference/api-client.md), with timeouts, proxies and every call
 {% endif %}

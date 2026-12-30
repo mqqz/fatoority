@@ -9,6 +9,7 @@
 
 #include "BindingError.d.h"
 #include "Bytes.d.h"
+#include "PublicKey.d.h"
 
 #include "SigningKey.d.h"
 
@@ -31,6 +32,9 @@ fatoora_SigningKey_to_pem_result fatoora_SigningKey_to_pem(const SigningKey* sel
 
 typedef struct fatoora_SigningKey_to_der_result {union {Bytes* ok; BindingError* err;}; bool is_ok;} fatoora_SigningKey_to_der_result;
 fatoora_SigningKey_to_der_result fatoora_SigningKey_to_der(const SigningKey* self);
+
+typedef struct fatoora_SigningKey_public_key_result {union {PublicKey* ok; BindingError* err;}; bool is_ok;} fatoora_SigningKey_public_key_result;
+fatoora_SigningKey_public_key_result fatoora_SigningKey_public_key(const SigningKey* self);
 
 void fatoora_SigningKey_destroy(SigningKey* self);
 

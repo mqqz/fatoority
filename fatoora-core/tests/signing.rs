@@ -1,19 +1,21 @@
 mod common;
 
 use base64ct::{Base64, Encoding};
+use fatoora_core::Timestamp;
 use fatoora_core::config::Environment;
 use fatoora_core::csr::{CsrProperties, SigningKey as CoreSigningKey};
 use fatoora_core::invoice::sign::{InvoiceSigner, SigningError};
 use k256::ecdsa::SigningKey as K256SigningKey;
 use k256::pkcs8::DecodePrivateKey;
+use sha2::Digest;
 #[path = "support/xml.rs"]
 #[allow(dead_code)]
 mod test_xml;
 use std::path::Path;
 use std::str::FromStr;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 use x509_cert::builder::{Builder, CertificateBuilder, profile};
-use x509_cert::der::Encode;
+use x509_cert::der::{Decode, Encode};
 use x509_cert::name::Name;
 use x509_cert::serial_number::SerialNumber;
 use x509_cert::spki::EncodePublicKey;
@@ -118,18 +120,25 @@ fn sign_xml_emits_signature_and_signing_time() {
     let (signer, _key) = build_test_signer();
     let invoice = common::dummy_finalized_invoice();
     let unsigned_xml = invoice.to_xml().expect("unsigned xml");
+    let before = Timestamp::now();
     let signed_xml: String = signer.sign_xml(&unsigned_xml).expect("sign xml");
     assert!(signed_xml.contains("ds:SignatureValue"));
 
     let doc = roxmltree::Document::parse(&signed_xml).unwrap();
     let signing_time = test_xml::text(&doc, "//xades:SigningTime").unwrap();
-    assert_eq!(signing_time.trim(), "2024-01-01T12:30:00");
+    // The time of signing in UTC, and not the issue time from 2024.
+    let signing_time = Timestamp::parse(&format!("{}Z", signing_time.trim())).unwrap();
+    let second = std::time::Duration::from_secs(1);
+    assert!(
+        SystemTime::from(signing_time) + second > before.into() && signing_time <= Timestamp::now(),
+        "{signing_time}"
+    );
 }
 
 #[test]
 fn invoice_hash_decodes_to_32_bytes() {
     let invoice = common::dummy_finalized_invoice();
-    let hash = invoice.hash().expect("hash");
+    let hash = invoice.compute_invoice_hash().expect("hash");
     let decoded = Base64::decode_vec(hash.as_str()).expect("decode b64");
     assert_eq!(decoded.len(), 32);
 }
@@ -138,9 +147,9 @@ fn invoice_hash_decodes_to_32_bytes() {
 fn signed_invoice_hash_matches_finalized_invoice() {
     let (signer, _key) = build_test_signer();
     let invoice = common::dummy_finalized_invoice();
-    let expected = invoice.hash().expect("hash");
+    let expected = invoice.compute_invoice_hash().expect("hash");
     let signed = invoice.sign(&signer).expect("sign invoice");
-    let actual = signed.hash().expect("hash");
+    let actual = signed.compute_invoice_hash().expect("hash");
     assert_eq!(expected, actual);
 }
 
@@ -176,6 +185,34 @@ fn build_test_signing_material() -> (CoreSigningKey, Vec<u8>, Vec<u8>) {
     let k256_key = K256SigningKey::from_pkcs8_der(&key_der).expect("key der");
     let cert_der = build_test_cert(&k256_key);
     (signer_key, key_der, cert_der)
+}
+
+#[test]
+fn a_certificate_that_states_a_default_value_signs() {
+    let (_, key_der, mut cert_der) = build_test_signing_material();
+    // `critical TRUE` becomes `critical FALSE`, which DER leaves out and some CAs write.
+    let critical = cert_der
+        .windows(3)
+        .position(|bytes| bytes == [0x01, 0x01, 0xff])
+        .expect("a critical extension");
+    cert_der[critical + 2] = 0x00;
+    let encoded_again = x509_cert::Certificate::from_der(&cert_der)
+        .unwrap()
+        .to_der()
+        .unwrap();
+    assert_ne!(encoded_again, cert_der);
+
+    let signer = InvoiceSigner::from_der(&cert_der, &key_der).unwrap();
+    let signed = common::dummy_finalized_invoice().sign(&signer).unwrap();
+    // The digest of the certificate in the XML: Base64 of the hexadecimal SHA-256 of its Base64.
+    let hash = sha2::Sha256::digest(Base64::encode_string(&cert_der));
+    let hex: String = hash.iter().map(|byte| format!("{byte:02x}")).collect();
+    assert_eq!(
+        signed.signed_properties().cert_hash(),
+        Base64::encode_string(hex.as_bytes())
+    );
+    assert!(signed.xml().contains(&Base64::encode_string(&cert_der)));
+    fatoora_core::invoice::SignedInvoice::from_xml(signed.xml()).unwrap();
 }
 
 fn build_test_signer() -> (InvoiceSigner, CoreSigningKey) {
@@ -240,6 +277,7 @@ fn malformed_signing_timestamps_fail_without_poisoning_the_signer() {
     for (from, to, label) in [
         ("2024-01-01", "2024-02-30", "issue date"),
         ("12:30:00", "25:30:00", "issue time"),
+        ("12:30:00", "12:30:60", "issue time"),
     ] {
         assert!(unsigned.contains(from));
         let error = signer
@@ -252,14 +290,13 @@ fn malformed_signing_timestamps_fail_without_poisoning_the_signer() {
         assert_eq!(details["type"], "signing_input");
     }
     let signed = signer.sign_xml(&unsigned).unwrap();
-    let malformed = signed.replace(
-        "<xades:SigningTime>2024-01-01T12:30:00</xades:SigningTime>",
-        "<xades:SigningTime>invalid</xades:SigningTime>",
-    );
+    let start = signed.find("<xades:SigningTime>").unwrap() + "<xades:SigningTime>".len();
+    let mut malformed = signed.clone();
+    malformed.replace_range(start..start + "2024-01-01T12:30:00".len(), "invalid");
     assert_ne!(signed, malformed);
     let error = signer.sign_xml(&malformed).unwrap_err();
     assert_eq!(error.kind(), fatoora_core::ErrorKind::InvalidInput);
-    // Explicit invalid signing time must not silently fall back to issue time.
+    // Explicit invalid signing time must not silently be replaced by the clock.
     assert!(error.to_string().contains("Invalid signing time"));
     assert!(signer.sign_xml(&unsigned).is_ok());
 }
@@ -289,19 +326,22 @@ fn signing_qr_overflow_preserves_error_details_and_signer_reusability() {
     ));
     assert_eq!(error.kind(), fatoora_core::ErrorKind::InvalidInput);
     let signed = signer.sign_xml(&xml).unwrap();
-    let parsed = fatoora_core::invoice::xml::parse::parse_signed_invoice_xml(&signed).unwrap();
+    let parsed = fatoora_core::invoice::SignedInvoice::from_xml(&signed).unwrap();
     assert_eq!(
-        parsed.hash().unwrap(),
-        common::dummy_finalized_invoice().hash().unwrap()
+        parsed.compute_invoice_hash().unwrap(),
+        common::dummy_finalized_invoice()
+            .compute_invoice_hash()
+            .unwrap()
     );
 }
 
 #[test]
 fn hashing_rejects_relative_namespace_uris() {
-    use fatoora_core::invoice::hash_xml;
+    use fatoora_core::invoice::compute_invoice_hash;
     // Well-formed XML can still be impossible to canonicalize. Returning a hash
     // of an empty or partial canonicalization would sign different content.
-    let error = hash_xml("<Invoice xmlns=\"relative\"><Amount>100</Amount></Invoice>").unwrap_err();
+    let error = compute_invoice_hash("<Invoice xmlns=\"relative\"><Amount>100</Amount></Invoice>")
+        .unwrap_err();
     assert!(matches!(error, SigningError::Xml(_)));
     assert_eq!(error.kind(), fatoora_core::ErrorKind::Xml);
 }
@@ -311,7 +351,7 @@ fn malformed_closing_tag_is_rejected_without_poisoning_the_signer() {
     let input = include_str!("fixtures/malformed/closing-tag.xml");
     let (signer, _) = build_test_signer();
     assert!(signer.sign_xml(input).is_err());
-    assert!(fatoora_core::invoice::hash_xml(input).is_err());
+    assert!(fatoora_core::invoice::compute_invoice_hash(input).is_err());
     assert!(
         signer
             .sign_xml(&common::dummy_finalized_invoice().to_xml().unwrap())
@@ -340,8 +380,8 @@ fn repeated_signing_preserves_bytes_and_unrelated_extension_trivia() {
     assert_ne!(hash_target, signed);
     assert_eq!(signer.sign_xml(&hash_target).unwrap(), signed);
     assert_eq!(
-        fatoora_core::invoice::hash_xml(&signed).unwrap(),
-        fatoora_core::invoice::hash_xml(&input).unwrap()
+        fatoora_core::invoice::compute_invoice_hash(&signed).unwrap(),
+        fatoora_core::invoice::compute_invoice_hash(&input).unwrap()
     );
 }
 
@@ -565,7 +605,15 @@ fn signing_rejects_output_that_exceeds_the_complete_document_limit() {
     input.insert_str(at, &comment);
     assert_eq!(input.len(), target);
     let error = signer.sign_xml(&input).unwrap_err();
-    assert!(error.to_string().contains("document byte limit"), "{error}");
+    assert!(
+        matches!(
+            error,
+            fatoora_core::invoice::sign::SigningError::TooLarge {
+                limit: fatoora_core::invoice::xml::XmlLimit::Bytes
+            }
+        ),
+        "{error}"
+    );
     assert!(
         signer
             .sign_xml(&common::dummy_finalized_invoice().to_xml().unwrap())
@@ -659,9 +707,7 @@ fn signing_document_limits_apply_before_parsing_and_after_generation() {
     let (_, key, certificate) = build_test_signing_material();
     let signer = InvoiceSigner::from_der(&certificate, &key).unwrap();
     let limit = 8 * 1024 * 1024;
-    use fatoora_core::invoice::{
-        InvoiceBuilder, InvoiceNote, InvoiceSubType, InvoiceType, VatCategory,
-    };
+    use fatoora_core::invoice::{InvoiceBuilder, InvoiceNote, InvoiceSubType, InvoiceType};
     let sample = common::dummy_finalized_invoice();
     let typed = InvoiceBuilder::new(InvoiceType::Tax(InvoiceSubType::Simplified))
         .id("INV-LARGE")
@@ -672,34 +718,29 @@ fn signing_document_limits_apply_before_parsing_and_after_generation() {
         .invoice_counter(0)
         .seller(sample.data().seller().clone())
         .payment_means(fatoora_core::invoice::PaymentMeans::new("10"))
-        .vat_category(VatCategory::Standard)
         .line_item(sample.data().line_items()[0].clone())
         .note(InvoiceNote::new("en", "x".repeat(limit)))
         .build()
         .unwrap();
-    assert!(
-        typed
-            .to_xml()
-            .unwrap_err()
-            .to_string()
-            .contains("XML output exceeds document byte limit")
-    );
-    let error = typed.sign(&signer).unwrap_err().to_string();
-    assert!(
-        error.contains("XML output exceeds document byte limit"),
-        "{error}"
-    );
-    assert!(!error.contains("XML parse error"));
+    use fatoora_core::invoice::sign::SigningError;
+    use fatoora_core::invoice::xml::{InvoiceXmlError, XmlLimit};
+    let bytes = XmlLimit::Bytes;
+    assert_eq!(bytes.max(), limit);
+    assert!(matches!(
+        typed.to_xml(),
+        Err(InvoiceXmlError::TooLarge { limit }) if limit == bytes
+    ));
+    assert!(matches!(
+        typed.sign(&signer),
+        Err(SigningError::TooLarge { limit }) if limit == bytes
+    ));
 
     // Invalid XML proves the byte boundary is checked before parser diagnostics.
     let oversized = "!".repeat(limit + 1);
-    assert!(
-        signer
-            .sign_xml(&oversized)
-            .unwrap_err()
-            .to_string()
-            .contains("XML input bytes")
-    );
+    assert!(matches!(
+        signer.sign_xml(&oversized),
+        Err(SigningError::TooLarge { limit }) if limit == bytes
+    ));
     let xml = common::dummy_finalized_invoice().to_xml().unwrap();
     let signed_size = signer.sign_xml(&xml).unwrap().len();
     let remaining = limit - signed_size + 256 - "<!---->".len();
@@ -709,8 +750,11 @@ fn signing_document_limits_apply_before_parsing_and_after_generation() {
         1,
     );
     assert!(near_limit.len() < limit);
-    let error = signer.sign_xml(&near_limit).unwrap_err().to_string();
-    assert!(error.contains("document byte limit"), "{error}");
+    // The input fits, and the signature takes it above the limit.
+    assert!(matches!(
+        signer.sign_xml(&near_limit),
+        Err(SigningError::TooLarge { limit }) if limit == bytes
+    ));
     assert!(signer.sign_xml(&xml).is_ok());
 }
 
@@ -810,33 +854,37 @@ fn signing_preserves_whitespace_padded_qr_references() {
 
 #[test]
 fn signed_hash_uses_retained_xml_and_does_not_trust_embedded_digest() {
-    use fatoora_core::invoice::{
-        hash_xml,
-        xml::parse::{parse_finalized_invoice_xml, parse_signed_invoice_xml},
-    };
+    use fatoora_core::invoice::{FinalizedInvoice, SignedInvoice, compute_invoice_hash};
     let (signer, _) = build_test_signer();
     let finalized = common::dummy_finalized_invoice();
     let emitted = finalized.to_xml().unwrap();
-    assert_eq!(finalized.hash().unwrap(), hash_xml(&emitted).unwrap());
+    assert_eq!(
+        finalized.compute_invoice_hash().unwrap(),
+        compute_invoice_hash(&emitted).unwrap()
+    );
     let signed = finalized.sign(&signer).unwrap();
-    assert_eq!(signed.hash().unwrap(), hash_xml(signed.xml()).unwrap());
-    assert_eq!(&signed.hash().unwrap(), signed.invoice_hash());
+    assert_eq!(
+        signed.compute_invoice_hash().unwrap(),
+        compute_invoice_hash(signed.xml()).unwrap()
+    );
+    assert_eq!(
+        &signed.compute_invoice_hash().unwrap(),
+        signed.invoice_hash()
+    );
 
     // A leading zero changes retained XML text without changing the numeric model.
     let changed = signed.xml().replacen("<cbc:Percent>", "<cbc:Percent>0", 1);
     assert_ne!(changed, signed.xml());
-    assert!(parse_signed_invoice_xml(&changed).is_err());
-    let model = parse_finalized_invoice_xml(&changed).unwrap();
-    let raw_hash = hash_xml(&changed).unwrap();
-    assert_ne!(model.hash().unwrap(), raw_hash);
+    assert!(SignedInvoice::from_xml(&changed).is_err());
+    let model = FinalizedInvoice::from_xml(&changed).unwrap();
+    let raw_hash = compute_invoice_hash(&changed).unwrap();
+    assert_ne!(model.compute_invoice_hash().unwrap(), raw_hash);
     assert_ne!(&raw_hash, signed.invoice_hash());
 }
 
 #[test]
 fn qr_invoice_type_matrix_preserves_embedded_payload_and_certificate_metadata() {
-    use fatoora_core::invoice::xml::parse::{
-        parse_finalized_invoice_xml, parse_signed_invoice_xml,
-    };
+    use fatoora_core::invoice::{FinalizedInvoice, SignedInvoice};
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/sdk-parity");
     let signer = InvoiceSigner::from_der(
         &std::fs::read(root.join("credentials/certificate.der")).unwrap(),
@@ -848,12 +896,12 @@ fn qr_invoice_type_matrix_preserves_embedded_payload_and_certificate_metadata() 
             let input =
                 std::fs::read_to_string(root.join(format!("cases/{subtype}-{kind}/input.xml")))
                     .unwrap();
-            let model = parse_finalized_invoice_xml(&input).unwrap();
+            let model = FinalizedInvoice::from_xml(&input).unwrap();
             let typed = model.sign(&signer).unwrap();
             for xml in [typed.xml().to_owned(), signer.sign_xml(&input).unwrap()] {
                 let doc = roxmltree::Document::parse(&xml).unwrap();
                 let embedded = test_xml::text(&doc, "//cac:AdditionalDocumentReference[cbc:ID='QR']/cac:Attachment/cbc:EmbeddedDocumentBinaryObject").unwrap();
-                let parsed = parse_signed_invoice_xml(&xml).unwrap();
+                let parsed = SignedInvoice::from_xml(&xml).unwrap();
                 assert_eq!(parsed.xml(), xml);
                 assert_eq!(parsed.qr_code(), embedded);
                 assert!(parsed.zatca_key_signature().is_some());
@@ -885,7 +933,7 @@ fn qr_invoice_type_matrix_preserves_embedded_payload_and_certificate_metadata() 
                     invalid.truncate(at);
                 }
                 let modified = xml.replace(&embedded, &Base64::encode_string(&invalid));
-                assert!(parse_signed_invoice_xml(&modified).is_err());
+                assert!(SignedInvoice::from_xml(&modified).is_err());
             }
         }
     }
@@ -893,7 +941,7 @@ fn qr_invoice_type_matrix_preserves_embedded_payload_and_certificate_metadata() 
 
 #[test]
 fn xml_signing_preserves_money_lexemes_and_rejects_qr_tampering() {
-    use fatoora_core::invoice::xml::parse::parse_signed_invoice_xml;
+    use fatoora_core::invoice::SignedInvoice;
     let (signer, _) = build_test_signer();
     let input = common::dummy_finalized_invoice().to_xml().unwrap();
     for amount in [
@@ -931,12 +979,12 @@ fn xml_signing_preserves_money_lexemes_and_rejects_qr_tampering() {
     let modified = signed
         .xml()
         .replace(signed.qr_code(), &Base64::encode_string(&raw));
-    assert!(parse_signed_invoice_xml(&modified).is_err());
+    assert!(SignedInvoice::from_xml(&modified).is_err());
 }
 
 #[test]
 fn signed_import_keeps_noncanonical_but_valid_money_spelling() {
-    use fatoora_core::invoice::xml::parse::parse_signed_invoice_xml;
+    use fatoora_core::invoice::SignedInvoice;
     let (signer, _) = build_test_signer();
     let input = common::dummy_finalized_invoice().to_xml().unwrap();
     for (payable, vat) in [("115", "15"), ("115.0", "15.0"), ("115.00", "15.00")] {
@@ -947,9 +995,45 @@ fn signed_import_keeps_noncanonical_but_valid_money_spelling() {
             )
             .replace(">15.00</cbc:TaxAmount>", &format!(">{vat}</cbc:TaxAmount>"));
         let xml = signer.sign_xml(&xml).unwrap();
-        let signed = parse_signed_invoice_xml(&xml).unwrap();
+        let signed = SignedInvoice::from_xml(&xml).unwrap();
         assert_eq!(signed.xml(), xml);
         let doc = roxmltree::Document::parse(&xml).unwrap();
         assert_eq!(signed.qr_code(), test_xml::text(&doc, "//cac:AdditionalDocumentReference[cbc:ID='QR']/cac:Attachment/cbc:EmbeddedDocumentBinaryObject").unwrap());
     }
+}
+
+#[test]
+fn riyadh_issue_time_is_the_same_in_the_invoice_and_the_qr_code() {
+    let (_, key_der, cert_der) = build_test_signing_material();
+    let signer = InvoiceSigner::from_der(&cert_der, &key_der).expect("signer");
+    use fatoora_core::invoice::{InvoiceBuilder, InvoiceSubType, InvoiceType};
+    let sample = common::dummy_finalized_invoice();
+    let signed = InvoiceBuilder::new(InvoiceType::Tax(InvoiceSubType::Simplified))
+        .id("INV-MIDNIGHT")
+        .uuid("8e6000cf-1a98-4174-b3e7-b5d5954bc10d".parse().unwrap())
+        .issue_datetime("2026-03-01T00:30:00".parse().unwrap())
+        .currency("SAR".parse().unwrap())
+        .previous_invoice_hash(sample.data().previous_invoice_hash().clone())
+        .invoice_counter(1)
+        .seller(sample.data().seller().clone())
+        .payment_means(fatoora_core::invoice::PaymentMeans::new("10"))
+        .line_item(sample.data().line_items()[0].clone())
+        .build()
+        .unwrap()
+        .sign(&signer)
+        .expect("sign invoice");
+    assert!(
+        signed
+            .xml()
+            .contains("<cbc:IssueDate>2026-03-01</cbc:IssueDate>")
+    );
+    assert!(
+        signed
+            .xml()
+            .contains("<cbc:IssueTime>00:30:00</cbc:IssueTime>")
+    );
+    // Tag 3, 19 bytes: a `Z` would make it 20.
+    let qr = Base64::decode_vec(signed.qr_code()).unwrap();
+    let expected = b"\x03\x132026-03-01T00:30:00";
+    assert!(qr.windows(expected.len()).any(|bytes| bytes == expected));
 }

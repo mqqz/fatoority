@@ -15,6 +15,7 @@
 #include "Adjustment.hpp"
 #include "AllowanceCharge.hpp"
 #include "BindingError.hpp"
+#include "ChainPosition.hpp"
 #include "FinalizedInvoice.hpp"
 #include "InvoiceLineItem.hpp"
 #include "InvoiceSubType.hpp"
@@ -111,6 +112,9 @@ namespace capi {
 
     typedef struct fatoora_InvoiceBuilder_set_invoice_counter_result {union { _native::capi::BindingError* err;}; bool is_ok;} fatoora_InvoiceBuilder_set_invoice_counter_result;
     fatoora_InvoiceBuilder_set_invoice_counter_result fatoora_InvoiceBuilder_set_invoice_counter(_native::capi::InvoiceBuilder* self, uint64_t value);
+
+    typedef struct fatoora_InvoiceBuilder_set_chain_position_result {union { _native::capi::BindingError* err;}; bool is_ok;} fatoora_InvoiceBuilder_set_chain_position_result;
+    fatoora_InvoiceBuilder_set_chain_position_result fatoora_InvoiceBuilder_set_chain_position(_native::capi::InvoiceBuilder* self, const _native::capi::ChainPosition* value);
 
     typedef struct fatoora_InvoiceBuilder_set_vat_category_result {union { _native::capi::BindingError* err;}; bool is_ok;} fatoora_InvoiceBuilder_set_vat_category_result;
     fatoora_InvoiceBuilder_set_vat_category_result fatoora_InvoiceBuilder_set_vat_category(_native::capi::InvoiceBuilder* self, _native::capi::VatCategory value);
@@ -317,6 +321,12 @@ inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::Bindin
 inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>> _native::InvoiceBuilder::set_invoice_counter(uint64_t value) {
     auto result = _native::capi::fatoora_InvoiceBuilder_set_invoice_counter(this->AsFFI(),
         value);
+    return result.is_ok ? _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::monostate>()) : _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
+}
+
+inline _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>> _native::InvoiceBuilder::set_chain_position(const _native::ChainPosition& value) {
+    auto result = _native::capi::fatoora_InvoiceBuilder_set_chain_position(this->AsFFI(),
+        value.AsFFI());
     return result.is_ok ? _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>>(_native::diplomat::Ok<std::monostate>()) : _native::diplomat::result<std::monostate, std::unique_ptr<_native::BindingError>>(_native::diplomat::Err<std::unique_ptr<_native::BindingError>>(std::unique_ptr<_native::BindingError>(_native::BindingError::FromFFI(result.err))));
 }
 

@@ -1,10 +1,12 @@
 //! Typed builder inputs, typed `InvoiceData` / signed getters and typed party constructors.
 mod common;
 
+use fatoora_core::Timestamp;
 use fatoora_core::invoice::{
-    Address, Buyer, CountryCode, CurrencyCode, InvoiceBuilder, InvoiceDate, InvoiceError,
-    InvoiceField, InvoiceHash, InvoiceSubType, InvoiceTime, InvoiceTimestamp, InvoiceType,
-    InvoiceUuid, LineItem, OriginalInvoiceRef, OtherId, Seller, ValidationKind, VatCategory, VatId,
+    Address, Buyer, CountryCode, CurrencyCode, InvoiceBuilder, InvoiceData, InvoiceDate,
+    InvoiceError, InvoiceField, InvoiceHash, InvoiceSubType, InvoiceTime, InvoiceType, InvoiceUuid,
+    IssueTimestamp, LineItem, OriginalInvoiceRef, OtherId, Seller, ValidationKind, VatCategory,
+    VatId,
 };
 
 const UUID: &str = "8e6000cf-1a98-4174-b3e7-b5d5954bc10d";
@@ -48,13 +50,12 @@ fn typed_builder() -> InvoiceBuilder {
     InvoiceBuilder::new(InvoiceType::Tax(InvoiceSubType::Simplified))
         .id("INV-1")
         .uuid(InvoiceUuid::parse(UUID).unwrap())
-        .issue_datetime(InvoiceTimestamp::parse("2024-01-01T12:30:00Z").unwrap())
+        .issue_datetime("2024-01-01T12:30:00Z".parse().unwrap())
         .currency(CurrencyCode::parse("sar").unwrap())
         .previous_invoice_hash(InvoiceHash::parse(HASH).unwrap())
         .invoice_counter(1)
         .seller(seller())
         .payment_means(fatoora_core::invoice::PaymentMeans::new("10"))
-        .vat_category(VatCategory::Standard)
         .line_item(line())
 }
 
@@ -65,7 +66,7 @@ fn typed_builder_inputs_flow_to_typed_getters() {
     assert_eq!(data.uuid(), &InvoiceUuid::parse(UUID).unwrap());
     assert_eq!(
         data.issue_datetime(),
-        &InvoiceTimestamp::parse("2024-01-01T12:30:00Z").unwrap()
+        &IssueTimestamp::parse("2024-01-01T12:30:00Z").unwrap()
     );
     assert_eq!(data.currency().as_str(), "SAR");
     assert_eq!(
@@ -90,11 +91,11 @@ fn imported_ast_issue_time_keeps_its_representation() {
         .to_xml()
         .unwrap()
         .replace("12:30:00Z", "15:30:00");
-    let parsed = fatoora_core::invoice::xml::parse::parse_finalized_invoice_xml(&xml).unwrap();
+    let parsed = fatoora_core::invoice::FinalizedInvoice::from_xml(&xml).unwrap();
     assert_eq!(parsed.data().issue_time().as_str(), "15:30:00");
     assert_eq!(parsed.data().issue_date().as_str(), "2024-01-01");
     assert_eq!(
-        parsed.data().issue_datetime().as_str(),
+        parsed.data().issue_datetime().timestamp().to_utc_string(),
         "2024-01-01T12:30:00Z"
     );
 }
@@ -105,7 +106,6 @@ fn builder_reports_unset_typed_fields_as_missing() {
         .id("INV-1")
         .invoice_counter(1)
         .seller(seller())
-        .vat_category(VatCategory::Standard)
         .line_item(line())
         .build()
         .unwrap_err();
@@ -159,11 +159,11 @@ fn invoice_time_parses_through_every_conversion() {
 #[test]
 fn typed_newtypes_reject_invalid_input() {
     assert!(matches!(
-        InvoiceTimestamp::try_from("2024-01-01T12:30:00"),
+        IssueTimestamp::try_from("2024-01-01T12:30"),
         Err(InvoiceError::InvalidTimestamp(_))
     ));
     assert!(matches!(
-        "2024-13-01T00:00:00Z".parse::<InvoiceTimestamp>(),
+        "2024-13-01T00:00:00Z".parse::<IssueTimestamp>(),
         Err(InvoiceError::InvalidTimestamp(_))
     ));
     assert!(matches!(
@@ -228,19 +228,179 @@ fn signed_getters_return_typed_values() {
         .unwrap();
     assert_eq!(signed.uuid(), &InvoiceUuid::parse(UUID).unwrap());
     let hash: &InvoiceHash = signed.invoice_hash();
-    assert_eq!(hash, &signed.hash().unwrap());
+    assert_eq!(hash, &signed.compute_invoice_hash().unwrap());
     assert_eq!(signed.signed_properties().invoice_hash(), hash);
 
-    let signing_time: &InvoiceTimestamp = signed.signed_properties().signing_time();
-    assert_eq!(signing_time.as_str(), "2024-01-01T12:30:00Z");
-    // The XAdES element keeps its zone-less form.
+    let signing_time: Timestamp = signed.signed_properties().signing_time();
+    // The XAdES element has the zone-less form.
+    let stated = signing_time.to_utc_string();
+    let stated = stated.strip_suffix('Z').unwrap();
     assert!(
         signed
             .xml()
-            .contains("<xades:SigningTime>2024-01-01T12:30:00</xades:SigningTime>")
+            .contains(&format!("<xades:SigningTime>{stated}</xades:SigningTime>"))
     );
 
-    let parsed = fatoora_core::invoice::xml::parse::parse_signed_invoice_xml(signed.xml()).unwrap();
+    let parsed = fatoora_core::invoice::SignedInvoice::from_xml(signed.xml()).unwrap();
     assert_eq!(parsed.signed_properties().signing_time(), signing_time);
     assert_eq!(parsed.invoice_hash(), hash);
+}
+
+#[test]
+fn riyadh_issue_time_keeps_the_local_date_through_xml_and_import() {
+    for (issued_at, date, time, utc) in [
+        (
+            "2026-03-01T00:30:00",
+            "2026-03-01",
+            "00:30:00",
+            "2026-02-28T21:30:00Z",
+        ),
+        (
+            "2026-03-01T02:59:59",
+            "2026-03-01",
+            "02:59:59",
+            "2026-02-28T23:59:59Z",
+        ),
+        (
+            "2026-03-01T03:00:00",
+            "2026-03-01",
+            "03:00:00",
+            "2026-03-01T00:00:00Z",
+        ),
+        (
+            "2026-01-01T01:30:00",
+            "2026-01-01",
+            "01:30:00",
+            "2025-12-31T22:30:00Z",
+        ),
+        (
+            "2026-02-28T21:30:00Z",
+            "2026-02-28",
+            "21:30:00Z",
+            "2026-02-28T21:30:00Z",
+        ),
+    ] {
+        let invoice = typed_builder()
+            .issue_datetime(issued_at.parse().unwrap())
+            .build()
+            .unwrap();
+        let xml = invoice.to_xml().unwrap();
+        assert!(xml.contains(&format!("<cbc:IssueDate>{date}</cbc:IssueDate>")));
+        assert!(xml.contains(&format!("<cbc:IssueTime>{time}</cbc:IssueTime>")));
+        let parsed = fatoora_core::invoice::FinalizedInvoice::from_xml(&xml).unwrap();
+        for data in [invoice.data(), parsed.data()] {
+            assert_eq!(data.issue_date().as_str(), date);
+            assert_eq!(data.issue_time().as_str(), time);
+            assert_eq!(data.issue_datetime().timestamp().to_utc_string(), utc);
+            assert_eq!(data.issue_datetime(), &issued_at.parse().unwrap());
+        }
+    }
+}
+
+/// An invoice from XML gives the builder the date and time that it states, also for 24:00:00,
+/// which `issue_datetime` does not take as text.
+#[test]
+fn the_issue_time_of_an_invoice_builds_another_with_the_same_date() {
+    let xml = typed_builder()
+        .issue_datetime("2026-03-01T00:30:00".parse().unwrap())
+        .build()
+        .unwrap()
+        .to_xml()
+        .unwrap();
+    for (date, time, text) in [
+        ("2026-03-01", "00:30:00", "2026-03-01T00:30:00+03:00"),
+        ("2026-02-28", "21:30:00Z", "2026-02-28T21:30:00Z"),
+        ("2026-02-28", "24:00:00", "2026-03-01T00:00:00+03:00"),
+        ("2026-02-28", "24:00:00Z", "2026-03-01T00:00:00Z"),
+    ] {
+        let xml = xml
+            .replace(
+                "<cbc:IssueDate>2026-03-01<",
+                &format!("<cbc:IssueDate>{date}<"),
+            )
+            .replace(
+                "<cbc:IssueTime>00:30:00<",
+                &format!("<cbc:IssueTime>{time}<"),
+            );
+        let parsed = fatoora_core::invoice::FinalizedInvoice::from_xml(&xml).unwrap();
+        let issued = parsed.data().issue_datetime();
+        assert_eq!(issued.to_string(), text);
+        let same_moment: IssueTimestamp = text.parse().unwrap();
+        assert_eq!(same_moment.timestamp(), issued.timestamp());
+        assert_eq!(&same_moment == issued, !time.starts_with("24"));
+
+        let copy = typed_builder()
+            .issue_datetime(issued.clone())
+            .build()
+            .unwrap();
+        assert_eq!(copy.data().issue_date().as_str(), date);
+        assert_eq!(copy.data().issue_time().as_str(), time);
+
+        let json = serde_json::to_string(parsed.data()).unwrap();
+        let stored: InvoiceData = serde_json::from_str(&json).unwrap();
+        assert_eq!(stored.issue_datetime(), issued);
+        assert_eq!(serde_json::to_string(&stored).unwrap(), json);
+    }
+}
+
+#[test]
+fn the_last_issue_time_set_wins() {
+    let utc = IssueTimestamp::parse("2024-01-01T12:30:00Z").unwrap();
+    let riyadh = IssueTimestamp::parse("2024-01-01T00:30:00").unwrap();
+    let invoice = typed_builder()
+        .issue_datetime(riyadh)
+        .issue_datetime(utc)
+        .build()
+        .unwrap();
+    assert_eq!(invoice.data().issue_time().as_str(), "12:30:00Z");
+}
+
+#[test]
+fn issue_timestamp_accepts_riyadh_time_and_utc_only() {
+    let riyadh = IssueTimestamp::parse(" 2026-03-01T00:30:00 ").unwrap();
+    assert_eq!(riyadh.timestamp().to_utc_string(), "2026-02-28T21:30:00Z");
+    assert_eq!(
+        IssueTimestamp::try_from("2026-03-01T00:30:00").unwrap(),
+        riyadh
+    );
+    assert_eq!(
+        IssueTimestamp::try_from(String::from("2026-03-01T00:30:00")).unwrap(),
+        riyadh
+    );
+    assert_eq!(
+        IssueTimestamp::parse("2026-03-01T00:30:00+03:00").unwrap(),
+        riyadh
+    );
+    // The same moment, but the invoice states another clock.
+    assert_ne!(
+        IssueTimestamp::parse("2026-02-28T21:30:00Z").unwrap(),
+        riyadh
+    );
+    for invalid in [
+        "2026-03-01T00:30:00+02:00",
+        "2026-03-01T00:30:00+03:00Z",
+        "2026-03-01T00:30:00Z+03:00",
+        "2026-03-01T00:30:00.5",
+        "2026-03-01 00:30:00",
+        "2026-03-01t00:30:00Z",
+        "2026-3-1T00:30:00",
+        "2026-03-01T00:30:60",
+        "2026-03-01T24:00:00",
+        "2026-03-01T00:30Z",
+        "2026-02-30T00:30:00",
+        "2026-02-30T00:30:00Z",
+        // In UTC this is in the year before 0.
+        "0000-01-01T02:59:59",
+        "٢٠٢٦-٠١",
+        "2026-03-01",
+        "",
+    ] {
+        assert!(
+            matches!(
+                IssueTimestamp::parse(invalid),
+                Err(InvoiceError::InvalidTimestamp(value)) if value == invalid
+            ),
+            "{invalid}"
+        );
+    }
 }

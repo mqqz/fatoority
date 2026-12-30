@@ -61,8 +61,9 @@ fn credentials_issue_renew_and_recover_from_gateway_errors() {
     });
     let mut renewal = Vec::new();
     for (otp, status, body) in [
-        ("direct", 200, json!({"requestID":88,"binarySecurityToken":"new-token","secret":"new-secret"}).to_string()),
-        ("wrapped", 428, json!({"value":{"requestID":88,"binarySecurityToken":"new-token","secret":"new-secret"}}).to_string()),
+        ("direct", 200, json!({"requestID":88,"dispositionMessage":"ISSUED","binarySecurityToken":"new-token","secret":"new-secret"}).to_string()),
+        ("wrapped", 428, json!({"value":{"requestID":88,"dispositionMessage":"NOT_COMPLIANT","binarySecurityToken":"new-token","secret":"new-secret"}}).to_string()),
+        ("contradictory", 200, json!({"requestID":88,"dispositionMessage":"NOT_COMPLIANT","binarySecurityToken":"new-token","secret":"new-secret"}).to_string()),
         ("unauthorized", 401, "expired credential".into()),
         ("unavailable", 503, "maintenance".into()),
         ("malformed", 200, "{broken".into()),
@@ -85,7 +86,7 @@ fn credentials_issue_renew_and_recover_from_gateway_errors() {
             "--nocapture",
         ])
         .env("FATOORA_CREDENTIAL_CHILD", "1")
-        .env("FATOORA_ZATCA_BASE_URL", server.base_url())
+        .env("FATOORA_CONTRACT_ENDPOINT", server.base_url())
         .output()
         .unwrap();
     assert!(
@@ -94,17 +95,20 @@ fn credentials_issue_renew_and_recover_from_gateway_errors() {
         String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr)
     );
-    issuance.assert_hits(1);
-    production.assert_hits(1);
+    issuance.assert_calls(1);
+    production.assert_calls(1);
     for mock in renewal {
-        mock.assert_hits(1);
+        mock.assert_calls(1);
     }
-    unexpected.assert_hits(0);
+    unexpected.assert_calls(0);
 }
 
 fn exercise_client() {
     let config = ok(Config::new(Environment::Simulation));
-    let client = ok(ZatcaClient::new(&config));
+    let endpoint = std::env::var("FATOORA_CONTRACT_ENDPOINT").expect("parent supplies endpoint");
+    let mut builder = ZatcaClientBuilder::new(&config);
+    ok(builder.set_endpoint(endpoint.as_bytes()));
+    let client = ok(builder.build());
     let csr = csr();
     let compliance = ok(client.request_compliance_csid(&csr, b"123456"));
     assert_eq!(compliance.env().ok(), Some(Environment::Simulation));
@@ -127,7 +131,8 @@ fn exercise_client() {
     for (otp, expected_type) in [
         (b"unauthorized".as_slice(), "api_unauthorized"),
         (b"unavailable", "api_server"),
-        (b"malformed", "invalid_response"),
+        (b"malformed", "api_renewal_response"),
+        (b"contradictory", "api_renewal_response"),
     ] {
         let error = client
             .renew_csid(&production, &csr, otp, Some(b"ar"))
@@ -137,13 +142,17 @@ fn exercise_client() {
             error.code(),
             match otp {
                 b"unauthorized" => 8,
-                b"malformed" => 3,
+                b"malformed" | b"contradictory" => 3,
                 _ => 10,
             }
         );
         let details: serde_json::Value =
             serde_json::from_str(&written(|out| error.details_json(out))).unwrap();
         assert_eq!(details["type"], expected_type);
+        assert!(!details.to_string().contains("new-secret"));
+        if otp == b"contradictory" {
+            assert_eq!(details["reason"], "unexpected_disposition");
+        }
         if otp == b"unauthorized" {
             assert_eq!(details["response"]["status"], 401);
             assert_eq!(details["response"]["message"], "expired credential");
@@ -154,17 +163,42 @@ fn exercise_client() {
         }
     }
     for otp in [b"direct".as_slice(), b"wrapped"] {
-        let renewed = ok(client.renew_csid(&production, &csr, otp, Some(b"ar")));
-        assert_eq!(renewed.env().ok(), Some(Environment::Simulation));
-        assert_eq!(
-            optional_written(|out| renewed.request_id(out)).unwrap(),
-            "88"
-        );
-        assert_eq!(
-            written(|out| ok(renewed.binary_security_token(out))),
-            "new-token"
-        );
-        assert_eq!(written(|out| ok(renewed.secret(out))), "new-secret");
+        // HTTP 428 credentials still need compliance checks; HTTP 200 ones are final.
+        let outcome = ok(client.renew_csid(&production, &csr, otp, Some(b"ar")));
+        let compliance = ok(outcome.compliance_csid());
+        let renewed = ok(outcome.production_csid());
+        drop(outcome);
+        assert_eq!(compliance.is_some(), otp == b"wrapped");
+        assert_eq!(renewed.is_some(), otp == b"direct");
+        if let Some(credentials) = compliance {
+            assert_eq!(credentials.env().ok(), Some(Environment::Simulation));
+            assert_eq!(
+                optional_written(|out| credentials.request_id(out)).unwrap(),
+                "88"
+            );
+            assert_eq!(
+                written(|out| ok(credentials.binary_security_token(out))),
+                "new-token"
+            );
+            assert_eq!(written(|out| ok(credentials.secret(out))), "new-secret");
+            let promotion = ok(client.prepare_request_production_csid(&credentials));
+            assert_eq!(
+                ok(promotion.body()).as_slice(),
+                br#"{"compliance_request_id":"88"}"#
+            );
+        }
+        if let Some(credentials) = renewed {
+            assert_eq!(credentials.env().ok(), Some(Environment::Simulation));
+            assert_eq!(
+                optional_written(|out| credentials.request_id(out)).unwrap(),
+                "88"
+            );
+            assert_eq!(
+                written(|out| ok(credentials.binary_security_token(out))),
+                "new-token"
+            );
+            assert_eq!(written(|out| ok(credentials.secret(out))), "new-secret");
+        }
     }
     // Renewal returns a new credential; neither errors nor success mutate its input.
     assert_eq!(
@@ -210,6 +244,6 @@ fn exercise_client() {
             .err()
             .unwrap()
             .code(),
-        9
+        1
     );
 }

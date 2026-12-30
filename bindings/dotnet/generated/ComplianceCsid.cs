@@ -63,6 +63,7 @@ public partial class ComplianceCsid: IDisposable
     /// </returns>
     public static ComplianceCsid Create(ZatcaEnvironment environment, string? requestId, string token, string secret)
     {
+        if (!Enum.IsDefined(environment)) throw new ArgumentOutOfRangeException(nameof(environment));
         unsafe
         {
             if (token == null) throw new ArgumentNullException(nameof(token));
@@ -80,6 +81,40 @@ public partial class ComplianceCsid: IDisposable
                     throw FatooraException.FromNative(new BindingError(result.Err));
                 }
                 return new ComplianceCsid(result.Ok);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Decode the response to a request for compliance credentials, for example one stored before
+    /// a restart, with <see cref="ZatcaHttpResponse.Create"/>. <paramref name="environment"/> is the one the
+    /// request went to: the response does not say it. The body has the token and secret, so protect it like
+    /// the credentials. If the part with them is missing, this throws a <see cref="NetworkException"/>.
+    /// </summary>
+    /// <exception cref="FatooraException"></exception>
+    /// <returns>
+    /// A <c>ComplianceCsid</c> allocated on Rust side.
+    /// </returns>
+    public static ComplianceCsid DecodeResponse(ZatcaEnvironment environment, ZatcaHttpResponse response)
+    {
+        if (!Enum.IsDefined(environment)) throw new ArgumentOutOfRangeException(nameof(environment));
+        unsafe
+        {
+            if (response == null) throw new ArgumentNullException(nameof(response));
+            BorrowLease<Raw.ZatcaHttpResponse>? responseLease = null;
+            try
+            {
+                responseLease = response._diplomatHandle.Lease(BorrowKind.Shared);
+                var result = Raw.ComplianceCsid.DecodeResponse(environment, responseLease!.Ptr);
+                if (!result.IsOk)
+                {
+                    throw FatooraException.FromNative(new BindingError(result.Err));
+                }
+                return new ComplianceCsid(result.Ok);
+            }
+            finally
+            {
+                responseLease?.Release();
             }
         }
     }
@@ -207,6 +242,32 @@ public partial class ComplianceCsid: IDisposable
                 {
                     selfLease?.Release();
                 }
+            }
+        }
+    }
+
+    /// <exception cref="FatooraException"></exception>
+    /// <returns>
+    /// A <c>Certificate</c> allocated on Rust side.
+    /// </returns>
+    public Certificate Certificate()
+    {
+        unsafe
+        {
+            BorrowLease<Raw.ComplianceCsid>? selfLease = null;
+            try
+            {
+                selfLease = _diplomatHandle.Lease(BorrowKind.Shared);
+                var result = Raw.ComplianceCsid.Certificate(selfLease!.Ptr);
+                if (!result.IsOk)
+                {
+                    throw FatooraException.FromNative(new BindingError(result.Err));
+                }
+                return new Certificate(result.Ok);
+            }
+            finally
+            {
+                selfLease?.Release();
             }
         }
     }

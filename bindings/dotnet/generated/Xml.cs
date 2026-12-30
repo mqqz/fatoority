@@ -91,19 +91,56 @@ public partial class Xml: IDisposable
 
     /// <exception cref="FatooraException"></exception>
     /// <returns>
+    /// A <c>PendingXmlSignature</c> allocated on Rust side.
+    /// </returns>
+    private static PendingXmlSignature BeginSigningAtText(string xml, Certificate certificate, string signingTime)
+    {
+        unsafe
+        {
+            if (xml == null) throw new ArgumentNullException(nameof(xml));
+            if (certificate == null) throw new ArgumentNullException(nameof(certificate));
+            if (signingTime == null) throw new ArgumentNullException(nameof(signingTime));
+            byte[] xmlBytes = Diplomat.Utf8.Clone(xml);
+            byte[] signingTimeBytes = Diplomat.Utf8.Clone(signingTime);
+            BorrowLease<Raw.Certificate>? certificateLease = null;
+            try
+            {
+                certificateLease = certificate._diplomatHandle.Lease(BorrowKind.Shared);
+                fixed (byte* xmlPtr = xmlBytes)
+                fixed (byte* signingTimePtr = signingTimeBytes)
+                {
+                    var result = Raw.Xml.BeginSigningAt(new DiplomatSliceU8 { Ptr = xmlPtr, Len = (nuint)xmlBytes.Length }, certificateLease!.Ptr, new DiplomatSliceU8 { Ptr = signingTimePtr, Len = (nuint)signingTimeBytes.Length });
+                    if (!result.IsOk)
+                    {
+                        throw FatooraException.FromNative(new BindingError(result.Err));
+                    }
+                    return new PendingXmlSignature(result.Ok);
+                }
+            }
+            finally
+            {
+                certificateLease?.Release();
+            }
+        }
+    }
+
+    /// <exception cref="FatooraException"></exception>
+    /// <returns>
     /// A <c>ZatcaValidationReport</c> allocated on Rust side.
     /// </returns>
-    public static ZatcaValidationReport ValidateZatca(string xml, string? optionsJson)
+    private static ZatcaValidationReport ValidateZatcaWithPreviousInvoiceHash(string xml, string? previousInvoiceHash, string? evaluatedAt)
     {
         unsafe
         {
             if (xml == null) throw new ArgumentNullException(nameof(xml));
             byte[] xmlBytes = Diplomat.Utf8.Clone(xml);
-            byte[]? optionsJsonBytes = optionsJson == null ? null : Diplomat.Utf8.Clone(optionsJson);
+            byte[]? previousInvoiceHashBytes = previousInvoiceHash == null ? null : Diplomat.Utf8.Clone(previousInvoiceHash);
+            byte[]? evaluatedAtBytes = evaluatedAt == null ? null : Diplomat.Utf8.Clone(evaluatedAt);
             fixed (byte* xmlPtr = xmlBytes)
-            fixed (byte* optionsJsonPtr = optionsJsonBytes)
+            fixed (byte* previousInvoiceHashPtr = previousInvoiceHashBytes)
+            fixed (byte* evaluatedAtPtr = evaluatedAtBytes)
             {
-                var result = Raw.Xml.ValidateZatca(new DiplomatSliceU8 { Ptr = xmlPtr, Len = (nuint)xmlBytes.Length }, optionsJson == null ? DiplomatOptionSliceU8.None : DiplomatOptionSliceU8.Some(new DiplomatSliceU8 { Ptr = optionsJsonPtr, Len = (nuint)optionsJsonBytes!.Length }));
+                var result = Raw.Xml.ValidateZatcaWithPreviousInvoiceHash(new DiplomatSliceU8 { Ptr = xmlPtr, Len = (nuint)xmlBytes.Length }, previousInvoiceHash == null ? DiplomatOptionSliceU8.None : DiplomatOptionSliceU8.Some(new DiplomatSliceU8 { Ptr = previousInvoiceHashPtr, Len = (nuint)previousInvoiceHashBytes!.Length }), evaluatedAt == null ? DiplomatOptionSliceU8.None : DiplomatOptionSliceU8.Some(new DiplomatSliceU8 { Ptr = evaluatedAtPtr, Len = (nuint)evaluatedAtBytes!.Length }));
                 if (!result.IsOk)
                 {
                     throw FatooraException.FromNative(new BindingError(result.Err));
@@ -133,6 +170,34 @@ public partial class Xml: IDisposable
     }
 
     /// <exception cref="FatooraException"></exception>
+    public static string ComputeInvoiceHash(string xml)
+    {
+        unsafe
+        {
+            if (xml == null) throw new ArgumentNullException(nameof(xml));
+            byte[] xmlBytes = Diplomat.Utf8.Clone(xml);
+            fixed (byte* xmlPtr = xmlBytes)
+            {
+                DiplomatWrite writeable = new DiplomatWrite();
+                try
+                {
+                    var result = Raw.Xml.ComputeInvoiceHash(new DiplomatSliceU8 { Ptr = xmlPtr, Len = (nuint)xmlBytes.Length }, &writeable);
+                    if (!result.IsOk)
+                    {
+                        throw FatooraException.FromNative(new BindingError(result.Err));
+                    }
+                    return writeable.ToUnicode();
+                }
+                finally
+                {
+                    writeable.Dispose();
+                }
+            }
+        }
+    }
+
+    /// <exception cref="FatooraException"></exception>
+    [Obsolete("Renamed to ComputeInvoiceHash.")]
     public static string Hash(string xml)
     {
         unsafe

@@ -1,24 +1,10 @@
 mod common;
 use fatoora_core::{
     Decimal,
-    invoice::{validation::Validator, xml::parse::parse_finalized_invoice_xml as parse, *},
+    invoice::{validation::Validator, *},
 };
 fn d(s: &str) -> Decimal {
     s.parse().unwrap()
-}
-/// Adds a finalized entry through `allowance`/`charge` according to its kind.
-trait AddEntry {
-    fn entry(self, entry: AllowanceCharge) -> Self;
-}
-impl AddEntry for InvoiceBuilder {
-    fn entry(self, entry: AllowanceCharge) -> Self {
-        let kind = entry.kind();
-        let adjustment = DocumentAdjustment::from(entry);
-        match kind {
-            AdjustmentKind::Allowance => self.allowance(adjustment),
-            AdjustmentKind::Charge => self.charge(adjustment),
-        }
-    }
 }
 fn builder() -> InvoiceBuilder {
     let invoice = common::dummy_finalized_invoice();
@@ -31,7 +17,6 @@ fn builder() -> InvoiceBuilder {
         .invoice_counter(1)
         .seller(invoice.data().seller().clone())
         .payment_means(fatoora_core::invoice::PaymentMeans::new("10"))
-        .vat_category(VatCategory::Standard)
 }
 fn line(category: VatCategory) -> LineItem {
     LineItem::new(
@@ -49,10 +34,10 @@ fn line(category: VatCategory) -> LineItem {
     .unwrap()
 }
 fn roundtrip(xml: &str) -> FinalizedInvoice {
-    let first = parse(xml).unwrap();
+    let first = FinalizedInvoice::from_xml(xml).unwrap();
     let regenerated = first.to_xml().unwrap();
     Validator::new().validate_xml(&regenerated).unwrap();
-    let second = parse(&regenerated).unwrap();
+    let second = FinalizedInvoice::from_xml(&regenerated).unwrap();
     assert_eq!(first, second);
     second
 }
@@ -98,19 +83,23 @@ fn buyers_preserve_identifiers_address_and_optional_fields() {
     );
     let xml = standard.to_xml().unwrap();
     assert!(
-        parse(&xml.replace(
+        FinalizedInvoice::from_xml(&xml.replace(
             "<cbc:IdentificationCode>SA</cbc:IdentificationCode>",
             "<cbc:IdentificationCode>INVALID</cbc:IdentificationCode>"
         ))
         .is_err()
     );
-    assert!(
-        parse(&xml.replace(
+    // `build` takes a blank name, so it can be read. A name that is not there cannot.
+    let renamed = |name| {
+        FinalizedInvoice::from_xml(&xml.replace(
             "<cbc:RegistrationName>Blue Desert Retail LLC</cbc:RegistrationName>",
-            "<cbc:RegistrationName/> "
+            name,
         ))
-        .is_err()
-    );
+    };
+    let blank = renamed("<cbc:RegistrationName/>").unwrap();
+    assert_eq!(blank.data().buyer().unwrap().name(), "");
+    let error = renamed("").unwrap_err().to_string();
+    assert!(error.contains("BuyerName"), "{error}");
 }
 #[test]
 fn delivery_dates_are_independent_and_invalid_dates_fail() {
@@ -132,14 +121,14 @@ fn delivery_dates_are_independent_and_invalid_dates_fail() {
             assert_eq!(roundtrip(&xml).data().delivery(), Some(&delivery));
             if actual.is_some() {
                 assert!(
-                    parse(&xml.replace(
+                    FinalizedInvoice::from_xml(&xml.replace(
                         "<cbc:ActualDeliveryDate>2024-01-01",
                         "<cbc:ActualDeliveryDate>2024-02-30"
                     ))
                     .is_err()
                 );
                 assert!(
-                    parse(&xml.replace(
+                    FinalizedInvoice::from_xml(&xml.replace(
                         "<cbc:ActualDeliveryDate>2024-01-01</cbc:ActualDeliveryDate>",
                         "<cbc:ActualDeliveryDate/>"
                     ))
@@ -176,7 +165,7 @@ fn mixed_exemptions_and_repeated_adjustments_preserve_independent_metadata() {
             .line_item(item)
             .tax_exemption(category, rate, exemption.clone());
         for charge in [false, true] {
-            b = b.entry(
+            b = b.adjustment(
                 AllowanceCharge::new(
                     AdjustmentKind::from_charge_indicator(charge),
                     d("1"),
@@ -238,7 +227,7 @@ fn duplicate_supported_singletons_are_rejected() {
             format!("{}{}", &xml[start..end], &xml[start..end])
         };
         let modified = xml.replace("</Invoice>", &format!("{duplicate}</Invoice>"));
-        assert!(parse(&modified).is_err(), "{tag}");
+        assert!(FinalizedInvoice::from_xml(&modified).is_err(), "{tag}");
     }
 }
 
@@ -258,7 +247,7 @@ fn regenerated_compliant_standard_fixture_passes_business_rules() {
                 .join(name),
         )
         .unwrap();
-        let invoice = parse(&original).unwrap();
+        let invoice = FinalizedInvoice::from_xml(&original).unwrap();
         let xml = invoice.to_xml().unwrap();
         let options = ZatcaValidationOptions {
             evaluated_at: Some("2026-10-18T12:00:00Z".parse().unwrap()),
@@ -303,31 +292,6 @@ fn optional_language_and_payment_instructions_are_preserved() {
         invoice.data().payment_instruction()
     );
     assert_eq!(parsed.totals(), invoice.totals());
-}
-
-#[test]
-fn previous_serde_models_default_new_optional_fields() {
-    let invoice = common::dummy_finalized_invoice();
-    let mut data = serde_json::to_value(invoice.data()).unwrap();
-    for field in [
-        "delivery",
-        "adjustments",
-        "payment_instruction",
-        "payment_instruction_absent",
-        "tax_currency",
-        "tax_currency_amount",
-    ] {
-        data.as_object_mut().unwrap().remove(field);
-    }
-    for line in data["line_items"].as_array_mut().unwrap() {
-        for field in ["id", "exemption"] {
-            line.as_object_mut().unwrap().remove(field);
-        }
-    }
-    let parsed: InvoiceData = serde_json::from_value(data).unwrap();
-    assert!(parsed.delivery().is_none());
-    assert!(parsed.adjustments().is_empty());
-    assert_eq!(parsed.line_items()[0].exemption(), &TaxExemption::default());
 }
 
 #[test]
@@ -376,21 +340,21 @@ fn prepayment_reference_and_subtotals_are_read_from_source() {
     assert_eq!(line.tax_subtotals()[0].taxable_amount(), d("1000"));
     assert_eq!(line.tax_subtotals()[0].tax_amount(), d("150"));
     let xml = invoice.to_xml().unwrap();
-    assert!(parse(&xml.replace("12:28:17", "25:28:17")).is_err());
+    assert!(FinalizedInvoice::from_xml(&xml.replace("12:28:17", "25:28:17")).is_err());
 }
 
 #[test]
 fn malformed_supplied_money_and_inconsistent_currency_are_not_dropped() {
     let xml = common::dummy_finalized_invoice().to_xml().unwrap();
     assert!(
-        parse(&xml.replace(
+        FinalizedInvoice::from_xml(&xml.replace(
             "<cbc:PrepaidAmount currencyID=\"SAR\">0.00</cbc:PrepaidAmount>",
             "<cbc:PrepaidAmount currencyID=\"SAR\"/> "
         ))
         .is_err()
     );
     assert!(
-        parse(&xml.replace(
+        FinalizedInvoice::from_xml(&xml.replace(
             "<cbc:PriceAmount currencyID=\"SAR\">",
             "<cbc:PriceAmount currencyID=\"USD\">"
         ))
@@ -401,8 +365,8 @@ fn malformed_supplied_money_and_inconsistent_currency_are_not_dropped() {
 #[test]
 fn unsupported_profiles_schemes_and_duplicate_line_totals_fail_explicitly() {
     let xml = common::dummy_finalized_invoice().to_xml().unwrap();
-    assert!(parse(&xml.replace("reporting:1.0", "other:1.0")).is_err());
-    assert!(parse(&xml.replace(">VAT</cbc:ID>", ">GST</cbc:ID>")).is_err());
+    assert!(FinalizedInvoice::from_xml(&xml.replace("reporting:1.0", "other:1.0")).is_err());
+    assert!(FinalizedInvoice::from_xml(&xml.replace(">VAT</cbc:ID>", ">GST</cbc:ID>")).is_err());
     let doc = roxmltree::Document::parse(&xml).unwrap();
     let line_node = doc
         .descendants()
@@ -414,7 +378,7 @@ fn unsupported_profiles_schemes_and_duplicate_line_totals_fail_explicitly() {
         .unwrap();
     let mut duplicate = xml.clone();
     duplicate.insert_str(total.range().end, &xml[total.range()]);
-    assert!(parse(&duplicate).is_err());
+    assert!(FinalizedInvoice::from_xml(&duplicate).is_err());
     assert!(
         builder()
             .line_item(line(VatCategory::Standard))
@@ -449,8 +413,8 @@ fn adjustment_balances_are_validated_after_all_entries() {
     for adjustments in [[allowance.clone(), charge.clone()], [charge, allowance]] {
         let invoice = builder()
             .line_item(line(VatCategory::Standard))
-            .entry(adjustments[0].clone())
-            .entry(adjustments[1].clone())
+            .adjustment(adjustments[0].clone())
+            .adjustment(adjustments[1].clone())
             .build()
             .unwrap();
         assert_eq!(invoice.totals().taxable_amount(), d("25.25"));
@@ -465,8 +429,8 @@ fn adjustment_balances_are_validated_after_all_entries() {
 fn adjustment_balances_in_import_do_not_depend_on_xml_order() {
     let invoice = builder()
         .line_item(line(VatCategory::Standard))
-        .entry(balance_adjustment(true, "30", VatCategory::Standard))
-        .entry(balance_adjustment(false, "25", VatCategory::Standard))
+        .adjustment(balance_adjustment(true, "30", VatCategory::Standard))
+        .adjustment(balance_adjustment(false, "25", VatCategory::Standard))
         .build()
         .unwrap();
     let xml = invoice.to_xml().unwrap();
@@ -501,8 +465,8 @@ fn adjustment_balances_still_reject_a_negative_final_vat_group() {
         for adjustments in [[allowance.clone(), charge.clone()], [charge, allowance]] {
             let error = builder()
                 .line_item(line(VatCategory::Standard))
-                .entry(adjustments[0].clone())
-                .entry(adjustments[1].clone())
+                .adjustment(adjustments[0].clone())
+                .adjustment(adjustments[1].clone())
                 .build()
                 .unwrap_err();
             let InvoiceError::Validation(error) = error else {
@@ -541,7 +505,7 @@ fn builder_rejects_invalid_adjustments_and_inconsistent_accounting_metadata() {
         assert!(
             builder()
                 .line_item(line(VatCategory::Standard))
-                .entry(invalid)
+                .adjustment(invalid)
                 .build()
                 .is_err(),
             "{amount}/{rate}/{category:?}/{count}"
@@ -597,7 +561,7 @@ fn line_prepayment_subtotals_preserve_every_vat_category_and_reject_invalid_valu
         let mut bad_code = xml.clone();
         bad_code.replace_range(code.range(), "<cbc:ID>INVALID</cbc:ID>");
         assert!(
-            parse(&bad_code)
+            FinalizedInvoice::from_xml(&bad_code)
                 .unwrap_err()
                 .to_string()
                 .contains("VatCategory")
@@ -605,26 +569,8 @@ fn line_prepayment_subtotals_preserve_every_vat_category_and_reject_invalid_valu
         let bad_amount =
             tail.replacen(">5.00</cbc:TaxableAmount>", ">-5.00</cbc:TaxableAmount>", 1);
         assert_ne!(bad_amount, tail);
-        assert!(parse(&format!("{head}{bad_amount}")).is_err());
+        assert!(FinalizedInvoice::from_xml(&format!("{head}{bad_amount}")).is_err());
     }
-}
-
-#[test]
-fn serialized_adjustments_default_the_legacy_tax_category_count() {
-    let adjustment = AllowanceCharge::new(
-        AdjustmentKind::Charge,
-        d("1"),
-        VatCategory::Standard,
-        d("15"),
-    )
-    .with_tax_category_count(2);
-    let mut serialized = serde_json::to_value(&adjustment).unwrap();
-    serialized
-        .as_object_mut()
-        .unwrap()
-        .remove("tax_category_count");
-    let decoded: AllowanceCharge = serde_json::from_value(serialized).unwrap();
-    assert_eq!(decoded.tax_category_count(), 1);
 }
 
 #[test]
@@ -691,7 +637,7 @@ fn foreign_tax_totals_require_one_valid_accounting_amount() {
     ] {
         let modified = xml.replace(original, &replacement);
         assert!(
-            parse(&modified)
+            FinalizedInvoice::from_xml(&modified)
                 .unwrap_err()
                 .to_string()
                 .contains("TaxCurrencyCode")
@@ -703,7 +649,7 @@ fn foreign_tax_totals_require_one_valid_accounting_amount() {
             &format!(">{amount}</cbc:TaxAmount>"),
         );
         assert!(
-            parse(&modified)
+            FinalizedInvoice::from_xml(&modified)
                 .unwrap_err()
                 .to_string()
                 .contains("TaxCurrencyAmount")
@@ -774,23 +720,21 @@ fn absent_line_ids_are_generated_and_supplied_ids_are_preserved() {
 }
 
 #[test]
-fn document_adjustments_do_not_replace_the_line_derived_vat_category() {
+fn document_adjustments_do_not_replace_the_vat_category_of_a_line() {
     for (line_category, adjustment_category) in [
         (VatCategory::Standard, VatCategory::Exempt),
         (VatCategory::Exempt, VatCategory::Standard),
         (VatCategory::Zero, VatCategory::OutOfScope),
     ] {
         for charge in [false, true] {
-            let mut b = builder()
-                .vat_category(line_category)
-                .line_item(line(line_category));
+            let mut b = builder().line_item(line(line_category));
             // An allowance needs a taxable balance in its own category. A charge
             // may introduce a category with no corresponding invoice line.
             if !charge {
                 b = b.line_item(line(adjustment_category));
             }
             let invoice = b
-                .entry(
+                .adjustment(
                     AllowanceCharge::new(
                         AdjustmentKind::from_charge_indicator(charge),
                         d("1"),
@@ -806,7 +750,10 @@ fn document_adjustments_do_not_replace_the_line_derived_vat_category() {
                 .build()
                 .unwrap();
             let restored = roundtrip(&invoice.to_xml().unwrap());
-            assert_eq!(restored.data().vat_category(), line_category);
+            assert_eq!(
+                restored.data().line_items()[0].vat_category(),
+                line_category
+            );
             assert_eq!(
                 restored.data().adjustments()[0].category(),
                 adjustment_category
@@ -873,7 +820,7 @@ fn reference_issue_times_accept_surrounding_whitespace_but_reject_invalid_values
         .to_xml()
         .unwrap();
     for xml in [billing, line_xml] {
-        let expected = parse(&xml).unwrap();
+        let expected = FinalizedInvoice::from_xml(&xml).unwrap();
         let padded = xml.replace(
             "<cbc:IssueTime>10:20:30</cbc:IssueTime>",
             "<cbc:IssueTime> \t10:20:30\r\n </cbc:IssueTime>",
@@ -886,7 +833,10 @@ fn reference_issue_times_accept_surrounding_whitespace_but_reject_invalid_values
                 "<cbc:IssueTime>10:20:30</cbc:IssueTime>",
                 &format!("<cbc:IssueTime>{invalid}</cbc:IssueTime>"),
             );
-            assert!(parse(&modified).is_err(), "{invalid:?}");
+            assert!(
+                FinalizedInvoice::from_xml(&modified).is_err(),
+                "{invalid:?}"
+            );
         }
     }
 }
@@ -897,7 +847,7 @@ fn repeated_adjustment_classifications_compare_normalized_scalars() {
         balance_adjustment(true, "1", VatCategory::Standard).with_tax_category_count(2);
     let invoice = builder()
         .line_item(line(VatCategory::Standard))
-        .entry(adjustment)
+        .adjustment(adjustment)
         .build()
         .unwrap();
     let xml = invoice.to_xml().unwrap();
@@ -940,7 +890,10 @@ fn repeated_adjustment_classifications_compare_normalized_scalars() {
             .unwrap();
         let mut modified = xml.clone();
         modified.replace_range(node.range(), &format!("<cbc:{field}>{value}</cbc:{field}>"));
-        assert!(parse(&modified).is_err(), "{field}: {value}");
+        assert!(
+            FinalizedInvoice::from_xml(&modified).is_err(),
+            "{field}: {value}"
+        );
     }
     for field in ["TaxExemptionReasonCode", "TaxExemptionReason"] {
         let mut modified = xml.clone();
@@ -951,7 +904,7 @@ fn repeated_adjustment_classifications_compare_normalized_scalars() {
                 &format!("<cbc:{field}> reason </cbc:{field}><cac:TaxScheme>"),
             ),
         );
-        assert!(parse(&modified).is_err(), "{field}");
+        assert!(FinalizedInvoice::from_xml(&modified).is_err(), "{field}");
     }
 }
 
@@ -975,9 +928,9 @@ fn currency_normalization_is_consistent_across_tax_totals() {
             assert_eq!(roundtrip(&modified), invoice);
             let wrong_tax = modified.replacen(">3.04</cbc:TaxAmount>", ">3.05</cbc:TaxAmount>", 1);
             assert_ne!(wrong_tax, modified);
-            assert!(parse(&wrong_tax).is_err());
+            assert!(FinalizedInvoice::from_xml(&wrong_tax).is_err());
             let missing_currency = modified.replacen("currencyID=", "missingCurrency=", 1);
-            assert!(parse(&missing_currency).is_err());
+            assert!(FinalizedInvoice::from_xml(&missing_currency).is_err());
         }
     }
 }
@@ -1005,7 +958,6 @@ fn credit_debit_reasons_cannot_conflict_with_payment_instructions() {
                     .invoice_counter(1)
                     .seller(source.data().seller().clone())
                     .payment_means(fatoora_core::invoice::PaymentMeans::new("10"))
-                    .vat_category(VatCategory::Standard)
                     .line_item(line(VatCategory::Standard))
                     .note(InvoiceNote::without_language("unrelated note"))
             };
@@ -1055,7 +1007,7 @@ fn credit_debit_reasons_cannot_conflict_with_payment_instructions() {
 fn numeric_xml_content_accepts_surrounding_whitespace_without_skipping_validation() {
     let invoice = builder()
         .line_item(line(VatCategory::Standard))
-        .entry(balance_adjustment(true, "1", VatCategory::Standard))
+        .adjustment(balance_adjustment(true, "1", VatCategory::Standard))
         .prepaid_amount(d("1"))
         .payable_rounding_amount(d("0.01"))
         .tax_currency(CurrencyCode::parse("USD").unwrap(), d("4.02"))
@@ -1106,7 +1058,7 @@ fn numeric_xml_content_accepts_surrounding_whitespace_without_skipping_validatio
             let mut bad = xml.clone();
             bad.replace_range(text.range(), invalid);
             assert!(
-                parse(&bad).is_err(),
+                FinalizedInvoice::from_xml(&bad).is_err(),
                 "{}: {invalid:?}",
                 node.tag_name().name()
             );
@@ -1129,20 +1081,17 @@ fn numeric_xml_content_accepts_surrounding_whitespace_without_skipping_validatio
             node.first_child().unwrap().range(),
             &format!(" \t{value}\n "),
         );
-        assert!(parse(&bad).is_err(), "{field}");
+        assert!(FinalizedInvoice::from_xml(&bad).is_err(), "{field}");
     }
 }
 
 #[test]
 fn imported_note_instruction_presence_survives_xml_and_serde() {
-    let legacy = common::credit_note_standard_invoice();
-    let mut data = serde_json::to_value(legacy.data()).unwrap();
-    data.as_object_mut()
-        .unwrap()
-        .remove("payment_instruction_absent");
+    let note = common::credit_note_standard_invoice();
+    let data = serde_json::to_value(note.data()).unwrap();
     let decoded: InvoiceData = serde_json::from_value(data).unwrap();
-    assert_eq!(&decoded, legacy.data());
-    let source = common::credit_note_standard_invoice().to_xml().unwrap();
+    assert_eq!(&decoded, note.data());
+    let source = note.to_xml().unwrap();
     let doc = roxmltree::Document::parse(&source).unwrap();
     let instruction = doc
         .descendants()
@@ -1177,7 +1126,7 @@ fn imported_note_instruction_presence_survives_xml_and_serde() {
                     "</cbc:InvoiceTypeCode>",
                     &format!("</cbc:InvoiceTypeCode>{note}"),
                 );
-                let first = parse(&xml).unwrap();
+                let first = FinalizedInvoice::from_xml(&xml).unwrap();
                 assert_eq!(
                     first.data().payment_instruction().is_some(),
                     instruction_text.is_some()
@@ -1199,7 +1148,7 @@ fn oversized_adjustment_counts_are_rejected_before_serialization() {
         assert!(
             builder()
                 .line_item(line(VatCategory::Standard))
-                .entry(adjustment)
+                .adjustment(adjustment)
                 .build()
                 .is_err()
         );
@@ -1210,7 +1159,7 @@ fn oversized_adjustment_counts_are_rejected_before_serialization() {
 fn adjustment_count_limit_accepts_boundary_and_rejects_oversized_imports() {
     let invoice = builder()
         .line_item(line(VatCategory::Standard))
-        .entry(
+        .adjustment(
             balance_adjustment(true, "1", VatCategory::Standard)
                 .with_tax_category_count(AllowanceCharge::MAX_TAX_CATEGORY_COUNT),
         )
@@ -1230,7 +1179,7 @@ fn adjustment_count_limit_accepts_boundary_and_rejects_oversized_imports() {
         .unwrap();
     let mut oversized = xml.clone();
     oversized.insert_str(category.range().end, &xml[category.range()]);
-    assert!(parse(&oversized).is_err());
+    assert!(FinalizedInvoice::from_xml(&oversized).is_err());
 }
 
 #[test]
@@ -1251,7 +1200,11 @@ fn adjustment_kinds_round_trip_through_charge_indicator() {
         .unwrap();
         let document = balance_adjustment(kind.is_charge(), "5", VatCategory::Standard);
         assert_eq!(document.kind(), kind);
-        let invoice = builder().line_item(item).entry(document).build().unwrap();
+        let invoice = builder()
+            .line_item(item)
+            .adjustment(document)
+            .build()
+            .unwrap();
         let xml = invoice.to_xml().unwrap();
         let indicator = format!(
             "<cbc:ChargeIndicator>{}</cbc:ChargeIndicator>",

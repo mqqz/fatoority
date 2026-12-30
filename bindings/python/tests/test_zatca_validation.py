@@ -92,15 +92,15 @@ def test_missing_context_and_chain_mismatch():
 def test_execution_failure_keeps_partial_report():
     xml = (CORPUS / "standard-invoice/input.xml").read_text()
     xml = xml.replace(
-        '<cbc:LineExtensionAmount currencyID="SAR">300.00',
-        '<cbc:LineExtensionAmount currencyID="[">300.00',
+        "150</cbc:PriceAmount>",
+        "150</cbc:PriceAmount><cbc:BaseQuantity>0</cbc:BaseQuantity>",
         1,
     )
     with pytest.raises(ValidationError) as caught:
         validate_zatca(xml, **OPTIONS)
     details = caught.value.details
     assert details["type"] == "zatca_validation_execution"
-    assert details["assertion_site"] == "ksa:112:BR-KSA-CL-02"
+    assert details["assertion_site"] == "ksa:142:BR-KSA-EN16931-11"
     assert details["report"]["stages"][1]["status"] == "completed"
     assert details["report"]["stages"][2]["status"] == "evaluation_failed"
     assert not details["report"]["is_valid"]

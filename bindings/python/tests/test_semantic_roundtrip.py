@@ -2,9 +2,9 @@ from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
-from fatoora import (Adjustment, TaxExemption, VatCategory,
+from fatoora import (Address, Adjustment, TaxExemption, VatCategory,
                      FinalizedInvoice, SignedInvoice,
-                     hash_xml)
+                     compute_invoice_hash)
 from test_numeric_contract import builder
 
 
@@ -35,13 +35,27 @@ def test_new_metadata_crosses_native_binding_and_xml():
     assert parsed.totals == invoice.totals
 
 
+def test_an_address_without_a_street_and_a_padded_id_can_be_read():
+    from test_numeric_contract import builder
+
+    b = builder().set_id(" INV-1 ")
+    b.set_seller("Acme", vat_id="399999999900003", address=Address("SA", "Riyadh", "", "1234", "12222"))
+    b.add_line_item("item", 1, "PCE", 100, 15, VatCategory.STANDARD)
+    built = b.build()
+    read = FinalizedInvoice.from_xml(built.xml)
+    assert built.id == read.id == "INV-1"
+    assert built.seller == read.seller
+    assert read.seller.address.street == ""
+    assert read.xml == built.xml
+
+
 def test_signed_import_retains_source_and_raw_hash():
     path = Path(__file__).resolve().parents[3] / "fatoora-core/tests/fixtures/invoices/Standard/Invoice/Exempt Tax Invoice.xml"
     xml = path.read_text()
     signed = SignedInvoice.from_xml(xml)
-    assert signed.hash() == hash_xml(xml)
+    assert signed.compute_invoice_hash() == compute_invoice_hash(xml)
     assert signed.xml == xml
-    assert hash_xml(signed.xml) == hash_xml(xml)
+    assert compute_invoice_hash(signed.xml) == compute_invoice_hash(xml)
     assert signed.buyer is not None
     assert any(group.exemption.reason_code for group in signed.vat_breakdown)
 
@@ -56,6 +70,66 @@ def test_prepayment_reference_and_tax_breakdown_are_exposed():
     assert item.tax_subtotals[0].taxable_amount == Decimal("1000")
     assert item.tax_subtotals[0].tax_amount == Decimal("150")
     assert FinalizedInvoice.from_xml(invoice.xml).line_items == invoice.line_items
+
+
+def test_prepayment_lines_are_added_up_and_a_given_total_is_checked():
+    from dataclasses import replace
+    import pytest
+    from fatoora import InvoiceLineItem, OriginalInvoiceRef, ValidationError, VatBreakdown
+
+    original = OriginalInvoiceRef("PRE-1001", issue_date="2026-10-25", issue_time="09:00:00")
+    paid = VatBreakdown(VatCategory.STANDARD, "15", "20", "3", TaxExemption())
+    zero = VatBreakdown(VatCategory.ZERO, 0, 10, 0, TaxExemption("VATEX-SA-35", "Medicines"))
+    mixed = InvoiceLineItem.prepayment("First advance", original, paid, zero)
+    second = InvoiceLineItem.prepayment("Second advance", original, paid)
+    assert (mixed.quantity, mixed.unit_price, mixed.total_amount, mixed.vat_amount) == (0, 0, 0, 0)
+    assert (mixed.vat_category, mixed.vat_rate) == (VatCategory.STANDARD, 15)
+    assert mixed.document_references[0].document_type_code == "386"
+    assert mixed.document_references[0].id == "PRE-1001"
+    assert [group.category for group in mixed.tax_subtotals] == [VatCategory.STANDARD, VatCategory.ZERO]
+    assert mixed.tax_subtotals[1].exemption == zero.exemption
+    assert mixed.gross_amount is None
+    # ZATCA requires the rate on this line, also for the category that can leave it out elsewhere.
+    omitted = VatBreakdown(VatCategory.OUT_OF_SCOPE, 0, 10, 0, TaxExemption(), omitted_rate=True)
+    line = InvoiceLineItem.prepayment("Advance", original, omitted, omitted)
+    assert not line.omitted_vat_rate
+    assert [group.omitted_rate for group in line.tax_subtotals] == [False, False]
+
+    def invoice(prepaid=None):
+        b = builder().add_line_item("Item", 1, "PCE", 100, 15, VatCategory.STANDARD)
+        b.add_item(mixed).add_item(second)
+        if prepaid is not None:
+            b.set_prepaid_amount(prepaid)
+        return b.build()
+
+    for given in (None, 56):
+        totals = invoice(given).totals
+        assert (totals.prepaid_amount, totals.payable_amount) == (56, 59)
+    for wrong in (0, "55.99"):
+        with pytest.raises(ValidationError) as error:
+            invoice(wrong)
+        issue = error.value.details["issues"][0]
+        assert (issue["field"], issue["kind"]) == ("prepaid_amount", "mismatch")
+
+    # Also a line that was read is checked, and every breakdown of it.
+    xml = invoice().xml
+    for before, after in ((">3.00<", ">1.00<"), (">56.00<", ">54.00<"), (">59.00<", ">61.00<")):
+        assert before in xml
+        xml = xml.replace(before, after, 1)
+    read = FinalizedInvoice.from_xml(xml).line_item(1)
+    assert read.tax_subtotals[0].tax_amount == 1
+    for line in (InvoiceLineItem.prepayment("Advance", original, zero, replace(paid, tax_amount=0)), read):
+        with pytest.raises(ValidationError) as error:
+            builder().add_item(line).build()
+        issue = error.value.details["issues"][0]
+        assert (issue["field"], issue["kind"]) == ("vat_breakdown_tax_amount", "mismatch")
+        assert (issue["line_item_index"], issue["expected"]) == (0, "3")
+
+    with pytest.raises(ValidationError):
+        InvoiceLineItem.prepayment(" ", original, paid)
+    for arguments in ((original,), (original, "20"), ("PRE-1001", paid)):
+        with pytest.raises(TypeError):
+            InvoiceLineItem.prepayment("Advance", *arguments)
 
 
 def test_repeated_adjustment_classifications_can_be_rebuilt():
@@ -102,7 +176,7 @@ def test_repeated_adjustment_classifications_can_be_rebuilt():
 
 
 def test_optional_line_builder_and_repeated_metadata():
-    from fatoora import Identifier, LineItemBuilder, PaymentMeans, OriginalInvoiceRef
+    from fatoora import Address, Identifier, LineItemBuilder, Party, PaymentMeans, OriginalInvoiceRef
     line = LineItemBuilder()
     line.set_item_name("case of items")
     line.set_invoiced_quantity("30")
@@ -124,12 +198,12 @@ def test_optional_line_builder_and_repeated_metadata():
     b.add_note("one", language="en")
     b.add_note("اثنان")
     b.add_payment_means(PaymentMeans("30", ("first",)).with_instruction_note("second").with_account("account", "net 30"))
-    b.add_seller_identifier("secondary", "OTH")
+    b.set_seller(Party("Acme", Address("SA", "Riyadh", "King Fahd", "1234", "12222"), vat_id="399999999900003",
+                       identifiers=(Identifier("7003339333", "CRN"), Identifier("secondary", "OTH"))))
     b.add_billing_reference(OriginalInvoiceRef("original"))
     b.set_purchase_order_id("PO")
     b.set_contract_id("CON")
-    b.set_buyer_without_address("buyer")
-    b.add_buyer_identifier("buyer-id", "NAT")
+    b.set_buyer(Party("buyer", identifiers=(Identifier("buyer-id", "NAT"),)))
     b.add_allowance(Adjustment.percent_of("230", "10"), VatCategory.STANDARD, "15")
     invoice = b.build()
     restored = FinalizedInvoice.from_xml(invoice.xml)
@@ -217,6 +291,8 @@ def test_line_tax_presence_survives_python_value_rebuild():
         assert item.omitted_vat_rate == (not rate_present)
         assert item.omitted_tax_amount == (not tax_present)
         assert item.omitted_gross_amount == (not gross_present)
+        # Issue 201: the amount with VAT is the one in the XML, and None without one.
+        assert item.gross_amount == (item.total_amount + item.vat_amount if gross_present else None)
         rebuilt = builder()
         rebuilt.add_item(item)
         result = rebuilt.build()

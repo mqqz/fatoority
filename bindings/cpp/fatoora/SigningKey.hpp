@@ -14,6 +14,7 @@
 #include "../diplomat_runtime.hpp"
 #include "BindingError.hpp"
 #include "Bytes.hpp"
+#include "PublicKey.hpp"
 
 
 namespace fatoora {
@@ -34,6 +35,9 @@ namespace capi {
 
     typedef struct fatoora_SigningKey_to_der_result {union {fatoora::capi::Bytes* ok; fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_SigningKey_to_der_result;
     fatoora_SigningKey_to_der_result fatoora_SigningKey_to_der(const fatoora::capi::SigningKey* self);
+
+    typedef struct fatoora_SigningKey_public_key_result {union {fatoora::capi::PublicKey* ok; fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_SigningKey_public_key_result;
+    fatoora_SigningKey_public_key_result fatoora_SigningKey_public_key(const fatoora::capi::SigningKey* self);
 
     void fatoora_SigningKey_destroy(SigningKey* self);
 
@@ -74,6 +78,11 @@ inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> 
 inline diplomat::result<std::unique_ptr<fatoora::Bytes>, std::unique_ptr<fatoora::BindingError>> fatoora::SigningKey::to_der() const {
     auto result = fatoora::capi::fatoora_SigningKey_to_der(this->AsFFI());
     return result.is_ok ? diplomat::result<std::unique_ptr<fatoora::Bytes>, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::unique_ptr<fatoora::Bytes>>(std::unique_ptr<fatoora::Bytes>(fatoora::Bytes::FromFFI(result.ok)))) : diplomat::result<std::unique_ptr<fatoora::Bytes>, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
+}
+
+inline diplomat::result<std::unique_ptr<fatoora::PublicKey>, std::unique_ptr<fatoora::BindingError>> fatoora::SigningKey::public_key() const {
+    auto result = fatoora::capi::fatoora_SigningKey_public_key(this->AsFFI());
+    return result.is_ok ? diplomat::result<std::unique_ptr<fatoora::PublicKey>, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::unique_ptr<fatoora::PublicKey>>(std::unique_ptr<fatoora::PublicKey>(fatoora::PublicKey::FromFFI(result.ok)))) : diplomat::result<std::unique_ptr<fatoora::PublicKey>, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
 }
 
 inline const fatoora::capi::SigningKey* fatoora::SigningKey::AsFFI() const {

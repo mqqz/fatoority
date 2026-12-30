@@ -4,9 +4,10 @@
 #[diplomat::abi_rename = "fatoora_{0}"]
 #[diplomat::attr(cpp, namespace = "fatoora")]
 pub mod ffi {
+    use super::utc;
     use crate::common::ffi::{BindingError, Environment};
     use crate::common::{
-        boundary, core_error, environment_to_ffi, local_error, text, with_host_time, write,
+        boundary, core_error, environment_to_ffi, local_error, text, timestamp, write,
         write_optional,
     };
     use crate::invoice::ffi::{FinalizedInvoice, SignedInvoice};
@@ -105,6 +106,12 @@ pub mod ffi {
         pub fn to_der(&self) -> Result<Box<Bytes>, Box<BindingError>> {
             boundary(|| Ok(Box::new(Bytes(self.0.to_der().map_err(core_error)?))))
         }
+        /// The public key of this private key. It is not secret. Compare it with the public
+        /// key of a certificate request or of a certificate to see that they belong to this
+        /// key: two keys are the same when their DER bytes are.
+        pub fn public_key(&self) -> Result<Box<PublicKey>, Box<BindingError>> {
+            boundary(|| Ok(Box::new(PublicKey(self.0.public_key()))))
+        }
     }
 
     #[diplomat::opaque]
@@ -200,6 +207,14 @@ pub mod ffi {
                 )))
             })
         }
+        /// Read a certificate request from PEM text (`BEGIN CERTIFICATE REQUEST`).
+        pub fn from_pem(pem: &DiplomatStr) -> Result<Box<Csr>, Box<BindingError>> {
+            boundary(|| {
+                Ok(Box::new(Self(
+                    fatoora_core::csr::Csr::from_pem(text(pem)?).map_err(core_error)?,
+                )))
+            })
+        }
         pub fn to_der(&self) -> Result<Box<Bytes>, Box<BindingError>> {
             boundary(|| Ok(Box::new(Bytes(self.0.to_der().map_err(core_error)?))))
         }
@@ -217,6 +232,21 @@ pub mod ffi {
         }
         pub fn extension_values_der(&self) -> Result<Box<BytesList>, Box<BindingError>> {
             boundary(|| Ok(Box::new(BytesList(self.0.extension_values_der()))))
+        }
+        /// The public key that the request asks a certificate for. Compare it with the public
+        /// key of your signing key before you send a request that you saved: a one-time
+        /// password is used up by the request. An error if it is not a secp256k1 key.
+        pub fn public_key(&self) -> Result<Box<PublicKey>, Box<BindingError>> {
+            boundary(|| {
+                let key = self.0.public_key().map_err(core_error)?;
+                Ok(Box::new(PublicKey(key)))
+            })
+        }
+        /// Checks that the request is signed by the private key of its public key. Reading a
+        /// request from DER or PEM does not check this. An error if the request was changed,
+        /// cut or signed with another key. It does not check the fields.
+        pub fn verify(&self) -> Result<(), Box<BindingError>> {
+            boundary(|| self.0.verify().map_err(core_error))
         }
     }
 
@@ -283,15 +313,27 @@ pub mod ffi {
                 ))))
             })
         }
-        /// `sign` with the host's current time (RFC 3339) for the certificate
-        /// validity check; JavaScript supplies it, as WASM has no clock.
-        #[diplomat::attr(not(js), disable)]
+        /// `sign` at a time that you give (RFC 3339) instead of the time of the system
+        /// clock. The certificate must be valid at that time, and it is the signing time in
+        /// the invoice. For an application that decides with another clock, such as its
+        /// database, and for tests. JavaScript's `sign` passes the time of the host,
+        /// because WASM has no clock.
         pub fn sign_at(
             &self,
             invoice: &mut FinalizedInvoice,
-            host_time: &DiplomatStr,
+            signing_time: &DiplomatStr,
         ) -> Result<Box<SignedInvoice>, Box<BindingError>> {
-            boundary(|| with_host_time(host_time, || self.sign(invoice)))
+            boundary(|| {
+                let at = timestamp(signing_time, "signing_time")?;
+                Ok(Box::new(SignedInvoice(Some(
+                    invoice
+                        .0
+                        .take()
+                        .ok_or_else(|| local_error(1, "invoice has been consumed"))?
+                        .sign_at(&self.0, at)
+                        .map_err(core_error)?,
+                ))))
+            })
         }
         #[diplomat::attr(js, disable)]
         pub fn sign_xml(
@@ -301,16 +343,24 @@ pub mod ffi {
         ) -> Result<(), Box<BindingError>> {
             boundary(|| write(&self.0.sign_xml(text(xml)?).map_err(core_error)?, out))
         }
-        /// `sign_xml` with the host's current time (RFC 3339) for the certificate
-        /// validity check; JavaScript supplies it, as WASM has no clock.
-        #[diplomat::attr(not(js), disable)]
+        /// `sign_xml` at a time that you give (RFC 3339) instead of the time of the system
+        /// clock. The certificate must be valid at that time, and it is the signing time in
+        /// the invoice. For an application that decides with another clock, such as its
+        /// database, and for tests. JavaScript's `sign_xml` passes the time of the host,
+        /// because WASM has no clock.
         pub fn sign_xml_at(
             &self,
             xml: &DiplomatStr,
-            host_time: &DiplomatStr,
+            signing_time: &DiplomatStr,
             out: &mut DiplomatWrite,
         ) -> Result<(), Box<BindingError>> {
-            boundary(|| with_host_time(host_time, || self.sign_xml(xml, out)))
+            boundary(|| {
+                let at = timestamp(signing_time, "signing_time")?;
+                write(
+                    &self.0.sign_xml_at(text(xml)?, at).map_err(core_error)?,
+                    out,
+                )
+            })
         }
     }
 
@@ -329,6 +379,19 @@ pub mod ffi {
         pub fn from_der(der: &[u8]) -> Result<Box<Certificate>, Box<BindingError>> {
             boundary(|| {
                 let certificate = fatoora_core::certificate::Certificate::from_der(der);
+                Ok(Box::new(Self(certificate.map_err(core_error)?)))
+            })
+        }
+        /// Read the certificate in a stored `binarySecurityToken`, which ZATCA encodes in
+        /// Base64 twice. Any other form is an error. With credentials, use their `certificate`.
+        pub fn from_binary_security_token(
+            token: &DiplomatStr,
+        ) -> Result<Box<Certificate>, Box<BindingError>> {
+            boundary(|| {
+                let certificate =
+                    fatoora_core::certificate::Certificate::from_binary_security_token(text(
+                        token,
+                    )?);
                 Ok(Box::new(Self(certificate.map_err(core_error)?)))
             })
         }
@@ -352,11 +415,11 @@ pub mod ffi {
         }
         /// Start of the validity period, RFC 3339 in UTC.
         pub fn not_before(&self, out: &mut DiplomatWrite) -> Result<(), Box<BindingError>> {
-            boundary(|| write(self.0.not_before().to_rfc3339(), out))
+            boundary(|| write(utc(self.0.not_before()), out))
         }
         /// End of the validity period (inclusive), RFC 3339 in UTC.
         pub fn not_after(&self, out: &mut DiplomatWrite) -> Result<(), Box<BindingError>> {
-            boundary(|| write(self.0.not_after().to_rfc3339(), out))
+            boundary(|| write(utc(self.0.not_after()), out))
         }
         /// VAT registration number from the SAN directory name `UID`, if present.
         pub fn vat_number(&self, out: &mut DiplomatWrite) -> Option<()> {
@@ -372,9 +435,22 @@ pub mod ffi {
         pub fn permits_simplified_invoices(&self) -> bool {
             self.0.permits_simplified_invoices()
         }
+        /// The DER `SubjectPublicKeyInfo` of the key, whatever kind of key it is. Two
+        /// certificates have the same key when these bytes are the same. `public_key` only
+        /// reads a secp256k1 key; the certificate on a cleared invoice can have another kind.
+        pub fn public_key_spki_der(&self) -> Box<Bytes> {
+            Box::new(Bytes(self.0.public_key_spki_der()))
+        }
+        /// The public key. An error if it is not a secp256k1 key.
+        pub fn public_key(&self) -> Result<Box<PublicKey>, Box<BindingError>> {
+            boundary(|| {
+                let key = self.0.public_key().map_err(core_error)?;
+                Ok(Box::new(PublicKey(key)))
+            })
+        }
     }
 
-    /// A secp256k1 public key, for building a CSR for an external key.
+    /// A secp256k1 public key, from a certificate or for building a CSR for an external key.
     #[diplomat::opaque]
     #[diplomat::attr(dotnet, manually_disposable)]
     pub struct PublicKey(pub(crate) fatoora_core::certificate::PublicKey);
@@ -400,6 +476,18 @@ pub mod ffi {
                 let key = fatoora_core::certificate::PublicKey::from_sec1(point);
                 Ok(Box::new(Self(key.map_err(core_error)?)))
             })
+        }
+        /// DER `SubjectPublicKeyInfo`. Two keys are the same when these bytes are.
+        pub fn to_spki_der(&self) -> Box<Bytes> {
+            Box::new(Bytes(self.0.to_spki_der()))
+        }
+        /// PEM `SubjectPublicKeyInfo` (`BEGIN PUBLIC KEY`).
+        pub fn to_spki_pem(&self, out: &mut DiplomatWrite) -> Result<(), Box<BindingError>> {
+            boundary(|| write(self.0.to_spki_pem(), out))
+        }
+        /// Uncompressed SEC1 point: the byte 4, then X and Y (65 bytes).
+        pub fn to_sec1(&self) -> Box<Bytes> {
+            Box::new(Bytes(self.0.to_sec1()))
         }
     }
 
@@ -545,6 +633,11 @@ pub mod ffi {
     }
 }
 
+/// The bindings have the validity period of a certificate with the offset `+00:00`.
+fn utc(time: fatoora_core::Timestamp) -> String {
+    time.to_utc_string().replace('Z', "+00:00")
+}
+
 #[cfg(test)]
 mod tests {
     use super::ffi::{BytesList, Config, Csr, CsrProperties, InvoiceSigner, SigningKey};
@@ -592,8 +685,9 @@ mod tests {
         assert!(CsrProperties::from_file(b"bad\0path").is_err());
     }
 
+    /// Issue 164. The time is given, so two signings are the same byte for byte.
     #[test]
-    fn host_time_variants_validate_the_time_and_sign() {
+    fn signing_at_a_time_uses_that_time() {
         use crate::common::test_support::written;
         use crate::invoice::ffi::FinalizedInvoice;
         let root = concat!(
@@ -605,28 +699,34 @@ mod tests {
         let xml =
             std::fs::read_to_string(format!("{root}/cases/simplified-invoice/input.xml")).unwrap();
         let signer = InvoiceSigner::from_der(&cert, &key).unwrap_or_else(|_| panic!("signer"));
-        let now = b"2026-12-23T12:00:00+03:00";
+        let at = b"2026-12-23T12:00:00+03:00";
+        let sign = |time: &[u8]| {
+            let mut failure = None;
+            let signed = written(|out| {
+                failure = signer.sign_xml_at(xml.as_bytes(), time, out).err();
+            });
+            (signed, failure.map(|error| error.code()))
+        };
 
-        let mut failure = None;
-        let signed = written(|out| {
-            failure = signer.sign_xml_at(xml.as_bytes(), now, out).err();
-        });
-        assert!(failure.is_none());
-        let expected = written(|out| assert!(signer.sign_xml(xml.as_bytes(), out).is_ok()));
-        assert_eq!(signed, expected);
-        let rejected = written(|out| {
-            failure = signer.sign_xml_at(xml.as_bytes(), b"yesterday", out).err();
-        });
-        assert!(rejected.is_empty());
-        assert_eq!(failure.map(|e| e.code()), Some(1));
+        let (signed, failure) = sign(at);
+        assert_eq!(failure, None);
+        assert!(signed.contains("2026-12-23T09:00:00"));
+        assert_eq!(sign(at).0, signed);
+        // The same instant with another offset: the signing time is written in UTC.
+        assert_eq!(sign(b"2026-12-23T09:00:00Z").0, signed);
+        assert_ne!(sign(b"2026-12-23T12:00:01+03:00").0, signed);
+        assert_eq!(sign(b"yesterday"), (String::new(), Some(1)));
+        // The certificate is not valid then: nothing is signed.
+        let (early, failure) = sign(b"1999-01-01T00:00:00Z");
+        assert!(early.is_empty() && failure.is_some());
 
         let mut invoice =
             FinalizedInvoice::from_xml(xml.as_bytes()).unwrap_or_else(|_| panic!("invoice"));
         assert!(signer.sign_at(&mut invoice, b"not a time").is_err());
-        let signed = signer.sign_at(&mut invoice, now).ok();
+        let signed = signer.sign_at(&mut invoice, at).ok();
         assert!(signed.is_some_and(|signed| signed.0.is_some()));
         assert!(
-            signer.sign_at(&mut invoice, now).is_err(),
+            signer.sign_at(&mut invoice, at).is_err(),
             "invoice consumed"
         );
     }

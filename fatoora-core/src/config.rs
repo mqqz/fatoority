@@ -118,6 +118,12 @@ impl Config {
     }
 }
 
+impl From<Environment> for Config {
+    fn from(env: Environment) -> Self {
+        Self::new(env)
+    }
+}
+
 // static function to get default config
 impl Default for Config {
     fn default() -> Self {

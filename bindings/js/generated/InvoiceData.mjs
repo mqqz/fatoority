@@ -26,8 +26,7 @@ export class InvoiceData {
 
     #internalConstructor(symbol, ptr, selfEdge) {
         if (symbol !== diplomatRuntime.internalConstructor) {
-            console.error("InvoiceData is an Opaque type. You cannot call its constructor.");
-            return;
+            throw new TypeError("InvoiceData has no public constructor; it is returned by FinalizedInvoice.data() and SignedInvoice.data()");
         }
         this.#ptr = ptr;
         this.#selfEdge = selfEdge;
@@ -384,6 +383,12 @@ export class InvoiceData {
         }
     }
 
+    /**
+     * The issue time on the clock that the invoice states, as RFC 3339 text:
+     * `2026-03-01T00:30:00+03:00` for Riyadh time, or with a final `Z` for UTC. The builder
+     * takes this text, so a new invoice can state the same date and time. An imported time of
+     * 24:00:00 reads as 00:00:00 on the next day.
+     */
     issueDatetime() {
         const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
 
@@ -482,6 +487,9 @@ export class InvoiceData {
         }
     }
 
+    /**
+     * Get the VAT category of the first line. The VAT breakdown of the totals has all of them.
+     */
     vatCategory() {
 
         const result = wasm.fatoora_InvoiceData_vat_category(this.ffiValue);

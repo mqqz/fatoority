@@ -11,6 +11,7 @@
 #include "Adjustment.d.h"
 #include "AllowanceCharge.d.h"
 #include "BindingError.d.h"
+#include "ChainPosition.d.h"
 #include "FinalizedInvoice.d.h"
 #include "InvoiceLineItem.d.h"
 #include "InvoiceSubType.d.h"
@@ -108,6 +109,9 @@ fatoora_InvoiceBuilder_set_previous_invoice_hash_result fatoora_InvoiceBuilder_s
 
 typedef struct fatoora_InvoiceBuilder_set_invoice_counter_result {union { BindingError* err;}; bool is_ok;} fatoora_InvoiceBuilder_set_invoice_counter_result;
 fatoora_InvoiceBuilder_set_invoice_counter_result fatoora_InvoiceBuilder_set_invoice_counter(InvoiceBuilder* self, uint64_t value);
+
+typedef struct fatoora_InvoiceBuilder_set_chain_position_result {union { BindingError* err;}; bool is_ok;} fatoora_InvoiceBuilder_set_chain_position_result;
+fatoora_InvoiceBuilder_set_chain_position_result fatoora_InvoiceBuilder_set_chain_position(InvoiceBuilder* self, const ChainPosition* value);
 
 typedef struct fatoora_InvoiceBuilder_set_vat_category_result {union { BindingError* err;}; bool is_ok;} fatoora_InvoiceBuilder_set_vat_category_result;
 fatoora_InvoiceBuilder_set_vat_category_result fatoora_InvoiceBuilder_set_vat_category(InvoiceBuilder* self, VatCategory value);

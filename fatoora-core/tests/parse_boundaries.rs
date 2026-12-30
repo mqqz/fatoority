@@ -2,7 +2,7 @@
 //! unrelated missing field. Parsing checks supplied amounts; it is not validation.
 mod common;
 use base64ct::{Base64, Encoding};
-use fatoora_core::invoice::xml::parse::{parse_finalized_invoice_xml, parse_signed_invoice_xml};
+use fatoora_core::invoice::{FinalizedInvoice, SignedInvoice};
 use fatoora_core::{Error, ErrorKind};
 #[path = "support/xml.rs"]
 #[allow(dead_code)]
@@ -18,7 +18,7 @@ fn change(xml: &str, path: &str, value: &str) -> String {
 }
 
 fn invalid(xml: &str, field: &str) {
-    let error: Error = parse_finalized_invoice_xml(xml).unwrap_err().into();
+    let error: Error = FinalizedInvoice::from_xml(xml).unwrap_err().into();
     assert_eq!(error.kind(), ErrorKind::InvalidInput, "{field}: {error}");
     let details: Value = serde_json::from_str(&error.details_json()).unwrap();
     assert_eq!(details["type"], "invalid_value", "{field}: {details}");
@@ -27,7 +27,7 @@ fn invalid(xml: &str, field: &str) {
 
 #[test]
 fn malformed_line_numbers_report_the_specific_field() {
-    parse_finalized_invoice_xml(XML).unwrap();
+    FinalizedInvoice::from_xml(XML).unwrap();
     for (path, field) in [
         ("cbc:InvoicedQuantity", "InvoicedQuantity"),
         ("cac:Price/cbc:PriceAmount", "PriceAmount"),
@@ -47,8 +47,8 @@ fn malformed_line_numbers_report_the_specific_field() {
 #[test]
 fn line_precision_and_gross_checks_reject_one_cent_and_subcent_changes() {
     for (path, value, field) in [
-        ("cbc:LineExtensionAmount", "99.001", "LineItem"),
-        ("cac:TaxTotal/cbc:TaxAmount", "14.851", "LineItem"),
+        ("cbc:LineExtensionAmount", "99.001", "LineExtensionAmount"),
+        ("cac:TaxTotal/cbc:TaxAmount", "14.851", "LineTaxAmount"),
         ("cbc:LineExtensionAmount", "99.01", "LineGrossAmount"),
         (
             "cac:TaxTotal/cbc:RoundingAmount",
@@ -81,7 +81,7 @@ fn adjustment_inputs_cannot_be_silently_coerced() {
     }
     // Both XML boolean spellings must have the same financial meaning.
     for value in ["false", "0", "true", "1"] {
-        let parsed = parse_finalized_invoice_xml(&change(
+        let parsed = FinalizedInvoice::from_xml(&change(
             XML,
             &format!("{ROOT}/cac:AllowanceCharge[1]/cbc:ChargeIndicator"),
             value,
@@ -114,7 +114,7 @@ fn prepaid_and_rounding_values_preserve_the_payable_equation() {
         &format!("{ROOT}/cac:LegalMonetaryTotal/cbc:PayableAmount"),
         "199.99",
     );
-    let invoice = parse_finalized_invoice_xml(&xml).unwrap();
+    let invoice = FinalizedInvoice::from_xml(&xml).unwrap();
     assert_eq!(invoice.totals().prepaid_amount().to_string(), "31.15");
     assert_eq!(
         invoice.totals().payable_rounding_amount().to_string(),
@@ -177,7 +177,7 @@ fn signed_parser_rejects_incomplete_or_ambiguous_qr_tlv() {
         Base64::encode_string(&duplicate_hash),
     ] {
         let xml = change(XML, qr_path, &value);
-        let error: Error = parse_signed_invoice_xml(&xml)
+        let error: Error = SignedInvoice::from_xml(&xml)
             .expect_err("malformed QR must be rejected")
             .into();
         assert_eq!(error.kind(), ErrorKind::InvalidInput);
@@ -197,7 +197,7 @@ fn imported_transaction_flags_survive_serialization() {
         for subtype in ["01", "02"] {
             let code = format!("{subtype}{digits}");
             let xml = change(XML, &format!("{ROOT}/cbc:InvoiceTypeCode/@name"), &code);
-            let invoice = parse_finalized_invoice_xml(&xml).unwrap();
+            let invoice = FinalizedInvoice::from_xml(&xml).unwrap();
             assert_eq!(invoice.data().flags().bits(), bits, "wire code {code}");
             assert_eq!(
                 invoice.data().invoice_type().is_simplified(),
@@ -241,7 +241,7 @@ fn signed_parser_requires_each_qr_signature_component() {
         }
         let xml = change(XML, path, &Base64::encode_string(&without_tag));
         assert!(
-            matches!(parse_signed_invoice_xml(&xml), Err(ParseError::MissingField(field)) if field == label)
+            matches!(SignedInvoice::from_xml(&xml), Err(ParseError::MissingField(field)) if field == label)
         );
     }
     // Tags 6 and 7 carry UTF-8 text, unlike the binary public key in tag 8.
@@ -254,7 +254,7 @@ fn signed_parser_requires_each_qr_signature_component() {
         corrupted[offset + 2] = 0xff;
         let xml = change(XML, path, &Base64::encode_string(&corrupted));
         assert!(
-            matches!(parse_signed_invoice_xml(&xml), Err(ParseError::MissingField(field)) if field == label)
+            matches!(SignedInvoice::from_xml(&xml), Err(ParseError::MissingField(field)) if field == label)
         );
     }
 }
@@ -270,12 +270,12 @@ fn imported_note_preserves_language_text_and_default_language() {
         (xml.clone(), "ar"),
         (xml.replace(" languageID=\"ar\"", ""), "en"),
     ] {
-        let invoice = parse_finalized_invoice_xml(&xml).unwrap();
+        let invoice = FinalizedInvoice::from_xml(&xml).unwrap();
         let note = invoice.data().notes().first().unwrap();
         assert_eq!(note.text(), text);
         assert_eq!(note.language(), language);
         let serialized = invoice.to_xml().unwrap();
-        let reparsed = parse_finalized_invoice_xml(&serialized).unwrap();
+        let reparsed = FinalizedInvoice::from_xml(&serialized).unwrap();
         assert_eq!(
             reparsed.data().notes().first(),
             invoice.data().notes().first()
@@ -302,7 +302,7 @@ fn adjustment_vat_groups_cannot_be_merged_or_reassigned() {
     assert_ne!(second, XML[start..end]);
     let xml = format!("{}{}{}", &XML[..end], second, &XML[end..]);
     // The additional category/rate needs its own supplied breakdown, even at zero.
-    assert!(parse_finalized_invoice_xml(&xml).is_err());
+    assert!(FinalizedInvoice::from_xml(&xml).is_err());
     let doc = roxmltree::Document::parse(&xml).unwrap();
     let group_total = test_xml::select(&doc, "/ubl:Invoice/cac:TaxTotal")
         .into_iter()
@@ -312,7 +312,7 @@ fn adjustment_vat_groups_cannot_be_merged_or_reassigned() {
     let mut xml = xml;
     xml.insert_str(insert_at, "<cac:TaxSubtotal><cbc:TaxableAmount currencyID=\"SAR\">0.00</cbc:TaxableAmount><cbc:TaxAmount currencyID=\"SAR\">0.00</cbc:TaxAmount><cac:TaxCategory><cbc:ID>S</cbc:ID><cbc:Percent>5</cbc:Percent><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory></cac:TaxSubtotal>");
 
-    let parsed = parse_finalized_invoice_xml(&xml).unwrap();
+    let parsed = FinalizedInvoice::from_xml(&xml).unwrap();
     assert_eq!(parsed.data().adjustments().len(), 2);
     assert_eq!(
         parsed.data().adjustments()[1].rate(),
@@ -324,8 +324,8 @@ fn adjustment_vat_groups_cannot_be_merged_or_reassigned() {
 fn malformed_xml_and_missing_lines_are_distinct_import_failures() {
     use fatoora_core::invoice::xml::parse::ParseError;
     for parse in [
-        parse_finalized_invoice_xml("").map(|_| ()),
-        parse_signed_invoice_xml("").map(|_| ()),
+        FinalizedInvoice::from_xml("").map(|_| ()),
+        SignedInvoice::from_xml("").map(|_| ()),
     ] {
         let error = parse.unwrap_err();
         assert!(matches!(error, ParseError::XmlParse(_)));
@@ -342,8 +342,8 @@ fn malformed_xml_and_missing_lines_are_distinct_import_failures() {
         without_lines.replace_range(range, "");
     }
     assert!(matches!(
-        parse_finalized_invoice_xml(&without_lines),
-        Err(ParseError::MissingField("VatCategory"))
+        FinalizedInvoice::from_xml(&without_lines),
+        Err(ParseError::MissingField("InvoiceLine"))
     ));
     invalid(
         &change(
@@ -362,17 +362,21 @@ fn complete_document_limit_is_shared_by_import_hashing_and_validation() {
     let comment = format!("<!--{}-->", "x".repeat(limit + 1 - input.len() - 7));
     input.insert_str(input.find("</Invoice>").unwrap(), &comment);
     assert_eq!(input.len(), limit + 1);
-    let imported = parse_finalized_invoice_xml(&input).unwrap_err().to_string();
-    let hashed = fatoora_core::invoice::hash_xml(&input)
-        .unwrap_err()
-        .to_string();
+    let imported = FinalizedInvoice::from_xml(&input).unwrap_err().to_string();
     let validated = fatoora_core::invoice::validation::Validator::new()
         .validate_xml(&input)
         .unwrap_err()
         .to_string();
-    for error in [imported, hashed, validated] {
+    for error in [imported, validated] {
         assert!(error.contains("XML input bytes"), "{error}");
     }
+    // Hashing names the limit in its type.
+    assert!(matches!(
+        fatoora_core::invoice::compute_invoice_hash(&input),
+        Err(fatoora_core::invoice::sign::SigningError::TooLarge {
+            limit: fatoora_core::invoice::xml::XmlLimit::Bytes
+        })
+    ));
 }
 
 #[test]
@@ -390,10 +394,6 @@ fn blank_required_scalars_report_their_own_field_and_leave_next_parse_usable() {
         ("cac:PaymentMeans/cbc:PaymentMeansCode".to_owned(), "PaymentMeansCode"),
         (format!("{seller}/cac:PartyLegalEntity/cbc:RegistrationName"), "SellerName"),
         (format!("{seller}/cac:PartyTaxScheme/cbc:CompanyID"), "SellerVAT"),
-        (format!("{seller}/cac:PostalAddress/cbc:StreetName"), "SellerStreet"),
-        (format!("{seller}/cac:PostalAddress/cbc:BuildingNumber"), "SellerBuildingNumber"),
-        (format!("{seller}/cac:PostalAddress/cbc:CityName"), "SellerCity"),
-        (format!("{seller}/cac:PostalAddress/cbc:PostalZone"), "SellerPostalCode"),
         (format!("{seller}/cac:PostalAddress/cac:Country/cbc:IdentificationCode"), "SellerCountry"),
         ("cac:AdditionalDocumentReference[cbc:ID='PIH']/cac:Attachment/cbc:EmbeddedDocumentBinaryObject".to_owned(), "PIH"),
         ("cac:AdditionalDocumentReference[cbc:ID='ICV']/cbc:UUID".to_owned(), "ICV"),
@@ -404,10 +404,13 @@ fn blank_required_scalars_report_their_own_field_and_leave_next_parse_usable() {
         ("cac:InvoiceLine[1]/cbc:LineExtensionAmount".to_owned(), "LineExtensionAmount"),
         ("cac:InvoiceLine[1]/cac:Price/cbc:PriceAmount".to_owned(), "PriceAmount"),
     ];
-    let expected = parse_finalized_invoice_xml(XML).unwrap().hash().unwrap();
+    let expected = FinalizedInvoice::from_xml(XML)
+        .unwrap()
+        .compute_invoice_hash()
+        .unwrap();
     for (path, field) in paths {
         let xml = change(XML, &format!("{ROOT}/{path}"), " \t\n");
-        let error = parse_finalized_invoice_xml(&xml).unwrap_err();
+        let error = FinalizedInvoice::from_xml(&xml).unwrap_err();
         assert!(
             matches!(error, ParseError::MissingField(actual) if actual == field),
             "{field}: {error}"
@@ -421,7 +424,10 @@ fn blank_required_scalars_report_their_own_field_and_leave_next_parse_usable() {
         );
     }
     assert_eq!(
-        parse_finalized_invoice_xml(XML).unwrap().hash().unwrap(),
+        FinalizedInvoice::from_xml(XML)
+            .unwrap()
+            .compute_invoice_hash()
+            .unwrap(),
         expected
     );
 }
@@ -435,7 +441,7 @@ fn invalid_country_vat_category_and_monetary_totals_keep_specific_diagnostics() 
         ),
         (
             "cac:InvoiceLine[1]/cac:Item/cac:ClassifiedTaxCategory/cbc:ID",
-            "VatCategory",
+            "LineVatCategory",
         ),
         (
             "cac:LegalMonetaryTotal/cbc:LineExtensionAmount",
@@ -478,7 +484,7 @@ fn unsupported_structure_and_duplicate_document_identifiers_are_rejected() {
         ),
         XML.replacen("<cac:Price>", "<cac:Price><cac:AllowanceCharge/>", 1),
     ] {
-        assert!(parse_finalized_invoice_xml(&xml).is_err());
+        assert!(FinalizedInvoice::from_xml(&xml).is_err());
     }
     for quantity in ["0", "2", "0.5"] {
         let xml = XML.replacen(
@@ -486,24 +492,24 @@ fn unsupported_structure_and_duplicate_document_identifiers_are_rejected() {
             &format!("<cac:Price><cbc:BaseQuantity>{quantity}</cbc:BaseQuantity>"),
             1,
         );
-        assert!(parse_finalized_invoice_xml(&xml).is_err());
+        assert!(FinalizedInvoice::from_xml(&xml).is_err());
     }
     let unit_basis = XML.replacen(
         "<cac:Price>",
         "<cac:Price><cbc:BaseQuantity>1</cbc:BaseQuantity>",
         1,
     );
-    let parsed = parse_finalized_invoice_xml(&unit_basis).unwrap();
+    let parsed = FinalizedInvoice::from_xml(&unit_basis).unwrap();
     assert_eq!(
         parsed.data().line_items()[0].item_price_base_quantity(),
         Some("1".parse().unwrap())
     );
     assert_eq!(
         parsed.totals(),
-        parse_finalized_invoice_xml(XML).unwrap().totals()
+        FinalizedInvoice::from_xml(XML).unwrap().totals()
     );
     assert!(
-        parse_finalized_invoice_xml(&XML.replacen(
+        FinalizedInvoice::from_xml(&XML.replacen(
             "<cac:Price>",
             "<cac:Price><cbc:BaseQuantity>bad</cbc:BaseQuantity>",
             1
@@ -518,7 +524,7 @@ fn unsupported_structure_and_duplicate_document_identifiers_are_rejected() {
         "<cac:AccountingCustomerParty>not a party</cac:AccountingCustomerParty>",
     );
     assert!(
-        parse_finalized_invoice_xml(&malformed)
+        FinalizedInvoice::from_xml(&malformed)
             .unwrap_err()
             .to_string()
             .contains("BuyerParty")
@@ -526,11 +532,33 @@ fn unsupported_structure_and_duplicate_document_identifiers_are_rejected() {
 }
 
 #[test]
+fn blank_and_absent_address_parts_are_read_as_they_are() {
+    let address = "cac:AccountingSupplierParty/cac:Party/cac:PostalAddress";
+    for part in ["StreetName", "BuildingNumber", "CityName", "PostalZone"] {
+        let path = format!("{ROOT}/{address}/cbc:{part}");
+        let doc = roxmltree::Document::parse(XML).unwrap();
+        let mut absent = XML.to_owned();
+        absent.replace_range(test_xml::select(&doc, &path)[0].range(), "");
+        for (xml, text) in [(change(XML, &path, " "), " "), (absent, "")] {
+            let invoice = FinalizedInvoice::from_xml(&xml).unwrap();
+            let address = invoice.data().seller().address().unwrap();
+            let actual = match part {
+                "StreetName" => address.street(),
+                "BuildingNumber" => address.building_number(),
+                "CityName" => address.city(),
+                _ => address.postal_code(),
+            };
+            assert_eq!(actual, text, "{part}");
+        }
+    }
+}
+
+#[test]
 fn supplied_invalid_party_identifiers_do_not_become_absent() {
     let seller =
         "/ubl:Invoice/cac:AccountingSupplierParty/cac:Party/cac:PartyIdentification/cbc:ID";
     assert!(
-        parse_finalized_invoice_xml(&change(XML, seller, ""))
+        FinalizedInvoice::from_xml(&change(XML, seller, ""))
             .unwrap_err()
             .to_string()
             .contains("SellerID")
@@ -540,7 +568,7 @@ fn supplied_invalid_party_identifiers_do_not_become_absent() {
     let old = test_xml::select(&doc, "/ubl:Invoice/cac:AccountingCustomerParty")[0];
     let mut modified = XML.to_owned();
     modified.replace_range(old.range(), customer);
-    assert!(parse_finalized_invoice_xml(&modified).is_err());
+    assert!(FinalizedInvoice::from_xml(&modified).is_err());
     let invalid_customer = customer
         .replace(
             "<cbc:CompanyID> </cbc:CompanyID>",
@@ -552,16 +580,14 @@ fn supplied_invalid_party_identifiers_do_not_become_absent() {
         );
     let mut invalid_address = XML.to_owned();
     invalid_address.replace_range(old.range(), &invalid_customer);
-    assert!(parse_finalized_invoice_xml(&invalid_address).is_err());
+    assert!(FinalizedInvoice::from_xml(&invalid_address).is_err());
     let invalid_currency = change(XML, "/ubl:Invoice/cbc:DocumentCurrencyCode", "INVALID");
-    assert!(parse_finalized_invoice_xml(&invalid_currency).is_err());
+    assert!(FinalizedInvoice::from_xml(&invalid_currency).is_err());
 }
 
 #[test]
 fn recognized_aggregate_nesting_is_bounded_before_model_recursion() {
-    use fatoora_core::invoice::xml::parse::{
-        ParseError, parse_finalized_invoice_xml_file, parse_signed_invoice_xml_file,
-    };
+    use fatoora_core::invoice::xml::parse::ParseError;
     // The Invoice root is level 1. These are recognized CAC nodes, so the model
     // visitor traverses the entire accepted chain rather than skipping it.
     let nested = |depth: usize| {
@@ -575,35 +601,35 @@ fn recognized_aggregate_nesting_is_bounded_before_model_recursion() {
         )
     };
     let accepted = nested(128);
-    assert!(parse_signed_invoice_xml(&accepted).is_err());
+    assert!(SignedInvoice::from_xml(&accepted).is_err());
     let accepted = common::fixture_signer().sign_xml(&accepted).unwrap();
     assert_eq!(
-        parse_finalized_invoice_xml(&accepted).unwrap(),
-        parse_finalized_invoice_xml(XML).unwrap()
+        FinalizedInvoice::from_xml(&accepted).unwrap(),
+        FinalizedInvoice::from_xml(XML).unwrap()
     );
-    assert_eq!(parse_signed_invoice_xml(&accepted).unwrap().xml(), accepted);
+    assert_eq!(SignedInvoice::from_xml(&accepted).unwrap().xml(), accepted);
     let file = tempfile::NamedTempFile::new().unwrap();
     std::fs::write(file.path(), &accepted).unwrap();
     assert_eq!(
-        parse_finalized_invoice_xml_file(file.path()).unwrap(),
-        parse_finalized_invoice_xml(XML).unwrap()
+        FinalizedInvoice::from_file(file.path()).unwrap(),
+        FinalizedInvoice::from_xml(XML).unwrap()
     );
     assert_eq!(
-        parse_signed_invoice_xml_file(file.path()).unwrap().xml(),
+        SignedInvoice::from_file(file.path()).unwrap().xml(),
         accepted
     );
     for depth in [129, 50_000] {
         let rejected = nested(depth);
         std::fs::write(file.path(), &rejected).unwrap();
         for error in [
-            parse_finalized_invoice_xml(&rejected).unwrap_err(),
-            parse_signed_invoice_xml(&rejected).unwrap_err(),
-            parse_finalized_invoice_xml_file(file.path()).unwrap_err(),
-            parse_signed_invoice_xml_file(file.path()).unwrap_err(),
+            FinalizedInvoice::from_xml(&rejected).unwrap_err(),
+            SignedInvoice::from_xml(&rejected).unwrap_err(),
+            FinalizedInvoice::from_file(file.path()).unwrap_err(),
+            SignedInvoice::from_file(file.path()).unwrap_err(),
         ] {
             assert!(matches!(error, ParseError::XmlParse(_)), "{error}");
             assert!(error.to_string().contains("XML depth"), "{error}");
         }
     }
-    assert!(parse_finalized_invoice_xml(XML).is_ok());
+    assert!(FinalizedInvoice::from_xml(XML).is_ok());
 }

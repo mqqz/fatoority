@@ -7,10 +7,10 @@ from pathlib import Path
 import sys
 from uuid import uuid4
 
-from fatoora import (Address, ClearanceMode, Config, Environment, InvoiceBuilder, InvoiceSigner,
-                     InvoiceSubType, InvoiceTypeKind, PaymentMeans, ProductionCsid, VatCategory,
-                     ZatcaClient, validate_zatca)
-from fatoora.errors import FatooraError
+from fatoora import (Address, ChainPosition, Config, Environment, InvoiceBuilder,
+                     InvoiceSigner, InvoiceSubType, InvoiceTypeKind, PaymentMeans, ProductionCsid,
+                     VatCategory, ZatcaClient)
+from fatoora.errors import FatooraError, IssuanceValidationError
 
 ENVIRONMENT = Environment.NON_PRODUCTION  # Integration Sandbox only.
 
@@ -24,6 +24,11 @@ def required(name):
 
 def save_json(path, value):
     path.write_text(json.dumps(value, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+def position_after(last):
+    """The place after the last invoice of this device. `last` is None if there is none."""
+    return ChainPosition.first() if last is None else ChainPosition.after(int(last["counter"]), last["hash"])
 
 
 def messages(items):
@@ -52,7 +57,8 @@ def handle_response(response, output):
 
 
 def run(input_path, submit):
-    # Read credentials before creating an invoice; never write them into artifacts.
+    # Read credentials before creating an invoice; never
+    # write them into artifacts.
     certificate = Path(required("ZATCA_CERT_PATH")).read_text(encoding="utf-8")
     key = Path(required("ZATCA_KEY_PATH")).read_text(encoding="utf-8")
     token, secret = (required("ZATCA_TOKEN"), required("ZATCA_SECRET")) if submit else (None, None)
@@ -65,6 +71,10 @@ def run(input_path, submit):
     state = {"uuid": str(invoice_uuid), "invoice_id": data["invoice_id"], "stage": "create", "submitted": False}
     save_json(output / "state.json", state)
     try:
+        if "last_invoice" not in data:
+            raise ValueError("Missing input field: last_invoice")
+        position = position_after(data["last_invoice"])
+        state["invoice_counter"] = str(position.invoice_counter)
         address = Address(
             "SA", seller["city"], seller["street"], seller["building_number"], seller["postal_code"],
             district=seller["district"], additional_number=seller["additional_number"],
@@ -75,9 +85,7 @@ def run(input_path, submit):
             uuid=invoice_uuid,
             issue_datetime=datetime.now(timezone.utc),
             currency="SAR",
-            invoice_counter=int(data["invoice_counter"]),
-            previous_invoice_hash=data["previous_invoice_hash"],
-            vat_category=VatCategory.STANDARD,
+            chain_position=position,
         ) as builder:
             (builder
                 .set_seller(seller["name"], address=address, vat_id=seller["vat_id"],
@@ -93,12 +101,12 @@ def run(input_path, submit):
                     (output / "signed.xml").write_text(signed_xml, encoding="utf-8")
                     state["invoice_hash"] = signed.invoice_hash
                     state["stage"] = "validate"
-                    report = validate_zatca(
-                        signed_xml, previous_invoice_hash=data["previous_invoice_hash"],
-                    )
+                    try:
+                        report = signed.validate_for_issuance(position).report
+                    except IssuanceValidationError as error:
+                        save_json(output / "validation.json", error.report.to_dict())  # The same shape as below.
+                        raise ValueError(f"{error.message}; inspect validation.json. Nothing was submitted.") from error
                     save_json(output / "validation.json", report.to_dict())
-                    if not report.is_valid:
-                        raise ValueError("Local validation failed; inspect validation.json. Nothing was submitted.")
                     print("Local validation passed; inspect validation.json for warnings")
                     if not submit:
                         state["stage"] = "local_only"
@@ -108,8 +116,8 @@ def run(input_path, submit):
                     state["submitted"] = True  # Attempted; outcome may be unknown if the connection fails.
                     save_json(output / "state.json", state)
                     with ProductionCsid(ENVIRONMENT, token=token, secret=secret) as credentials, \
-                            Config(ENVIRONMENT) as config, ZatcaClient(config) as client:
-                        with client.report_simplified_invoice(signed, credentials, clearance=ClearanceMode.DISABLED, accept_language="en") as response:
+                            ZatcaClient(Config(ENVIRONMENT)) as client:
+                        with client.report_simplified_invoice(signed, credentials, accept_language="en") as response:
                             handle_response(response, output)
                     state["stage"] = "accepted"
     except Exception as error:

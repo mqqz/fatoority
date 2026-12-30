@@ -6,6 +6,7 @@ use super::{
     business_rules::{self, FailureKind, Source, StageStatus},
     integrity,
 };
+use crate::Timestamp;
 use crate::invoice::InvoiceHash;
 
 /// Implementation of [`Validator::validate_zatca`].
@@ -15,17 +16,15 @@ pub(super) fn validate_zatca(
     options: &ZatcaValidationOptions,
 ) -> Result<ZatcaValidationReport, ZatcaValidationError> {
     #[cfg(not(target_arch = "wasm32"))]
-    let instant = options
-        .evaluated_at
-        .unwrap_or_else(|| chrono::Utc::now().fixed_offset());
+    let evaluated_at = options.evaluated_at.unwrap_or_else(Timestamp::now);
     #[cfg(target_arch = "wasm32")]
-    let instant = options
+    let evaluated_at = options
         .evaluated_at
-        .unwrap_or(chrono::DateTime::UNIX_EPOCH.fixed_offset());
+        .unwrap_or_else(|| Timestamp::from_unix(0, 0).expect("1970 is in range"));
     let mut report = ZatcaValidationReport {
         schema_version: 1,
         profile: "zatca-sdk-238-R3.4.8".into(),
-        evaluated_at: instant,
+        evaluated_at,
         stages: [
             ZatcaStage::Xsd,
             ZatcaStage::Cen,
@@ -90,7 +89,7 @@ pub(super) fn validate_zatca(
     let rules = business_rules::evaluate(
         xml,
         &business_rules::EvaluationContext {
-            instant,
+            instant: evaluated_at,
             limits: Default::default(),
         },
     );

@@ -42,7 +42,6 @@ static InvoiceBuilder *builder(void) {
     assert(means.is_ok);
     assert(fatoora_InvoiceBuilder_add_payment_means(b, means.ok).is_ok);
     fatoora_PaymentMeans_destroy(means.ok);
-    assert(fatoora_InvoiceBuilder_set_vat_category(b, VatCategory_Standard).is_ok);
     fatoora_Address_new_result address = fatoora_Address_new(
         s("SA"), s("Riyadh"), s("King Fahd"), s("1234"), s("12222"),
         none(), none(), some("Olaya"));

@@ -17,6 +17,7 @@ from mkdocs.utils import get_relative_url
 
 sys.path.insert(0, str(Path(__file__).parent))
 import api_reference  # noqa: E402
+import markdown_copies  # noqa: E402
 from languages import LANGUAGES, ROOT, VERSION, sources, spell, url  # noqa: E402
 
 SLUG = os.environ.get("FATOORITY_DOCS_LANG", "python")
@@ -74,13 +75,18 @@ def on_files(files, config):
 
 TAB = re.compile(r'^(\s*)=== "([^"]+)"\s*$')
 FENCE = re.compile(r"^\s*(`{3,}|~{3,})")
+# Jinja removes the line break after a tag (trim_blocks), so text before a closing tag joins the next line.
+GLUED = re.compile(r"^.*[^\s}]\{% end(?:if|for) %\}\n(?=\s*[^\s{])", re.M)
 
 
 def on_page_markdown(markdown, page, config, files):
     where = page.file.src_uri
     if where.startswith("reference/api/"):
+        markdown_copies.write(markdown, page, config)
         return markdown
     text = "\n".join(_select(markdown.split("\n"), where))
+    if glued := GLUED.search(text):
+        raise PluginError(f"{SLUG}: {where}: put the tags of this line on lines of their own, or the next line runs into it: {glued[0].strip()[:100]}")
     environment = jinja2.Environment(undefined=jinja2.StrictUndefined, trim_blocks=True, lstrip_blocks=True)
     environment.globals.update(recipe=_recipe, run=_run, quickstart=_quickstart, snippet=_snippet,
         language=LANGUAGE["short"], in_language=f" in {LANGUAGE['short']}" if SLUG != "cli" else " from the Command Line", lang=LANGUAGE, slug=SLUG,
@@ -91,9 +97,11 @@ def on_page_markdown(markdown, page, config, files):
         for key in ("title", "description"):
             if key in page.meta:
                 page.meta[key] = environment.from_string(str(page.meta[key])).render()
-        return environment.from_string(text).render()
+        text = environment.from_string(text).render()
     except (jinja2.TemplateError, LookupError) as error:
         raise PluginError(f"{SLUG}: {where}: {error}") from error
+    markdown_copies.write(text, page, config)
+    return text
 
 
 def _select(lines, where):
@@ -309,7 +317,8 @@ def on_page_context(context, page, config, nav):
     for slug, entry in LANGUAGES.items():
         same = source in sources(slug)
         if source.startswith("reference/api/") and slug in api_reference.READERS:
-            path = page.url if source.endswith("index.md") or Path(source).stem in api_reference.inventory(slug) else "reference/api/"
+            # A type can be part of another type's page there, so take its address from the inventory.
+            path = api_reference.inventory(slug).get(Path(source).stem, "reference/api/")
         else:
             path = url(source) if same else ""
         choices.append({"slug": slug, "name": entry["name"], "icon": entry["icon"], "url": f"/{slug}/{path}", "current": slug == SLUG})

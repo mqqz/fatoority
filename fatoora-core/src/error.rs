@@ -48,6 +48,14 @@ impl Diagnostic {
         self.severity
     }
 
+    /// The backend stopped before the end.
+    pub(crate) fn fatal(message: impl Into<String>) -> Self {
+        Self {
+            severity: Some(DiagnosticSeverity::Fatal),
+            ..Self::new(message)
+        }
+    }
+
     pub(crate) fn from_schema(error: xsd_schema::validation::ValidationError) -> Self {
         let mut diagnostic = Self::new(error.to_string());
         diagnostic.severity = Some(DiagnosticSeverity::Error);
@@ -89,7 +97,7 @@ pub enum DiagnosticSeverity {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub enum ErrorKind {
-    /// A caller-supplied value is malformed or out of range.
+    /// A caller-supplied value is malformed, out of range or does not fit the client.
     InvalidInput = 1,
     /// Input is well-formed but fails invoice, CSR, or schema validation rules.
     Validation = 2,
@@ -106,7 +114,7 @@ pub enum ErrorKind {
     Network = 7,
     /// The ZATCA API rejected the supplied credentials.
     Unauthorized = 8,
-    /// An internal invariant or client state error.
+    /// An internal invariant error.
     Internal = 9,
     /// The ZATCA API returned an error or non-accepted response.
     Api = 10,
@@ -150,6 +158,10 @@ pub enum Error {
     /// ZATCA validation could not run; see [`invoice::validation::ZatcaValidationError`].
     #[error("{0}")]
     ZatcaValidation(#[from] invoice::validation::ZatcaValidationError),
+    /// A signed invoice did not pass the checks before issuance; see
+    /// [`invoice::validation::IssuanceValidationError`].
+    #[error("{0}")]
+    IssuanceValidation(#[from] invoice::validation::IssuanceValidationError),
     /// A ZATCA API call failed; see [`api::ZatcaError`].
     #[error("{0}")]
     Api(#[from] api::ZatcaError),
@@ -170,6 +182,7 @@ impl Error {
             Self::Parse(err) => err.kind(),
             Self::XmlValidation(err) => err.kind(),
             Self::ZatcaValidation(err) => err.kind(),
+            Self::IssuanceValidation(err) => err.kind(),
             Self::Api(err) => err.kind(),
         }
     }
@@ -179,16 +192,16 @@ impl Error {
 mod tests {
     #[test]
     fn schema_diagnostics_preserve_source_and_severity() {
-        let error = xsd_schema::validation::ValidationError {
-            constraint: "cvc-type.3.1.3",
-            message: "invalid decimal".into(),
-            location: Some(xsd_schema::parser::location::SourceLocation {
+        let error = xsd_schema::validation::error(
+            "cvc-type.3.1.3",
+            "invalid decimal",
+            Some(xsd_schema::parser::location::SourceLocation {
                 base_uri: "invoice.xml".into(),
                 line: 12,
                 column: 7,
             }),
-            element_path: Some("/Invoice/PayableAmount".into()),
-        };
+        )
+        .with_path("/Invoice/PayableAmount");
         let message = error.to_string();
         let diagnostic = super::Diagnostic::from_schema(error);
         assert_eq!(diagnostic.message(), message);
@@ -220,13 +233,11 @@ mod tests {
             }));
         }
         for location in locations {
-            let diagnostic =
-                super::Diagnostic::from_schema(xsd_schema::validation::ValidationError {
-                    constraint: "cvc-type",
-                    message: "invalid value".into(),
-                    location,
-                    element_path: None,
-                });
+            let diagnostic = super::Diagnostic::from_schema(xsd_schema::validation::error(
+                "cvc-type",
+                "invalid value",
+                location,
+            ));
             assert_eq!(diagnostic.file(), None);
             assert_eq!(diagnostic.line(), None);
             assert_eq!(diagnostic.column(), None);
@@ -264,8 +275,7 @@ mod tests {
                 report: Box::new(ZatcaValidationReport {
                     schema_version: 1,
                     profile: "zatca-sdk-238-R3.4.8".to_owned(),
-                    evaluated_at: chrono::DateTime::parse_from_rfc3339("2026-09-23T12:00:00+03:00")
-                        .unwrap(),
+                    evaluated_at: "2026-09-23T12:00:00+03:00".parse().unwrap(),
                     stages: Vec::new(),
                 }),
             };

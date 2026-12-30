@@ -1,8 +1,76 @@
 //! Line construction and shared adjustment arithmetic.
 use super::*;
 
-fn invalid(field: InvoiceField, kind: ValidationKind) -> InvoiceError {
+pub(super) fn invalid(field: InvoiceField, kind: ValidationKind) -> InvoiceError {
     ValidationError::new(vec![ValidationIssue::new(field, kind, None)]).into()
+}
+
+pub(super) fn amount_out_of_range(amount: Decimal) -> bool {
+    amount < Decimal::ZERO || amount.scale() > 2
+}
+
+pub(super) fn rate_out_of_range(rate: Decimal) -> bool {
+    amount_out_of_range(rate) || rate > Decimal::from(100)
+}
+
+/// Checks the gross price and the price discount, which come together, against the unit price.
+fn check_price(
+    unit_price: Decimal,
+    gross_price: Option<Decimal>,
+    discount: Option<Decimal>,
+) -> Result<()> {
+    if discount.is_some_and(|v| v < Decimal::ZERO) {
+        return Err(invalid(
+            InvoiceField::LineItemPriceDiscount,
+            ValidationKind::OutOfRange,
+        ));
+    }
+    if gross_price.is_some_and(|v| v < Decimal::ZERO) {
+        return Err(invalid(
+            InvoiceField::LineItemGrossPrice,
+            ValidationKind::OutOfRange,
+        ));
+    }
+    match (gross_price, discount) {
+        (Some(gross), Some(discount)) => {
+            let expected = gross.sub(discount)?;
+            if unit_price != expected {
+                return Err(ValidationError::new(vec![ValidationIssue::mismatch(
+                    InvoiceField::LineItemUnitPrice,
+                    unit_price,
+                    expected,
+                )])
+                .into());
+            }
+            Ok(())
+        }
+        (Some(_), None) => Err(invalid(
+            InvoiceField::LineItemPriceDiscount,
+            ValidationKind::Missing,
+        )),
+        (None, Some(_)) => Err(invalid(
+            InvoiceField::LineItemGrossPrice,
+            ValidationKind::Missing,
+        )),
+        (None, None) => Ok(()),
+    }
+}
+
+impl AdjustmentKind {
+    /// The field of a document-level allowance or charge.
+    pub(super) fn document_field(self) -> InvoiceField {
+        match self {
+            Self::Allowance => InvoiceField::InvoiceLevelDiscount,
+            Self::Charge => InvoiceField::InvoiceLevelCharge,
+        }
+    }
+    /// The field of a line allowance or charge.
+    fn line_field(self) -> InvoiceField {
+        match self {
+            Self::Allowance => InvoiceField::LineItemAllowance,
+            Self::Charge => InvoiceField::LineItemCharge,
+        }
+    }
 }
 
 /// An allowance or charge calculation, independent of its placement and VAT treatment.
@@ -58,7 +126,11 @@ impl Adjustment {
     /// Returns the adjustment amount: the supplied amount if set, otherwise `base * percentage / 100` rounded to two decimals.
     ///
     /// # Errors
-    /// Returns [`InvoiceError::Validation`] (field [`InvoiceField::InvoiceLevelDiscount`]) when:
+    /// An adjustment does not know whether it is an allowance or a charge, so the field is always
+    /// [`InvoiceField::InvoiceLevelDiscount`] here. Building the line or the invoice that has the
+    /// adjustment names the right one.
+    ///
+    /// Returns [`InvoiceError::Validation`] when:
     /// - the base amount or percentage is negative or has more than two decimals, or the resulting amount does
     ///   ([`ValidationKind::OutOfRange`]);
     /// - only one of base amount and percentage is set, or neither an amount nor a base/percentage pair is set
@@ -67,13 +139,18 @@ impl Adjustment {
     ///
     /// Returns [`InvoiceError::Decimal`] if the calculation overflows the decimal range.
     pub fn value(&self) -> Result<Decimal> {
-        let field = InvoiceField::InvoiceLevelDiscount;
-        if self
-            .base_amount
-            .is_some_and(|v| v < Decimal::ZERO || v.scale() > 2)
-            || self
-                .percentage
-                .is_some_and(|v| v < Decimal::ZERO || v.scale() > 2)
+        self.value_for(InvoiceField::InvoiceLevelDiscount)
+    }
+    /// [`value`](Self::value) of a document-level allowance or charge, whose errors name that
+    /// kind. Public for the bindings, which check an adjustment when it is added.
+    #[doc(hidden)]
+    pub fn document_value(&self, kind: AdjustmentKind) -> Result<Decimal> {
+        self.value_for(kind.document_field())
+    }
+    /// [`value`](Self::value), with errors for `field`.
+    fn value_for(&self, field: InvoiceField) -> Result<Decimal> {
+        if self.base_amount.is_some_and(amount_out_of_range)
+            || self.percentage.is_some_and(amount_out_of_range)
         {
             return Err(invalid(field, ValidationKind::OutOfRange));
         }
@@ -86,7 +163,7 @@ impl Adjustment {
             .amount
             .or(calculated)
             .ok_or_else(|| invalid(field, ValidationKind::Missing))?;
-        if amount < Decimal::ZERO || amount.scale() > 2 {
+        if amount_out_of_range(amount) {
             return Err(invalid(field, ValidationKind::OutOfRange));
         }
         if let Some(expected) = calculated {
@@ -110,66 +187,33 @@ impl Adjustment {
     pub fn percentage(&self) -> Option<Decimal> {
         self.percentage
     }
-    pub(crate) fn finalize(mut self) -> Result<Self> {
-        self.amount = Some(self.value()?);
-        Ok(self)
-    }
 }
 
 /// One finalized line allowance or charge, in insertion order.
 ///
 /// Read from [`LineItem::adjustments`]; add one with
 /// [`LineItemBuilder::allowance`] or [`LineItemBuilder::charge`].
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LineAdjustment {
     /// A charge increases the line amount; an allowance decreases it (`cbc:ChargeIndicator`).
     kind: AdjustmentKind,
     /// The amount calculation and reason.
     adjustment: Adjustment,
 }
-/// Deserialization shape of [`LineAdjustment`]: accepts `kind`, or the 0.5 `charge` boolean.
-#[derive(Deserialize)]
-#[serde(rename = "LineAdjustment")]
-struct LineAdjustmentRepr {
-    #[serde(default, deserialize_with = "crate::invoice::deserialize_present")]
-    kind: Option<AdjustmentKind>,
-    #[serde(default, deserialize_with = "crate::invoice::deserialize_present")]
-    charge: Option<bool>,
-    adjustment: Adjustment,
-}
-/// Exact serialized shape of [`LineAdjustment`], used by compact formats
-/// (such as bincode) that read fields by position and can't skip a legacy one.
-#[derive(Deserialize)]
-#[serde(rename = "LineAdjustment")]
-struct LineAdjustmentCompact {
-    kind: AdjustmentKind,
-    adjustment: Adjustment,
-}
-impl<'de> Deserialize<'de> for LineAdjustment {
-    fn deserialize<D: serde::Deserializer<'de>>(
-        deserializer: D,
-    ) -> std::result::Result<Self, D::Error> {
-        if !deserializer.is_human_readable() {
-            let c = LineAdjustmentCompact::deserialize(deserializer)?;
-            return Ok(Self::new(c.kind, c.adjustment));
-        }
-        LineAdjustmentRepr::deserialize(deserializer)?
-            .try_into()
-            .map_err(serde::de::Error::custom)
-    }
-}
-impl TryFrom<LineAdjustmentRepr> for LineAdjustment {
-    type Error = &'static str;
-    fn try_from(repr: LineAdjustmentRepr) -> std::result::Result<Self, Self::Error> {
-        Ok(Self::new(
-            AdjustmentKind::from_serialized(repr.kind, repr.charge)?,
-            repr.adjustment,
-        ))
-    }
-}
 impl LineAdjustment {
     pub(crate) fn new(kind: AdjustmentKind, adjustment: Adjustment) -> Self {
         Self { kind, adjustment }
+    }
+    /// Calculates the amount if it is not supplied, and checks it if it is.
+    pub(crate) fn finalize(mut self) -> Result<Self> {
+        self.adjustment.amount = Some(self.value()?);
+        Ok(self)
+    }
+    pub(super) fn field(&self) -> InvoiceField {
+        self.kind.line_field()
+    }
+    pub(super) fn value(&self) -> Result<Decimal> {
+        self.adjustment.value_for(self.field())
     }
     /// Returns whether this is an allowance (reduces the line amount) or a charge (increases it).
     pub fn kind(&self) -> AdjustmentKind {
@@ -185,13 +229,12 @@ impl LineAdjustment {
 ///
 /// # Examples
 /// ```rust
-/// use fatoora_core::Decimal;
 /// use fatoora_core::invoice::{Adjustment, DocumentAdjustment, VatCategory};
 ///
 /// let discount = DocumentAdjustment::new(
-///     Adjustment::amount(Decimal::parse("5.00")?),
+///     Adjustment::amount(5.into()),
 ///     VatCategory::Standard,
-///     Decimal::parse("15")?,
+///     15.into(),
 /// )
 /// .with_reason("Loyalty discount")
 /// .with_reason_code("95");
@@ -211,23 +254,28 @@ pub struct DocumentAdjustment {
     exemption: TaxExemption,
     /// Omit the VAT rate (`cbc:Percent`) from XML; only valid for an out-of-scope
     /// adjustment with a zero rate.
-    #[serde(default)]
     omitted_rate: bool,
     /// Number of identical `cac:TaxCategory` elements to emit, as used by the bundled SDK
     /// fixtures. Must be in `1..=AllowanceCharge::MAX_TAX_CATEGORY_COUNT`; checked in `build`.
-    #[serde(default = "one_tax_category")]
     tax_category_count: usize,
 }
-fn one_tax_category() -> usize {
-    1
-}
 impl DocumentAdjustment {
+    /// Checks the adjustment and converts it into the entry of an invoice.
     pub(crate) fn into_entry(self, kind: AdjustmentKind) -> Result<AllowanceCharge> {
+        let field = kind.document_field();
+        let amount = self.adjustment.document_value(kind)?;
+        if rate_out_of_range(self.rate)
+            || (self.omitted_rate && self.category != VatCategory::OutOfScope)
+            || (self.category != VatCategory::Standard && self.rate != Decimal::ZERO)
+            || !(1..=AllowanceCharge::MAX_TAX_CATEGORY_COUNT).contains(&self.tax_category_count)
+        {
+            return Err(invalid(field, ValidationKind::OutOfRange));
+        }
         Ok(AllowanceCharge {
             omitted_rate: self.omitted_rate,
             tax_category_count: self.tax_category_count,
             kind,
-            amount: self.adjustment.value()?,
+            amount,
             base_amount: self.adjustment.base_amount,
             percentage: self.adjustment.percentage,
             reason: self.adjustment.reason,
@@ -236,6 +284,23 @@ impl DocumentAdjustment {
             rate: self.rate,
             exemption: self.exemption,
         })
+    }
+    /// The values of an entry without its kind, which the caller must keep.
+    pub(super) fn from_entry(entry: AllowanceCharge) -> Self {
+        Self {
+            adjustment: Adjustment {
+                amount: Some(entry.amount),
+                base_amount: entry.base_amount,
+                percentage: entry.percentage,
+                reason: entry.reason,
+                reason_code: entry.reason_code,
+            },
+            category: entry.category,
+            rate: entry.rate,
+            exemption: entry.exemption,
+            omitted_rate: entry.omitted_rate,
+            tax_category_count: entry.tax_category_count,
+        }
     }
     /// Creates a document adjustment with the given VAT category and rate and no exemption reason.
     pub fn new(adjustment: Adjustment, category: VatCategory, rate: Decimal) -> Self {
@@ -261,6 +326,9 @@ impl DocumentAdjustment {
         !self.omitted_rate
     }
     /// Sets how many identical `cac:TaxCategory` elements are emitted (default `1`).
+    ///
+    /// Only for XML that repeats the element, such as some samples of ZATCA. Leave it out for a
+    /// new invoice.
     ///
     /// [`InvoiceBuilder::build`](super::InvoiceBuilder::build) rejects a count outside
     /// `1..=`[`AllowanceCharge::MAX_TAX_CATEGORY_COUNT`].
@@ -313,31 +381,6 @@ impl DocumentAdjustment {
     }
 }
 
-/// Converts a finalized entry back into a document adjustment.
-///
-/// The amount, base amount, percentage, reasons, VAT category and rate, exemption,
-/// omitted rate and tax category count are kept. The [`AdjustmentKind`] is not: pass the
-/// result to [`InvoiceBuilder::allowance`](super::InvoiceBuilder::allowance) or
-/// [`InvoiceBuilder::charge`](super::InvoiceBuilder::charge) according to `entry.kind()`.
-impl From<AllowanceCharge> for DocumentAdjustment {
-    fn from(entry: AllowanceCharge) -> Self {
-        Self {
-            adjustment: Adjustment {
-                amount: Some(entry.amount),
-                base_amount: entry.base_amount,
-                percentage: entry.percentage,
-                reason: entry.reason,
-                reason_code: entry.reason_code,
-            },
-            category: entry.category,
-            rate: entry.rate,
-            exemption: entry.exemption,
-            omitted_rate: entry.omitted_rate,
-            tax_category_count: entry.tax_category_count,
-        }
-    }
-}
-
 pub(super) fn check_supplied(
     field: InvoiceField,
     supplied: Decimal,
@@ -354,7 +397,54 @@ pub(super) fn check_supplied(
     Ok(())
 }
 
-/// Named line construction. Build calculates absent amounts and checks supplied amounts.
+/// Builds a [`LineItem`] with a name for every value, for example with a discount or with amounts
+/// that you calculated yourself. For a quantity and a price, [`LineItem::new`] is shorter.
+///
+/// [`build`](Self::build) calculates the amounts that you leave out.
+///
+/// # Examples
+/// Two notebooks for 60.00 each, with 10.00 off each:
+/// ```rust
+/// use fatoora_core::invoice::{LineItem, VatCategory};
+///
+/// let line = LineItem::builder()
+///     .item_name("Notebook")
+///     .invoiced_quantity(2.into())
+///     .invoiced_quantity_unit_code("PCE")
+///     .item_gross_price(60.into()) // Unit price before the discount.
+///     .item_price_discount(10.into())
+///     .vat_category(VatCategory::Standard)
+///     .vat_rate(15.into())
+///     .build()?;
+/// assert_eq!(line.unit_price(), 50.into()); // After the discount, without VAT.
+/// assert_eq!(line.total_amount(), 100.into()); // Line net: 2 * 50, without VAT.
+/// assert_eq!(line.vat_amount(), 15.into());
+/// assert_eq!(line.gross_amount(), Some(115.into())); // Line total with VAT.
+/// # Ok::<(), fatoora_core::invoice::InvoiceError>(())
+/// ```
+///
+/// To keep amounts from another system, supply them. The net amount is checked, and the VAT
+/// amount of a standard line is kept as it is:
+/// ```rust
+/// # use fatoora_core::Decimal;
+/// # use fatoora_core::invoice::{LineItem, VatCategory};
+/// let unit_price: Decimal = "0.3333".parse()?;
+/// let net: Decimal = "1.00".parse()?;
+/// let vat: Decimal = "0.15".parse()?;
+/// let line = LineItem::builder()
+///     .item_name("Sticker")
+///     .invoiced_quantity(3.into())
+///     .invoiced_quantity_unit_code("PCE")
+///     .item_net_price(unit_price)
+///     .vat_category(VatCategory::Standard)
+///     .vat_rate(15.into())
+///     .line_net_amount(net)
+///     .line_vat_amount(vat)
+///     .build()?;
+/// assert_eq!(line.total_amount(), net);
+/// assert_eq!(line.vat_amount(), vat);
+/// # Ok::<(), fatoora_core::invoice::InvoiceError>(())
+/// ```
 #[derive(Debug, Clone, Default)]
 #[must_use]
 pub struct LineItemBuilder {
@@ -429,7 +519,9 @@ impl LineItemBuilder {
         item_price_base_quantity => basis,
         /// Supplies the line net amount; checked against the calculated amount within `0.01`.
         line_net_amount => net,
-        /// Supplies the line VAT amount instead of calculating `net * rate / 100`.
+        /// Supplies the line VAT amount instead of calculating `net * rate / 100`. It is kept and not
+        /// compared with that calculation; it must not be negative or have more than two decimals,
+        /// and must be zero in a non-standard category.
         line_vat_amount => vat,
         /// Supplies the line amount including VAT; must equal net plus VAT exactly.
         line_amount_with_vat => gross,
@@ -483,23 +575,28 @@ impl LineItemBuilder {
         self.standard_id = Some(value);
         self
     }
-    /// Builds the line, calculating any amounts not supplied and checking supplied ones.
+    /// Builds the line and calculates the amounts that are not supplied.
     ///
     /// The net amount defaults to `quantity * net_price / base_quantity` plus charges minus allowances,
     /// and the VAT amount to `net * rate / 100`, each rounded to two decimals. A missing net price is
     /// derived from gross price minus discount, and a supplied net amount may differ from the
-    /// calculated one by at most `0.01`.
+    /// calculated one by at most `0.01`. A supplied VAT amount is kept without comparing it, because
+    /// the rounding of another system can differ, but in a non-standard category it must be zero.
+    /// The VAT of the invoice comes from the net amounts and not from the VAT of its lines.
     ///
     /// # Errors
-    /// Returns [`InvoiceError::Validation`] when:
+    /// Returns [`InvoiceError::Validation`] with the first of these problems, on the field to fix:
     /// - the item name, quantity, VAT category, unit price (net, or gross plus discount) or VAT rate
-    ///   (unless the category is out of scope) is missing ([`ValidationKind::Missing`]);
-    /// - the item name, line ID or a unit code is blank ([`ValidationKind::Empty`]);
+    ///   (unless the category is out of scope) is missing, or a gross price has no discount or a
+    ///   base-quantity unit no base quantity ([`ValidationKind::Missing`]);
+    /// - the item name, line ID, an item identifier or a unit code is blank ([`ValidationKind::Empty`]);
     /// - gross price minus discount does not equal the net price ([`ValidationKind::Mismatch`]);
-    /// - a quantity, price, discount or rate is negative, the rate exceeds 100 or has more than two
-    ///   decimals, a non-standard category has a non-zero rate, a base-quantity unit is set without a base
-    ///   quantity, or the net or VAT amount is negative ([`ValidationKind::OutOfRange`]);
-    /// - a supplied net, VAT-inclusive or adjustment amount disagrees with its calculated value;
+    /// - a quantity, price, discount or rate is negative, the base quantity is not above zero, the
+    ///   discount exceeds the gross price, the rate exceeds 100 or has more than two decimals, a
+    ///   non-standard category has a non-zero rate, the net amount is negative, or the VAT amount
+    ///   is negative or has more than two decimals ([`ValidationKind::OutOfRange`]);
+    /// - a supplied net, VAT-inclusive or adjustment amount disagrees with its calculated value, or a
+    ///   non-standard category has a supplied VAT amount above zero ([`ValidationKind::Mismatch`]);
     /// - an omitted tax total is combined with a non-zero VAT amount or tax subtotals.
     ///
     /// Returns [`InvoiceError::Decimal`] if an intermediate calculation overflows the decimal range.
@@ -514,19 +611,18 @@ impl LineItemBuilder {
         let category = self
             .category
             .ok_or_else(|| missing(InvoiceField::VatCategory))?;
-        if self.unit.as_ref().is_some_and(|v| v.trim().is_empty())
-            || self
-                .basis_unit
-                .as_ref()
-                .is_some_and(|v| v.trim().is_empty())
-        {
-            return Err(invalid(
-                InvoiceField::LineItemUnitCode,
-                ValidationKind::Empty,
-            ));
-        }
-        if self.gross_price.is_some() && self.discount.is_none() {
-            return Err(missing(InvoiceField::LineItemUnitPrice));
+        for (field, text) in [
+            (InvoiceField::LineItemDescription, Some(&name)),
+            (InvoiceField::LineItemId, self.id.as_ref()),
+            (InvoiceField::LineItemUnitCode, self.unit.as_ref()),
+            (
+                InvoiceField::LineItemPriceBaseQuantityUnitCode,
+                self.basis_unit.as_ref(),
+            ),
+        ] {
+            if text.is_some_and(|v| v.trim().is_empty()) {
+                return Err(invalid(field, ValidationKind::Empty));
+            }
         }
         let rate = match self.rate {
             Some(rate) => rate,
@@ -536,45 +632,32 @@ impl LineItemBuilder {
         let price = match (self.price, self.gross_price, self.discount) {
             (Some(p), _, _) => p,
             (None, Some(g), Some(d)) => g.sub(d)?,
+            (None, Some(_), None) => return Err(missing(InvoiceField::LineItemPriceDiscount)),
             _ => return Err(missing(InvoiceField::LineItemUnitPrice)),
         };
         let gross_price = match (self.gross_price, self.discount) {
             (None, Some(d)) => Some(price.add(d)?),
             (g, _) => g,
         };
-        if let (Some(g), Some(d)) = (gross_price, self.discount)
-            && g.sub(d)? != price
-        {
-            return Err(invalid(
-                InvoiceField::LineItemUnitPrice,
-                ValidationKind::Mismatch,
-            ));
+        let out_of_range = |field| invalid(field, ValidationKind::OutOfRange);
+        if quantity < Decimal::ZERO {
+            return Err(out_of_range(InvoiceField::LineItemQuantity));
         }
-        if name.trim().is_empty() || self.id.as_ref().is_some_and(|v| v.trim().is_empty()) {
-            return Err(invalid(
-                InvoiceField::LineItemDescription,
-                ValidationKind::Empty,
-            ));
+        if self.price.is_some_and(|v| v < Decimal::ZERO) {
+            return Err(out_of_range(InvoiceField::LineItemUnitPrice));
         }
-        if quantity < Decimal::ZERO
-            || price < Decimal::ZERO
-            || rate < Decimal::ZERO
-            || rate > Decimal::from(100)
-            || rate.scale() > 2
-            || self.discount.is_some_and(|v| v < Decimal::ZERO)
-            || gross_price.is_some_and(|v| v < Decimal::ZERO)
-            || (category != VatCategory::Standard && rate != Decimal::ZERO)
-            || self.basis_unit.is_some() && self.basis.is_none()
-        {
-            return Err(invalid(
-                InvoiceField::LineItemUnitPrice,
-                ValidationKind::OutOfRange,
-            ));
+        check_price(price, gross_price, self.discount)?;
+        if price < Decimal::ZERO {
+            // The price was calculated: the discount is larger than the gross price.
+            return Err(out_of_range(InvoiceField::LineItemPriceDiscount));
+        }
+        if rate_out_of_range(rate) || (category != VatCategory::Standard && rate != Decimal::ZERO) {
+            return Err(out_of_range(InvoiceField::LineItemVatRate));
         }
         let adjustments = self
             .adjustments
             .into_iter()
-            .map(|a| Ok(LineAdjustment::new(a.kind, a.adjustment.finalize()?)))
+            .map(LineAdjustment::finalize)
             .collect::<Result<Vec<_>>>()?;
         let mut line = LineItem {
             omitted_tax_amount: self.omit_tax_total,
@@ -618,15 +701,23 @@ impl LineItemBuilder {
         line.vat_amount = self
             .vat
             .unwrap_or(line.total_amount.product_rounded(rate, true)?);
-        if line.vat_amount < Decimal::ZERO || line.vat_amount.scale() > 2 {
+        if amount_out_of_range(line.vat_amount) {
             return Err(invalid(
                 InvoiceField::LineItemVatAmount,
                 ValidationKind::OutOfRange,
             ));
         }
+        if category != VatCategory::Standard {
+            check_supplied(
+                InvoiceField::LineItemVatAmount,
+                line.vat_amount,
+                Decimal::ZERO,
+                Decimal::ZERO,
+            )?;
+        }
         if let Some(gross) = self.gross {
             check_supplied(
-                InvoiceField::LineItemTotalAmount,
+                InvoiceField::LineItemGrossAmount,
                 gross,
                 line.total_amount.add(line.vat_amount)?,
                 Decimal::ZERO,
@@ -635,10 +726,26 @@ impl LineItemBuilder {
         if let Some(field) = line.tax_presence_error() {
             return Err(invalid(field, ValidationKind::OutOfRange));
         }
+        if let Some(field) = line.blank_identifiers().next() {
+            return Err(invalid(field, ValidationKind::Empty));
+        }
         Ok(line)
     }
 }
 impl LineItem {
+    fn blank_identifiers(&self) -> impl Iterator<Item = InvoiceField> + '_ {
+        [
+            (InvoiceField::LineItemSellerIdentifier, &self.seller_item_id),
+            (InvoiceField::LineItemBuyerIdentifier, &self.buyer_item_id),
+            (
+                InvoiceField::LineItemStandardIdentifier,
+                &self.standard_item_id,
+            ),
+        ]
+        .into_iter()
+        .filter(|(_, id)| id.as_ref().is_some_and(OtherId::is_blank))
+        .map(|(field, _)| field)
+    }
     pub(super) fn tax_presence_error(&self) -> Option<InvoiceField> {
         if self.omitted_vat_rate
             && (self.vat_category != VatCategory::OutOfScope || self.vat_rate != Decimal::ZERO)
@@ -698,29 +805,26 @@ impl LineItem {
     pub fn item_standard_identifier(&self) -> Option<&OtherId> {
         self.standard_item_id.as_ref()
     }
+    /// Stores the amounts that a line from saved data leaves to be calculated. An adjustment
+    /// without a valid amount is reported by [`expected_net`](Self::expected_net).
+    pub(super) fn calculate_adjustments(&mut self) {
+        for entry in &mut self.adjustments {
+            entry.adjustment.amount = entry.value().ok().or(entry.adjustment.amount);
+        }
+    }
     pub(super) fn expected_net(&self) -> Result<Decimal> {
-        match (self.gross_price, self.price_discount) {
-            (Some(gross), Some(discount)) => {
-                if gross < Decimal::ZERO || discount < Decimal::ZERO {
-                    return Err(invalid(
-                        InvoiceField::LineItemUnitPrice,
-                        ValidationKind::OutOfRange,
-                    ));
-                }
-                if gross.sub(discount)? != self.unit_price {
-                    return Err(invalid(
-                        InvoiceField::LineItemUnitPrice,
-                        ValidationKind::Mismatch,
-                    ));
-                }
-            }
-            (None, None) => {}
-            _ => {
-                return Err(invalid(
-                    InvoiceField::LineItemUnitPrice,
-                    ValidationKind::Missing,
-                ));
-            }
+        check_price(self.unit_price, self.gross_price, self.price_discount)?;
+        if self.price_base_unit.is_some() && self.price_base_quantity.is_none() {
+            return Err(invalid(
+                InvoiceField::LineItemPriceBaseQuantity,
+                ValidationKind::Missing,
+            ));
+        }
+        if self.price_base_quantity.is_some_and(|v| v <= Decimal::ZERO) {
+            return Err(invalid(
+                InvoiceField::LineItemPriceBaseQuantity,
+                ValidationKind::OutOfRange,
+            ));
         }
         let mut amount = self.quantity.product_divided_rounded(
             self.unit_price,
@@ -728,9 +832,9 @@ impl LineItem {
         )?;
         for a in &self.adjustments {
             amount = if a.kind.is_charge() {
-                amount.add(a.adjustment.value()?)?
+                amount.add(a.value()?)?
             } else {
-                amount.sub(a.adjustment.value()?)?
+                amount.sub(a.value()?)?
             };
         }
         Ok(amount)

@@ -12,7 +12,7 @@ export class PendingCsrSignature {
     /** @internal */
     get ffiValue(): pointer;
     /** @internal */
-    constructor();
+    private constructor();
 
 
     /**

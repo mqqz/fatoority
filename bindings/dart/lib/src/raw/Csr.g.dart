@@ -56,6 +56,19 @@ final class Csr implements ffi.Finalizable {
     return Csr._fromFfi(result.union.ok, []);
   }
 
+  /// Read a certificate request from PEM text (`BEGIN CERTIFICATE REQUEST`).
+  ///
+  /// Throws [BindingError] on failure.
+  static Csr fromPem(String pem) {
+    final temp = _FinalizedArena();
+    final result = _fatoora_Csr_from_pem(pem._utf8AllocIn(temp.arena));
+    temp.release();
+    if (!result.isOk) {
+      throw BindingError._fromFfi(result.union.err, []);
+    }
+    return Csr._fromFfi(result.union.ok, []);
+  }
+
   ///
   ///
   /// Throws [BindingError] on failure.
@@ -130,6 +143,31 @@ final class Csr implements ffi.Finalizable {
     return BytesList._fromFfi(result.union.ok, []);
   }
 
+  /// The public key that the request asks a certificate for. Compare it with the public
+  /// key of your signing key before you send a request that you saved: a one-time
+  /// password is used up by the request. An error if it is not a secp256k1 key.
+  ///
+  /// Throws [BindingError] on failure.
+  PublicKey publicKey() {
+    final result = _fatoora_Csr_public_key(_ffi);
+    if (!result.isOk) {
+      throw BindingError._fromFfi(result.union.err, []);
+    }
+    return PublicKey._fromFfi(result.union.ok, []);
+  }
+
+  /// Checks that the request is signed by the private key of its public key. Reading a
+  /// request from DER or PEM does not check this. An error if the request was changed,
+  /// cut or signed with another key. It does not check the fields.
+  ///
+  /// Throws [BindingError] on failure.
+  void verify() {
+    final result = _fatoora_Csr_verify(_ffi);
+    if (!result.isOk) {
+      throw BindingError._fromFfi(result.union.err, []);
+    }
+  }
+
 }
 
 // ignore: experimental_member_use
@@ -143,6 +181,12 @@ external void _internal_fatoora_Csr_destroy(ffi.Pointer<ffi.Void> self);
 @ffi.Native<_ResultOpaqueOpaque Function(_SliceUint8)>(isLeaf: false, symbol: 'fatoora_Csr_from_der')
 // ignore: non_constant_identifier_names
 external _ResultOpaqueOpaque _fatoora_Csr_from_der(_SliceUint8 der);
+
+// ignore: experimental_member_use
+@meta.RecordUse()
+@ffi.Native<_ResultOpaqueOpaque Function(_SliceUtf8)>(isLeaf: false, symbol: 'fatoora_Csr_from_pem')
+// ignore: non_constant_identifier_names
+external _ResultOpaqueOpaque _fatoora_Csr_from_pem(_SliceUtf8 pem);
 
 // ignore: experimental_member_use
 @meta.RecordUse()
@@ -179,5 +223,17 @@ external _ResultVoidOpaque _fatoora_Csr_subject_string(ffi.Pointer<ffi.Opaque> s
 @ffi.Native<_ResultOpaqueOpaque Function(ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_Csr_extension_values_der')
 // ignore: non_constant_identifier_names
 external _ResultOpaqueOpaque _fatoora_Csr_extension_values_der(ffi.Pointer<ffi.Opaque> self);
+
+// ignore: experimental_member_use
+@meta.RecordUse()
+@ffi.Native<_ResultOpaqueOpaque Function(ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_Csr_public_key')
+// ignore: non_constant_identifier_names
+external _ResultOpaqueOpaque _fatoora_Csr_public_key(ffi.Pointer<ffi.Opaque> self);
+
+// ignore: experimental_member_use
+@meta.RecordUse()
+@ffi.Native<_ResultVoidOpaque Function(ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_Csr_verify')
+// ignore: non_constant_identifier_names
+external _ResultVoidOpaque _fatoora_Csr_verify(ffi.Pointer<ffi.Opaque> self);
 
 // dart format on

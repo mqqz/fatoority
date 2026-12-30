@@ -186,9 +186,36 @@ public partial class ComplianceRequest: IDisposable
     }
 
     /// <exception cref="FatooraException"></exception>
+    public ZatcaEnvironment Env
+    {
+        get
+        {
+            unsafe
+            {
+                BorrowLease<Raw.ComplianceRequest>? selfLease = null;
+                try
+                {
+                    selfLease = _diplomatHandle.Lease(BorrowKind.Shared);
+                    var result = Raw.ComplianceRequest.Env(selfLease!.Ptr);
+                    if (!result.IsOk)
+                    {
+                        throw FatooraException.FromNative(new BindingError(result.Err));
+                    }
+                    return result.Ok;
+                }
+                finally
+                {
+                    selfLease?.Release();
+                }
+            }
+        }
+    }
+
+    /// <exception cref="FatooraException"></exception>
     /// <returns>
     /// A <c>ComplianceCsid</c> allocated on Rust side.
     /// </returns>
+    [Obsolete("Decode the whole HTTP response. A status and a body do not say if a part is missing, or how long to wait.")]
     public ComplianceCsid Decode(ushort status, byte[] body)
     {
         unsafe
@@ -211,6 +238,36 @@ public partial class ComplianceRequest: IDisposable
             finally
             {
                 selfLease?.Release();
+            }
+        }
+    }
+
+    /// <exception cref="FatooraException"></exception>
+    /// <returns>
+    /// A <c>ComplianceCsid</c> allocated on Rust side.
+    /// </returns>
+    public ComplianceCsid DecodeResponse(ZatcaHttpResponse response)
+    {
+        unsafe
+        {
+            if (response == null) throw new ArgumentNullException(nameof(response));
+            BorrowLease<Raw.ComplianceRequest>? selfLease = null;
+            BorrowLease<Raw.ZatcaHttpResponse>? responseLease = null;
+            try
+            {
+                selfLease = _diplomatHandle.Lease(BorrowKind.Shared);
+                responseLease = response._diplomatHandle.Lease(BorrowKind.Shared);
+                var result = Raw.ComplianceRequest.DecodeResponse(selfLease!.Ptr, responseLease!.Ptr);
+                if (!result.IsOk)
+                {
+                    throw FatooraException.FromNative(new BindingError(result.Err));
+                }
+                return new ComplianceCsid(result.Ok);
+            }
+            finally
+            {
+                selfLease?.Release();
+                responseLease?.Release();
             }
         }
     }

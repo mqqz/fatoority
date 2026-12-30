@@ -4,6 +4,7 @@ import argparse
 import json
 from pathlib import Path
 import re
+import subprocess
 import tomllib
 import xml.etree.ElementTree as ET
 
@@ -11,6 +12,46 @@ import xml.etree.ElementTree as ET
 def read_toml(path):
     with path.open("rb") as file:
         return tomllib.load(file)
+
+
+# Where a page or an example project names the package that it installs.
+PINNED = re.compile(r"""(?:fatoority|fatoority-android|fatoora-core)(?![-\w])"""
+                    r"""(?:[\s:=@"'{]|--|</?\w+>|version)*(\d+\.\d+\.\d+)""", re.IGNORECASE)
+# These show how to install or build this version. Packages carry some of them.
+INSTALL_GUIDES = ("README.md", "bindings/kotlin/README.md", "bindings/kotlin/DEVELOPMENT.md", "bindings/dotnet/DEVELOPMENT.md")
+CHANGELOGS = {"CHANGELOG.md": "## [{}]", "bindings/dart/CHANGELOG.md": "## {}"}
+MANIFESTS = {"Cargo.toml", "build.gradle.kts", "package.json", "pom.xml", "pubspec.yaml", "requirements.txt"}
+
+
+def check_texts(root, version):
+    """The changelogs and install guides belong to the version of the packages."""
+    for name, heading in CHANGELOGS.items():
+        path, heading = root / name, heading.format(version)
+        if path.exists() and not re.search(rf"^{re.escape(heading)}(?:\s|$)", path.read_text(encoding="utf-8"), re.MULTILINE):
+            raise ValueError(f"{name} needs the heading {heading!r}")
+    for name in INSTALL_GUIDES:
+        path = root / name
+        pins = PINNED.findall(path.read_text(encoding="utf-8")) if path.exists() else []
+        if set(pins) - {version}:
+            raise ValueError(f"{name} must install {version}, found {sorted(set(pins))}")
+
+
+def check_published(root, version):
+    """The documentation shows the last published version, which can be older than the packages."""
+    languages = root / "docs/languages.yml"
+    if not languages.exists():
+        return
+    match = re.search(r"^version: (\d+\.\d+\.\d+)$", languages.read_text(encoding="utf-8"), re.MULTILINE)
+    if not match:
+        raise ValueError("docs/languages.yml has no version")
+    published = match[1]
+    if [int(part) for part in published.split(".")] > [int(part) for part in version.split(".")]:
+        raise ValueError(f"docs/languages.yml shows {published}, which is later than {version}")
+    for path in sorted((root / "docs/assets/examples").rglob("*")):
+        if path.name in MANIFESTS or path.suffix == ".csproj":
+            pins = PINNED.findall(path.read_text(encoding="utf-8"))
+            if pins != [published]:
+                raise ValueError(f"{path.relative_to(root)} must use {published} once, as docs/languages.yml, found {pins}")
 
 
 def check_release(root, tag=None):
@@ -25,6 +66,7 @@ def check_release(root, tag=None):
     version = versions.pop()
     if not re.fullmatch(r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)", version):
         raise ValueError(f"Expected a stable release version, found {version!r}")
+    check_compat(root, version)
 
     names = {manifest["package"]["name"] for manifest in manifests.values()}
     for member, manifest in manifests.items():
@@ -72,7 +114,9 @@ def check_release(root, tag=None):
                 raise ValueError(f"{path}: {name} must be locked at {version}")
 
     # Independent tooling workspaces keep their own resolutions of path crates.
-    tool_manifests = [root / "fuzz/Cargo.toml", *root.glob("scripts/*/Cargo.toml")]
+    # interop/consumer has no lockfile, like a new project, so a local one can be old.
+    tool_manifests = [root / "fuzz/Cargo.toml", *root.glob("scripts/*/Cargo.toml"),
+                      *(path for path in root.glob("interop/*/Cargo.toml") if path.parent.name != "consumer")]
     for manifest_path in tool_manifests:
         if not manifest_path.exists():
             continue
@@ -97,9 +141,25 @@ def check_release(root, tag=None):
             if len(entries) != 1 or entries[0]["version"] != version:
                 raise ValueError(f"{lock_path.relative_to(root)}: {name} must be locked at {version}")
 
+    check_texts(root, version)
+    check_published(root, version)
+
     if tag is not None and tag != f"v{version}":
         raise ValueError(f"Release tag must be v{version}, found {tag!r}")
     return version
+
+
+def check_compat(root, version):
+    """Version 1.0 has no code left that is marked as backward compatibility."""
+    marker = "COMPAT" + "(1.0)"  # In two parts, so that a search for markers does not find this line.
+    # In a container, the checkout can belong to another user, which Git refuses without the setting.
+    command = ["git", "-c", "safe.directory=*", "grep", "-nF", marker, "--", ".", ":!*.md"]
+    found = subprocess.run(command, cwd=root, capture_output=True, text=True)
+    if found.returncode not in (0, 1):  # 1 means that nothing was found.
+        raise ValueError(f"Cannot search for {marker}: {found.stderr.strip()}")
+    # Earlier versions search too, so that a search that cannot run is noticed before 1.0.
+    if found.stdout and not version.startswith("0."):
+        raise ValueError(f"{version} must not have code marked {marker}:\n{found.stdout.rstrip()}")
 
 
 def main():

@@ -3,6 +3,7 @@ import type { Address } from "./Address.mjs"
 import type { Adjustment } from "./Adjustment.mjs"
 import type { AllowanceCharge } from "./AllowanceCharge.mjs"
 import type { BindingError } from "./BindingError.mjs"
+import type { ChainPosition } from "./ChainPosition.mjs"
 import type { FinalizedInvoice } from "./FinalizedInvoice.mjs"
 import type { InvoiceLineItem } from "./InvoiceLineItem.mjs"
 import type { InvoiceSubType } from "./InvoiceSubType.mjs"
@@ -20,11 +21,23 @@ export class InvoiceBuilder {
     /** @internal */
     get ffiValue(): pointer;
     /** @internal */
-    constructor();
+    private constructor();
 
 
+    /**
+     * Add another identifier to the seller that is set.
+     *
+     * It belongs to that seller: setting the seller again replaces it too.
+     * Fails if no seller is set yet.
+     */
     addSellerIdentifier(value: string, scheme: string | null): void;
 
+    /**
+     * Add another identifier to the buyer that is set.
+     *
+     * It belongs to that buyer: setting the buyer again replaces it too.
+     * Fails if no buyer is set yet.
+     */
     addBuyerIdentifier(value: string, scheme: string | null): void;
 
     addVatBreakdown(value: VatBreakdown): void;
@@ -50,8 +63,21 @@ export class InvoiceBuilder {
      */
     static newWithReference(kind: InvoiceTypeKind, subtype: InvoiceSubType, reference: OriginalInvoiceRef, reason: string): InvoiceBuilder;
 
+    /**
+     * Sets the reason for a credit or debit note: the first note of every payment means,
+     * as ZATCA wants a note on each one (BR-KSA-17). In other invoices it only goes on the
+     * first payment means. The payment means can be added before or after this call, and
+     * their own notes follow. If a payment means already starts with the same text, it is
+     * not repeated there. Replaces the note of an earlier call and the reason given to the
+     * constructor, but no note of a payment means.
+     */
     setPaymentInstruction(instruction: string): void;
 
+    /**
+     * Sets the prepaid amount, which reduces the amount to pay. Not needed with prepayment
+     * lines: building adds up what they state. An amount that is set, also zero, must be
+     * equal to that sum.
+     */
     setPrepaidAmount(amount: string): void;
 
     setPayableRoundingAmount(amount: string): void;
@@ -78,14 +104,41 @@ export class InvoiceBuilder {
 
     setUuid(value: string): void;
 
+    /**
+     * Sets the issue time: `YYYY-MM-DDTHH:MM:SS` in Riyadh time, or with a final `Z` in
+     * UTC. The invoice states the same clock. Between 00:00 and 03:00 in Riyadh, the UTC
+     * date is the day before, which can be in another tax period. Riyadh time can also end
+     * with `+03:00`; another offset is an error.
+     */
     setIssueDatetime(value: string): void;
+
+    /**
+     * `set_issue_datetime` for a time type of the language, as RFC 3339 text with any
+     * offset and fraction. The invoice states it in Riyadh time and whole seconds: a
+     * fraction of a second is dropped, not rounded.
+     */
+    setIssueDatetimeRfc3339(value: string): void;
 
     setCurrency(value: string): void;
 
+    /**
+     * Sets the hash of the invoice issued before this one, in Base64. It is not a checksum
+     * of the previous XML file, and the builder does not check it.
+     */
     setPreviousInvoiceHash(value: string): void;
 
     setInvoiceCounter(value: bigint): void;
 
+    /**
+     * Set the invoice counter and the previous invoice hash together.
+     *
+     * Building fails if either was also set on its own to another value.
+     */
+    setChainPosition(value: ChainPosition): void;
+
+    /**
+     * Does nothing: every line has its own VAT category.
+     */
     setVatCategory(value: VatCategory): void;
 
     setFlags(value: number): void;

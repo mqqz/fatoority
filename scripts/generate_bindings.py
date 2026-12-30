@@ -9,6 +9,8 @@ import subprocess
 import sys
 import tempfile
 
+import generate_js_facade
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -40,6 +42,38 @@ def main():
                     content = content.replace("'./diplomat-runtime'", "'./diplomat-runtime.mjs'")
                     declaration.with_suffix('.mts').write_text(content)
                     declaration.unlink()
+                # diplomat-tool 0.17.0 calls `typeError` for an argument of the wrong class
+                # without importing it, and the helper throws a plain `Error`.
+                constructor_errors = generate_js_facade.constructor_errors(Path(generated))
+                opaque = set(constructor_errors)
+                for module in Path(generated).glob("*.mjs"):
+                    content = module.read_text()
+                    fixed = content.replace(": typeError(", ": diplomatRuntime.typeError(")
+                    if module.name == "diplomat-runtime.mjs":
+                        fixed = content.replace(
+                            "throw Error(`${varr} is not a ${ty}`)",
+                            "throw new TypeError(`${varr} is not a ${ty}`)")
+                    if error := constructor_errors.pop(module.stem, None):
+                        # The constructor of an opaque class only logs and leaves an empty object,
+                        # which still answers, for example with an empty hash. It throws instead.
+                        logged = (f'console.error("{module.stem} is an Opaque type. '
+                                  'You cannot call its constructor.");\n            return;')
+                        if logged not in content:
+                            raise SystemExit(f"{module.name}: unexpected constructor")
+                        fixed = fixed.replace(logged, f'throw new TypeError("{error}");')
+                    if "You cannot call its constructor" in fixed:
+                        raise SystemExit(f"{module.name}: its constructor does not throw")
+                    if fixed != content:
+                        module.write_text(fixed)
+                    if module.stem in opaque:
+                        declaration = module.with_suffix(".d.mts")
+                        content = declaration.read_text()
+                        if content.count("\n    constructor();") != 1:
+                            raise SystemExit(f"{declaration.name}: unexpected constructor")
+                        declaration.write_text(content.replace(
+                            "\n    constructor();", "\n    private constructor();"))
+                if constructor_errors:
+                    raise SystemExit(f"classes without a module: {sorted(constructor_errors)}")
             if backend in ("cpp", "nanobind"):
                 # diplomat-tool 0.17.0 returns an empty optional from the `_write`
                 # overload of an optional string; fixed in mqqz/diplomat@7161fed2.
@@ -48,6 +82,13 @@ def main():
                     fixed = content.replace(
                         "? std::optional<std::monostate>() :",
                         "? std::optional<std::monostate>(std::monostate()) :")
+                    if header.name == "diplomat_runtime.hpp":
+                        # Before C++20 an empty `{}` for bytes is this class, and had the length
+                        # of `dynamic_extent`: the largest one, which aborts the process.
+                        size = "size_t size = Extent)"
+                        if size not in content:
+                            raise SystemExit(f"{header.name}: unexpected span constructor")
+                        fixed = content.replace(size, "size_t size = Extent == dynamic_extent ? 0 : Extent)")
                     if fixed != content:
                         header.write_text(fixed)
             if backend == "nanobind":

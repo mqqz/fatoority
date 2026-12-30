@@ -3,6 +3,8 @@ use super::{
     Severity, ValidationFinding, ValidationLayer, ZatcaFinding, ZatcaStage, ZatcaStageStatus,
     ZatcaValidationReport, integrity_xml,
 };
+use crate::certificate::Certificate;
+use crate::invoice::sign::sha256_hex;
 use crate::invoice::xml::{
     lexical,
     nav::{self, Nodes},
@@ -13,12 +15,8 @@ use k256::{
     pkcs8::DecodePublicKey,
 };
 use roxmltree::{Document, Node};
-use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
-use x509_cert::{
-    Certificate,
-    der::{Decode, Encode},
-};
+use x509_cert::der::Encode;
 const UBL: &str = "urn:oasis:names:specification:ubl:schema:xsd:Invoice-2";
 const CBC: &str = "urn:oasis:names:specification:ubl:schema:xsd:CommonBasicComponents-2";
 const CAC: &str = "urn:oasis:names:specification:ubl:schema:xsd:CommonAggregateComponents-2";
@@ -33,6 +31,34 @@ enum CheckError {
     Backend(String),
 }
 type Checked<T> = Result<T, CheckError>;
+
+/// Why a signed document is refused.
+#[derive(Debug)]
+pub(crate) enum IntegrityError {
+    /// The document does not belong to its signature or QR code.
+    Finding(ValidationFinding),
+    /// The check could not run.
+    Unchecked(String),
+}
+impl CheckError {
+    fn at(self, layer: ValidationLayer) -> IntegrityError {
+        match self {
+            Self::Violation(code, message) => {
+                IntegrityError::Finding(finding(layer, code, message))
+            }
+            Self::Backend(message) => IntegrityError::Unchecked(message),
+        }
+    }
+}
+fn finding(layer: ValidationLayer, code: &str, message: String) -> ValidationFinding {
+    ValidationFinding {
+        layer,
+        code: code.into(),
+        severity: Severity::Error,
+        message,
+        location: None,
+    }
+}
 fn bad(code: &'static str, message: impl Into<String>) -> CheckError {
     CheckError::Violation(code, message.into())
 }
@@ -134,7 +160,31 @@ impl<'input> Xml<'input> {
         Ok(())
     }
 }
+/// Checks an ECDSA-SHA256 signature: SPKI key, message and DER signature.
+type VerifySignature = fn(&[u8], &[u8], &[u8]) -> Checked<()>;
+
+fn verify_secp256k1(spki: &[u8], message: &[u8], signature: &[u8]) -> Checked<()> {
+    let key = VerifyingKey::from_public_key_der(spki).map_err(|_| {
+        bad(
+            "SIGNATURE_CERTIFICATE",
+            "Signing key must be a secp256k1 EC public key",
+        )
+    })?;
+    let value = Signature::from_der(signature)
+        .map_err(|_| bad("SIGNATURE_VALUE", "Invalid DER ECDSA signature"))?
+        .normalize_s();
+    key.verify(message, &value).map_err(|_| wrong_signature())
+}
+
+fn wrong_signature() -> CheckError {
+    bad(
+        "SIGNATURE_VALUE",
+        "ECDSA signature does not verify with the embedded certificate",
+    )
+}
+
 struct Verified {
+    certificate: Certificate,
     hash: String,
     signature: Vec<u8>,
     public_key: Vec<u8>,
@@ -144,6 +194,10 @@ fn decode(value: &str, maximum: usize, code: &'static str) -> Checked<Vec<u8>> {
     lexical::decode_base64(value, maximum).map_err(|message| bad(code, message))
 }
 fn signature(xml: &Xml<'_>, input: &str) -> Checked<Verified> {
+    signature_with(xml, input, verify_secp256k1)
+}
+
+fn signature_with(xml: &Xml<'_>, input: &str, verify: VerifySignature) -> Checked<Verified> {
     let signature = xml.one(&xml.signature())?;
     if (xml.all(DS, "Signature")).0 != vec![signature] {
         return Err(bad(
@@ -318,7 +372,7 @@ fn signature(xml: &Xml<'_>, input: &str) -> Checked<Verified> {
         ));
     }
     let preimage = integrity_xml::properties_preimage(input).map_err(CheckError::Backend)?;
-    let expected = format!("{:x}", Sha256::digest(preimage.as_bytes()));
+    let expected = sha256_hex(preimage.as_bytes());
     if decode(
         &xml.text(&ref_path.children(DS, "DigestValue"))?,
         64,
@@ -346,34 +400,24 @@ fn signature(xml: &Xml<'_>, input: &str) -> Checked<Verified> {
         16 * 1024,
         "SIGNATURE_CERTIFICATE",
     )?;
-    let certificate = Certificate::from_der(&certificate_bytes)
+    let signing_certificate = Certificate::from_der(&certificate_bytes)
         .map_err(|_| bad("SIGNATURE_CERTIFICATE", "Invalid DER signing certificate"))?;
+    let certificate = signing_certificate.inner();
     let spki = certificate
         .tbs_certificate()
         .subject_public_key_info()
         .to_der()
         .map_err(|e| CheckError::Backend(e.to_string()))?;
-    let key = VerifyingKey::from_public_key_der(&spki).map_err(|_| {
-        bad(
-            "SIGNATURE_CERTIFICATE",
-            "Signing key must be a secp256k1 EC public key",
-        )
-    })?;
     let signature_bytes = decode(
         &xml.text(&xml.signature().children(DS, "SignatureValue"))?,
         80,
         "SIGNATURE_VALUE",
     )?;
-    let value = Signature::from_der(&signature_bytes)
-        .map_err(|_| bad("SIGNATURE_VALUE", "Invalid DER ECDSA signature"))?
-        .normalize_s();
-    key.verify(&decode(&hash, 32, "SIGNATURE_DIGEST")?, &value)
-        .map_err(|_| {
-            bad(
-                "SIGNATURE_VALUE",
-                "ECDSA signature does not verify with the embedded certificate",
-            )
-        })?;
+    verify(
+        &spki,
+        &decode(&hash, 32, "SIGNATURE_DIGEST")?,
+        &signature_bytes,
+    )?;
     let certificate_properties = properties
         .children(XADES, "SignedSignatureProperties")
         .children(XADES, "SigningCertificate")
@@ -390,10 +434,7 @@ fn signature(xml: &Xml<'_>, input: &str) -> Checked<Verified> {
             .children(DS, "DigestMethod"),
         SHA256,
     )?;
-    let digest = format!(
-        "{:x}",
-        Sha256::digest(Base64::encode_string(&certificate_bytes).as_bytes())
-    );
+    let digest = sha256_hex(Base64::encode_string(&certificate_bytes).as_bytes());
     if decode(
         &xml.text(
             &certificate_properties
@@ -459,6 +500,7 @@ fn signature(xml: &Xml<'_>, input: &str) -> Checked<Verified> {
         signature: signature_bytes,
         public_key: spki,
         certificate_signature,
+        certificate: signing_certificate,
     })
 }
 
@@ -490,17 +532,53 @@ fn previous_hash(xml: &Xml<'_>, expected: Option<&str>) -> Checked<()> {
 fn qr(xml: &Xml<'_>, verified: &Verified) -> Checked<()> {
     qr_for_profile(xml, verified, QrProfile::Sdk)
 }
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum QrProfile {
     Sdk,
     Signing,
+    /// The QR code that ZATCA writes when it clears an invoice. It has other choices
+    /// than ours: docs/development/cleared-invoice-evidence.md.
+    Cleared,
 }
+type Tags = std::collections::BTreeMap<u8, Vec<u8>>;
 
 fn qr_for_profile(xml: &Xml<'_>, verified: &Verified, profile: QrProfile) -> Checked<()> {
+    let tags = qr_invoice_values(xml, &verified.hash, profile)?;
+    for (tag, value) in [
+        (7, Base64::encode_string(&verified.signature).into_bytes()),
+        (8, verified.public_key.clone()),
+    ] {
+        qr_value(&tags, tag, &value)?;
+    }
+    if tags
+        .get(&9)
+        .is_some_and(|value| *value != verified.certificate_signature)
+    {
+        return Err(bad(
+            "QR_VALUE",
+            "QR tag 9 differs from the signing certificate",
+        ));
+    }
+    Ok(())
+}
+
+fn qr_value(tags: &Tags, tag: u8, value: &[u8]) -> Checked<()> {
+    if tags.get(&tag).map(Vec::as_slice) != Some(value) {
+        return Err(bad(
+            "QR_VALUE",
+            format!("QR tag {tag} does not match the invoice or signing certificate"),
+        ));
+    }
+    Ok(())
+}
+
+/// Checks the tags for this kind of invoice, and those that repeat its content (1 to 6).
+fn qr_invoice_values(xml: &Xml<'_>, hash: &str, profile: QrProfile) -> Checked<Tags> {
     // Signing uses XML scalar normalization from QR construction. Free-text
     // seller names and the public SDK comparison retain their original bytes.
     let scalar = |field: crate::invoice::qr::QrField, value: String| match profile {
         QrProfile::Sdk => value,
-        QrProfile::Signing => field.normalize(&value).to_owned(),
+        QrProfile::Signing | QrProfile::Cleared => field.normalize(&value).to_owned(),
     };
     let encoded = xml.text(&xml.document_reference("QR"))?;
     let applicability = crate::invoice::qr::QrApplicability::parse(
@@ -538,25 +616,10 @@ fn qr_for_profile(xml: &Xml<'_>, verified: &Verified, profile: QrProfile) -> Che
             )
             .into_bytes(),
         ),
-        (6, verified.hash.as_bytes().to_vec()),
-        (7, Base64::encode_string(&verified.signature).into_bytes()),
-        (8, verified.public_key.clone()),
+        (6, hash.as_bytes().to_vec()),
     ];
     for (tag, value) in expected {
-        if tags.get(&tag) != Some(&value) {
-            return Err(bad(
-                "QR_VALUE",
-                format!("QR tag {tag} does not match the invoice or signing certificate"),
-            ));
-        }
-    }
-    if applicability == crate::invoice::qr::QrApplicability::Simplified
-        && tags.get(&9) != Some(&verified.certificate_signature)
-    {
-        return Err(bad(
-            "QR_VALUE",
-            "QR tag 9 differs from the signing certificate",
-        ));
+        qr_value(&tags, tag, &value)?;
     }
     let payable = std::str::from_utf8(&tags[&4])
         .map_err(|_| bad("QR_VALUE", "QR payable amount is not UTF-8"))?;
@@ -570,7 +633,14 @@ fn qr_for_profile(xml: &Xml<'_>, verified: &Verified, profile: QrProfile) -> Che
             super::business_rules::FailureKind::Limit(_) => CheckError::Backend(error.to_string()),
             _ => bad("QR_VALUE", "QR payable amount is not an XML decimal"),
         },
-    )? {
+    )? && !(profile == QrProfile::Cleared
+        && any_amount_equal(
+            payable,
+            &xml.root()
+                .children(CAC, "LegalMonetaryTotal")
+                .children(CBC, "TaxInclusiveAmount"),
+        ))
+    {
         return Err(bad(
             "QR_VALUE",
             "QR payable amount differs from the invoice",
@@ -598,20 +668,24 @@ fn qr_for_profile(xml: &Xml<'_>, verified: &Verified, profile: QrProfile) -> Che
             xml.text(&xml.root().children(CBC, "IssueTime"))?
         )
     );
-    // SDK-QR-002: the SDK ignores malformed suffixes. Require a complete
-    // timestamp and compare instants; absent offsets mean UTC in this profile.
-    let timestamp = |value: &str| {
+    // SDK-QR-002: the SDK does not compare this tag. Require a complete timestamp
+    // and compare instants; without an offset, a time is Riyadh time.
+    let timestamp = |value: &str, absent_offset: &str| {
         if value.len() > 128 {
             return None;
         }
-        chrono::DateTime::parse_from_rfc3339(value)
-            .ok()
-            .or_else(|| chrono::DateTime::parse_from_rfc3339(&format!("{value}Z")).ok())
+        [value.to_owned(), format!("{value}{absent_offset}")]
+            .iter()
+            .find_map(|text| crate::Timestamp::parse_with_offset(text))
     };
-    if timestamp(time)
-        .zip(timestamp(&expected_time))
-        .is_none_or(|(a, b)| a != b)
-    {
+    let both = |absent_offset| {
+        timestamp(time, absent_offset).zip(timestamp(&expected_time, absent_offset))
+    };
+    let same_moment = both("+03:00").is_some_and(|((qr, _), (invoice, _))| qr == invoice);
+    // Other software, and the SDK on a computer in UTC, can write the same date and time
+    // with the `Z` in only one of the two places.
+    let same_but_for_z = both("Z").is_some_and(|(qr, invoice)| qr == invoice);
+    if !(same_moment || same_but_for_z) {
         return Err(bad(
             "QR_TIMESTAMP",
             "QR timestamp differs from the invoice issue timestamp",
@@ -629,13 +703,27 @@ fn qr_for_profile(xml: &Xml<'_>, verified: &Verified, profile: QrProfile) -> Che
             super::business_rules::FailureKind::Limit(_) => CheckError::Backend(error.to_string()),
             _ => bad("QR_VAT", "QR VAT amount is not an XML decimal"),
         })?;
-    if !equal {
+    if !equal
+        && !(profile == QrProfile::Cleared
+            && any_amount_equal(
+                vat,
+                &xml.root()
+                    .children(CAC, "TaxTotal")
+                    .children(CBC, "TaxAmount"),
+            ))
+    {
         return Err(bad(
             "QR_VAT",
             "QR VAT amount differs from the invoice VAT amount",
         ));
     }
-    Ok(())
+    Ok(tags)
+}
+
+fn any_amount_equal(amount: &str, nodes: &Nodes<'_, '_>) -> bool {
+    nodes.0.iter().any(|node| {
+        super::business_rules::decimal_equal(amount, &nav::content(*node)).unwrap_or(false)
+    })
 }
 fn record(
     report: &mut ZatcaValidationReport,
@@ -654,17 +742,15 @@ fn record(
         Err(CheckError::Violation(code, message)) => {
             result_stage.findings.push(ZatcaFinding {
                 assertion_site: None,
-                finding: ValidationFinding {
-                    layer: match stage {
+                finding: finding(
+                    match stage {
                         ZatcaStage::Signature => ValidationLayer::Signature,
                         ZatcaStage::Qr => ValidationLayer::Qr,
                         _ => ValidationLayer::PreviousInvoiceHash,
                     },
-                    code: code.into(),
-                    severity: Severity::Error,
+                    code,
                     message,
-                    location: None,
-                },
+                ),
             });
             Ok(())
         }
@@ -725,20 +811,22 @@ pub(super) fn apply(
     Ok(())
 }
 
+pub(crate) mod cleared;
+
 #[cfg(test)]
 #[path = "integrity_tests.rs"]
 mod tests;
 
-/// Verify the original signed document and return its exact embedded payload.
+/// Verify the original signed document and return its exact embedded QR payload and
+/// signing certificate.
 /// This establishes local cryptographic integrity, not certificate issuer trust.
-pub(crate) fn signed_qr(input: &str) -> Result<String, String> {
-    let xml = Xml::parse(input)?;
-    let checked = || -> Checked<String> {
-        let verified = signature(&xml, input)?;
-        qr_for_profile(&xml, &verified, QrProfile::Signing)?;
-        xml.text(&xml.document_reference("QR"))
-    };
-    checked().map_err(|e| format!("signed QR integrity: {e:?}"))
+pub(crate) fn verify_signed(input: &str) -> Result<(String, Certificate), IntegrityError> {
+    let xml = Xml::parse(input).map_err(IntegrityError::Unchecked)?;
+    let verified = signature(&xml, input).map_err(|e| e.at(ValidationLayer::Signature))?;
+    let qr = qr_for_profile(&xml, &verified, QrProfile::Signing)
+        .and_then(|()| xml.text(&xml.document_reference("QR")))
+        .map_err(|e| e.at(ValidationLayer::Qr))?;
+    Ok((qr, verified.certificate))
 }
 
 pub(crate) fn signing_postcondition(
@@ -777,7 +865,7 @@ pub(crate) fn signing_postcondition(
                 .children(XADES, "SignedSignatureProperties")
                 .children(XADES, "SigningTime"),
         )?;
-        if time != intended.signing_time().xades_str()
+        if time != crate::invoice::sign::xades_time(intended.signing_time())
             || xml.text(&xml.document_reference("QR"))? != qr_payload
         {
             return Err(bad(

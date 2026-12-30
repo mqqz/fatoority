@@ -65,6 +65,11 @@
       "config",
       "*",
       "timeout",
+      "connect_timeout",
+      "max_response_bytes",
+      "endpoint",
+      "proxy",
+      "disable_sandbox_clearance",
       "http_client"
     ],
     "aclose": [],
@@ -76,8 +81,42 @@
       "invoice",
       "pcsid",
       "*",
-      "clearance",
       "accept_language"
+    ],
+    "prepare_check_invoice_compliance": [
+      "invoice",
+      "ccsid"
+    ],
+    "prepare_clear_standard_invoice": [
+      "invoice",
+      "pcsid",
+      "*",
+      "accept_language"
+    ],
+    "prepare_renew_csid": [
+      "pcsid",
+      "csr",
+      "otp",
+      "accept_language"
+    ],
+    "prepare_report_simplified_invoice": [
+      "invoice",
+      "pcsid",
+      "*",
+      "accept_language"
+    ],
+    "prepare_report_standard_invoice": [
+      "invoice",
+      "pcsid",
+      "*",
+      "accept_language"
+    ],
+    "prepare_request_compliance_csid": [
+      "csr",
+      "otp"
+    ],
+    "prepare_request_production_csid": [
+      "ccsid"
     ],
     "renew_csid": [
       "pcsid",
@@ -89,7 +128,12 @@
       "invoice",
       "pcsid",
       "*",
-      "clearance",
+      "accept_language"
+    ],
+    "report_standard_invoice": [
+      "invoice",
+      "pcsid",
+      "*",
       "accept_language"
     ],
     "request_compliance_csid": [
@@ -98,10 +142,16 @@
     ],
     "request_production_csid": [
       "ccsid"
+    ],
+    "send": [
+      "request"
     ]
   },
   "Certificate": {
     "close": [],
+    "from_binary_security_token": [
+      "token"
+    ],
     "from_der": [
       "der"
     ],
@@ -114,20 +164,42 @@
     "not_before": "property",
     "permits_simplified_invoices": "property",
     "permits_standard_invoices": "property",
+    "public_key": "property",
+    "public_key_spki_der": "property",
     "serial_number": "property",
     "subject": "property",
     "to_der": [],
     "to_pem": [],
     "vat_number": "property"
   },
-  "ClearanceMode": {
-    "DISABLED": "member",
-    "ENABLED": "member"
+  "ChainPosition": {
+    "after": [
+      "previous_counter",
+      "previous_hash"
+    ],
+    "after_invoice": [
+      "previous"
+    ],
+    "close": [],
+    "first": [],
+    "invoice_counter": "property",
+    "previous_invoice_hash": "property"
   },
+  "ClearanceDisabledError": {},
   "ClearanceStatus": {
     "CLEARED": "member",
     "NOT_CLEARED": "member"
   },
+  "ClearedInvoice": {
+    "close": [],
+    "invoice_hash": "property",
+    "qr_code": "property",
+    "signer_certificate": "property",
+    "uuid": "property",
+    "verify_signature": [],
+    "xml": "property"
+  },
+  "ClearedInvoiceError": {},
   "ComplianceCsid": {
     "__init__": [
       "env",
@@ -137,10 +209,32 @@
       "request_id"
     ],
     "binary_security_token": "property",
+    "certificate": "property",
     "close": [],
+    "decode_response": [
+      "env",
+      "response"
+    ],
     "env": "property",
     "request_id": "property",
     "secret": "property"
+  },
+  "ComplianceRequest": {
+    "body": "property",
+    "close": [],
+    "decode_response": [
+      "response"
+    ],
+    "env": "property",
+    "headers": "property",
+    "method": "property",
+    "url": "property"
+  },
+  "ComplianceRequired": {
+    "__init__": [
+      "credentials"
+    ],
+    "credentials": "field"
   },
   "Config": {
     "__init__": [
@@ -156,11 +250,16 @@
     "from_der": [
       "der"
     ],
+    "from_pem": [
+      "pem"
+    ],
+    "public_key": "property",
     "subject_string": "property",
     "to_base64": [],
     "to_der": [],
     "to_pem": [],
-    "to_pem_base64": []
+    "to_pem_base64": [],
+    "verify": []
   },
   "CsrProperties": {
     "__init__": [
@@ -205,11 +304,19 @@
     "begin_signing": [
       "certificate"
     ],
+    "begin_signing_at": [
+      "certificate",
+      "signing_time"
+    ],
     "billing_references": "property",
     "buyer": "property",
     "close": [],
+    "compute_invoice_hash": [],
     "contract_id": "property",
     "currency": "property",
+    "ensure_chain_position": [
+      "position"
+    ],
     "flags": "property",
     "flags_raw": "property",
     "from_file": [
@@ -253,6 +360,10 @@
     "sign": [
       "signer"
     ],
+    "sign_at": [
+      "signer",
+      "signing_time"
+    ],
     "tax_currency": "property",
     "tax_currency_amount": "property",
     "totals": "property",
@@ -260,6 +371,26 @@
     "vat_breakdown": "property",
     "vat_category": "property",
     "xml": "property"
+  },
+  "HttpResponse": {
+    "__init__": [
+      "status",
+      "headers",
+      "body",
+      "*",
+      "is_complete",
+      "exceeded_limit"
+    ],
+    "body": "property",
+    "close": [],
+    "exceeded_limit": "property",
+    "header": [
+      "name"
+    ],
+    "headers": "property",
+    "is_complete": "property",
+    "retry_after": "property",
+    "status": "property"
   },
   "Identifier": {
     "__init__": [
@@ -287,7 +418,8 @@
       "original_invoice",
       "original_invoice_reason",
       "seller",
-      "buyer"
+      "buyer",
+      "chain_position"
     ],
     "add_adjustment": [
       "adjustment"
@@ -371,6 +503,9 @@
       "vat_id",
       "other_id",
       "scheme"
+    ],
+    "set_chain_position": [
+      "chain_position"
     ],
     "set_contract_id": [
       "value"
@@ -474,6 +609,7 @@
     "description": "field",
     "document_references": "field",
     "exemption": "field",
+    "gross_amount": "field",
     "id": "field",
     "item_buyer_identifier": "field",
     "item_gross_price": "field",
@@ -485,6 +621,11 @@
     "omitted_gross_amount": "field",
     "omitted_tax_amount": "field",
     "omitted_vat_rate": "field",
+    "prepayment": [
+      "description",
+      "reference",
+      "*paid"
+    ],
     "quantity": "field",
     "tax_subtotals": "field",
     "total_amount": "field",
@@ -503,11 +644,28 @@
     "language_id": "field",
     "text": "field"
   },
+  "InvoiceOperation": {
+    "REPORTING": "member",
+    "CLEARANCE": "member",
+    "COMPLIANCE": "member",
+    "STANDARD_REPORTING": "member"
+  },
   "InvoiceOutcome": {
     "UNKNOWN": "member",
     "ACCEPTED": "member",
     "REJECTED": "member",
     "DUPLICATE": "member"
+  },
+  "InvoiceRequest": {
+    "body": "property",
+    "close": [],
+    "decode_response": [
+      "response"
+    ],
+    "headers": "property",
+    "method": "property",
+    "operation": "property",
+    "url": "property"
   },
   "InvoiceSigner": {
     "__init__": [
@@ -526,6 +684,10 @@
     ],
     "sign_xml": [
       "xml"
+    ],
+    "sign_xml_at": [
+      "xml",
+      "signing_time"
     ]
   },
   "InvoiceSubType": {
@@ -561,6 +723,28 @@
     "DEBIT_NOTE": "member"
   },
   "IoError": {},
+  "IssuanceOutcome": {
+    "PASSED": "member",
+    "REJECTED": "member",
+    "INCOMPLETE": "member"
+  },
+  "IssuanceReport": {
+    "__init__": [
+      "outcome",
+      "profile_report",
+      "additional_findings",
+      "_json"
+    ],
+    "additional_findings": "field",
+    "errors": "property",
+    "findings": "property",
+    "outcome": "field",
+    "profile_report": "field",
+    "to_dict": [],
+    "to_json": [],
+    "warnings": "property"
+  },
+  "IssuanceValidationError": {},
   "LineItemBuilder": {
     "__init__": [],
     "add_allowance": [
@@ -640,6 +824,12 @@
     "set_vat_rate": [
       "value"
     ]
+  },
+  "LocallyValidatedInvoice": {
+    "close": [],
+    "invoice": "property",
+    "report": "property",
+    "warnings": "property"
   },
   "MessageType": {
     "INFO": "member",
@@ -726,6 +916,12 @@
     ],
     "prehash": "property"
   },
+  "PreparedRequest": [
+    "InvoiceRequest",
+    "ComplianceRequest",
+    "ProductionRequest",
+    "RenewalRequest"
+  ],
   "ProductionCsid": {
     "__init__": [
       "env",
@@ -735,10 +931,26 @@
       "request_id"
     ],
     "binary_security_token": "property",
+    "certificate": "property",
     "close": [],
+    "decode_response": [
+      "env",
+      "response"
+    ],
     "env": "property",
     "request_id": "property",
     "secret": "property"
+  },
+  "ProductionRequest": {
+    "body": "property",
+    "close": [],
+    "decode_response": [
+      "response"
+    ],
+    "env": "property",
+    "headers": "property",
+    "method": "property",
+    "url": "property"
   },
   "PublicKey": {
     "close": [],
@@ -750,7 +962,31 @@
     ],
     "from_spki_pem": [
       "pem"
-    ]
+    ],
+    "to_sec1": [],
+    "to_spki_der": [],
+    "to_spki_pem": []
+  },
+  "RenewalOutcome": [
+    "ComplianceRequired",
+    "Renewed"
+  ],
+  "RenewalRequest": {
+    "body": "property",
+    "close": [],
+    "decode_response": [
+      "response"
+    ],
+    "env": "property",
+    "headers": "property",
+    "method": "property",
+    "url": "property"
+  },
+  "Renewed": {
+    "__init__": [
+      "credentials"
+    ],
+    "credentials": "field"
   },
   "ReportingStatus": {
     "REPORTED": "member",
@@ -768,12 +1004,19 @@
     "buyer": "property",
     "cert_hash": "property",
     "close": [],
+    "compute_invoice_hash": [],
     "contract_id": "property",
     "currency": "property",
+    "ensure_chain_position": [
+      "position"
+    ],
     "flags": "property",
     "flags_raw": "property",
     "from_file": [
       "path"
+    ],
+    "from_submission_json": [
+      "json"
     ],
     "from_xml": [
       "xml"
@@ -820,9 +1063,15 @@
     "signing_time": "property",
     "tax_currency": "property",
     "tax_currency_amount": "property",
+    "to_submission_json": [],
     "to_xml_base64": [],
     "totals": "property",
     "uuid": "property",
+    "validate_for_issuance": [
+      "position",
+      "*",
+      "evaluated_at"
+    ],
     "vat_breakdown": "property",
     "vat_category": "property",
     "xml": "property",
@@ -837,6 +1086,7 @@
       "pem"
     ],
     "generate": [],
+    "public_key": "property",
     "to_der": [],
     "to_pem": []
   },
@@ -857,7 +1107,9 @@
     "BUSINESS_RULES": "member",
     "SIGNATURE": "member",
     "QR": "member",
-    "PREVIOUS_INVOICE_HASH": "member"
+    "PREVIOUS_INVOICE_HASH": "member",
+    "INVOICE_COUNTER": "member",
+    "CERTIFICATE": "member"
   },
   "ValidationLocation": {
     "__init__": [
@@ -890,12 +1142,20 @@
     "cleared_invoice_base64": "property",
     "cleared_invoice_xml": "property",
     "close": [],
+    "decode_response": [
+      "operation",
+      "response"
+    ],
     "ensure_accepted": [],
     "http_status": "property",
+    "match_cleared_invoice": [
+      "submitted"
+    ],
     "outcome": "property",
     "qr_buyer_status": "property",
     "qr_seller_status": "property",
     "reporting_status": "property",
+    "should_resend_to_confirm": "property",
     "validation_results": "property"
   },
   "ValidationResults": {
@@ -937,7 +1197,12 @@
     "__init__": [
       "config",
       "*",
-      "timeout"
+      "timeout",
+      "connect_timeout",
+      "max_response_bytes",
+      "endpoint",
+      "proxy",
+      "disable_sandbox_clearance"
     ],
     "check_invoice_compliance": [
       "invoice",
@@ -947,10 +1212,44 @@
       "invoice",
       "pcsid",
       "*",
-      "clearance",
       "accept_language"
     ],
     "close": [],
+    "prepare_check_invoice_compliance": [
+      "invoice",
+      "ccsid"
+    ],
+    "prepare_clear_standard_invoice": [
+      "invoice",
+      "pcsid",
+      "*",
+      "accept_language"
+    ],
+    "prepare_renew_csid": [
+      "pcsid",
+      "csr",
+      "otp",
+      "accept_language"
+    ],
+    "prepare_report_simplified_invoice": [
+      "invoice",
+      "pcsid",
+      "*",
+      "accept_language"
+    ],
+    "prepare_report_standard_invoice": [
+      "invoice",
+      "pcsid",
+      "*",
+      "accept_language"
+    ],
+    "prepare_request_compliance_csid": [
+      "csr",
+      "otp"
+    ],
+    "prepare_request_production_csid": [
+      "ccsid"
+    ],
     "renew_csid": [
       "pcsid",
       "csr",
@@ -961,7 +1260,12 @@
       "invoice",
       "pcsid",
       "*",
-      "clearance",
+      "accept_language"
+    ],
+    "report_standard_invoice": [
+      "invoice",
+      "pcsid",
+      "*",
       "accept_language"
     ],
     "request_compliance_csid": [
@@ -970,6 +1274,9 @@
     ],
     "request_production_csid": [
       "ccsid"
+    ],
+    "send": [
+      "request"
     ]
   },
   "ZatcaFinding": {
@@ -1057,6 +1364,18 @@
   "begin_signing_xml": [
     "xml",
     "certificate"
+  ],
+  "begin_signing_xml_at": [
+    "xml",
+    "certificate",
+    "signing_time"
+  ],
+  "compute_invoice_hash": [
+    "xml"
+  ],
+  "decode_renewal_response": [
+    "env",
+    "response"
   ],
   "hash_xml": [
     "xml"

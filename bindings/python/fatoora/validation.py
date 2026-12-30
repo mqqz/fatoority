@@ -1,4 +1,7 @@
 from .api import (
+    IssuanceOutcome,
+    IssuanceReport,
+    LocallyValidatedInvoice,
     Severity,
     ValidationLayer,
     ValidationLocation,
@@ -9,12 +12,16 @@ from .api import (
     ZatcaStage,
     ZatcaStageReport,
     ZatcaStageStatus,
+    compute_invoice_hash,
     hash_xml,
     validate_xml,
     validate_zatca,
 )
 
 __all__ = [
+    "IssuanceOutcome",
+    "IssuanceReport",
+    "LocallyValidatedInvoice",
     "Severity",
     "ValidationLayer",
     "ValidationLocation",
@@ -25,6 +32,7 @@ __all__ = [
     "ZatcaStage",
     "ZatcaStageReport",
     "ZatcaStageStatus",
+    "compute_invoice_hash",
     "hash_xml",
     "validate_xml",
     "validate_zatca",

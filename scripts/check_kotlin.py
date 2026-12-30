@@ -63,6 +63,9 @@ test {
             "cases/standard-invoice/sdk-signed.xml",
             "credentials/certificate.der",
             "credentials/private-key.der",
+            "../clearance/submitted.xml",
+            "../clearance/synthetic-200.json",
+            "../clearance/specification-303.json",
         ):
             destination = consumer / "fixtures" / name
             destination.parent.mkdir(parents=True, exist_ok=True)

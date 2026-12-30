@@ -22,6 +22,15 @@ class Certificate internal constructor(internal val raw: com.fatoora.raw.Certifi
         fun fromDer(der: ByteArray): Certificate = nativeCall(listOfNotNull()) {
             Certificate(unwrap(com.fatoora.raw.Certificate.fromDer(der.asUByteArray())))
         }
+
+        /**
+         * Read the certificate in a stored `binarySecurityToken`, which ZATCA encodes in
+         * Base64 twice. Any other form is an error. With credentials, use their `certificate`.
+         */
+        @JvmStatic
+        fun fromBinarySecurityToken(token: String): Certificate = nativeCall(listOfNotNull()) {
+            Certificate(unwrap(com.fatoora.raw.Certificate.fromBinarySecurityToken(checkedText(token))))
+        }
     }
 
     /**
@@ -96,5 +105,21 @@ class Certificate internal constructor(internal val raw: com.fatoora.raw.Certifi
 
     fun toPem(): String = nativeCall(listOfNotNull(this)) {
         unwrap(raw.toPem())
+    }
+
+    /**
+     * The DER `SubjectPublicKeyInfo` of the key, whatever kind of key it is. Two
+     * certificates have the same key when these bytes are the same. `public_key` only
+     * reads a secp256k1 key; the certificate on a cleared invoice can have another kind.
+     */
+    fun publicKeySpkiDer(): Bytes = nativeCall(listOfNotNull(this)) {
+        Bytes(raw.publicKeySpkiDer())
+    }
+
+    /**
+     * The public key. An error if it is not a secp256k1 key.
+     */
+    fun publicKey(): PublicKey = nativeCall(listOfNotNull(this)) {
+        PublicKey(unwrap(raw.publicKey()))
     }
 }

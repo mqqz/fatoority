@@ -2,8 +2,10 @@
 //! Paths intentionally retain all matches, including global singleton operands.
 use super::{
     FailureKind,
+    structural::digits,
     xml::{NodeId, XmlView, a, b, normalize_space},
 };
+use crate::identifier::{ascii_digits, is_vat_number};
 
 #[derive(Debug, Clone, Copy)]
 pub(super) enum IdentityCheck {
@@ -90,6 +92,15 @@ impl IdentityCheck {
                 xml.all_path(&[a("AccountingCustomerParty"), a("Party"), a("Contact")])
             }
         }
+    }
+
+    /// Whether the test is about the whole document, and not about its context.
+    pub fn ignores_context(self) -> bool {
+        use IdentityCheck::*;
+        matches!(
+            self,
+            SellerVat | BuyerVat | BuyerPhone | ContactName | ContactNote | BuyerAdditionalStreet
+        )
     }
 
     pub fn passes(self, xml: &XmlView, node: NodeId) -> Result<bool, FailureKind> {
@@ -197,8 +208,7 @@ impl IdentityCheck {
                     "AccountingCustomerParty"
                 };
                 let value = global(&[a(role), a("Party"), a("PartyTaxScheme"), b("CompanyID")])?;
-                Ok((matches!(self, BuyerVat) && value.is_empty())
-                    || (ascii_digits(value, 15) && value.starts_with('3') && value.ends_with('3')))
+                Ok((matches!(self, BuyerVat) && value.is_empty()) || is_vat_number(value))
             }
             BuyerPhone => {
                 let value = global(&[
@@ -262,18 +272,13 @@ pub(super) fn optional_length(
         .is_none_or(|value| (min..=max).contains(&value.chars().count())))
 }
 
-fn ascii_digits(value: &str, len: usize) -> bool {
-    value.len() == len && value.bytes().all(|b| b.is_ascii_digit())
-}
 fn valid_identifier(value: &str, prefix: Option<char>) -> bool {
     ascii_digits(value, 10) && prefix.is_none_or(|p| value.starts_with(p))
 }
 fn predictable(value: &str) -> bool {
     // XPath \d denotes Unicode decimal digits; matching the ASCII sequences
     // below still requires those exact code points.
-    static DIGITS: std::sync::LazyLock<regex::Regex> =
-        std::sync::LazyLock::new(|| regex::Regex::new(r"^\p{Nd}+$").expect("constant regex"));
-    DIGITS.is_match(value)
+    digits(value)
         && [
             "01234567", "12345678", "23456789", "76543210", "87654321", "98765432", "00000000",
             "11111111", "22222222", "33333333", "44444444", "55555555", "66666666", "77777777",

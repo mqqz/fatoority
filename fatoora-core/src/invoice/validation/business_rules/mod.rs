@@ -13,7 +13,6 @@ mod ksa_exemptions;
 mod ksa_fields;
 mod ksa_prepayment;
 mod metadata;
-mod patterns;
 mod rules;
 mod structural;
 mod totals;
@@ -21,7 +20,7 @@ mod vat;
 mod xml;
 
 use super::Severity;
-use chrono::{DateTime, FixedOffset};
+use crate::Timestamp;
 use serde::Serialize;
 
 #[derive(Debug, Clone)]
@@ -34,27 +33,32 @@ pub(super) struct Limits {
     pub decimal_digits: usize,
     pub findings: usize,
     pub finding_bytes: usize,
+    /// The work of the rules: a step is about one element that a rule looks at, or 8 bytes of a
+    /// text. The largest invoice that can be signed needs less than a quarter.
+    pub steps: usize,
 }
 
 impl Default for Limits {
     fn default() -> Self {
+        let xml = crate::invoice::xml::lexical::XmlLimits::default();
         Self {
-            xml_bytes: crate::invoice::xml::constants::MAX_XML_DOCUMENT_BYTES,
-            elements: 100_000,
-            dom_nodes: 400_000,
-            depth: 128,
+            xml_bytes: xml.xml_bytes,
+            elements: xml.elements,
+            dom_nodes: xml.dom_nodes,
+            depth: xml.depth,
             retained_bytes: crate::invoice::xml::constants::MAX_XML_RETAINED_BYTES,
-            decimal_digits: 4096,
+            decimal_digits: 400,
             findings: 10_000,
             finding_bytes: 8 * 1024 * 1024,
+            steps: 50_000_000,
         }
     }
 }
 
-/// The caller snapshots the evaluation instant and offset exactly once.
+/// The caller snapshots the evaluation instant exactly once.
 #[derive(Debug, Clone)]
 pub(super) struct EvaluationContext {
-    pub instant: DateTime<FixedOffset>,
+    pub instant: Timestamp,
     pub limits: Limits,
 }
 
@@ -113,7 +117,7 @@ pub(super) struct StageReport {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub(super) struct BusinessRuleReport {
     pub profile: &'static str,
-    pub evaluated_at: DateTime<FixedOffset>,
+    pub evaluated_at: Timestamp,
     pub stages: Vec<StageReport>,
 }
 
@@ -168,8 +172,6 @@ pub(super) enum FailureKind {
     Cardinality,
     #[error("invalid xs:boolean lexical value")]
     InvalidBoolean,
-    #[error("invalid XPath regular expression")]
-    InvalidRegex,
     #[error("invalid XML Schema date or time")]
     InvalidDateTime,
 }
@@ -239,7 +241,7 @@ fn evaluate_matching(
             .iter()
             .filter(|r| r.source == source && include(r))
         {
-            let nodes = match facts.contexts(rule.check) {
+            let nodes = match view.within_steps(facts.contexts(rule.check)) {
                 Ok(nodes) => nodes,
                 Err(kind) => {
                     report.stages[index].status = StageStatus::EvaluationFailed;
@@ -252,10 +254,18 @@ fn evaluate_matching(
                     }));
                 }
             };
+            let mut same = None;
             for node in nodes {
                 let location = facts.location(rule.check, node);
                 let bytes = location.len() + rule.message.len();
-                let result = facts.passes(rule.check, node).and_then(|passed| {
+                let passed = match same {
+                    Some(passed) => Ok(passed),
+                    None => view.within_steps(facts.passes(rule.check, node)),
+                };
+                if rule.check.ignores_context() {
+                    same = passed.as_ref().ok().copied();
+                }
+                let result = passed.and_then(|passed| {
                     if !passed && finding_count >= context.limits.findings {
                         Err(FailureKind::Limit("findings"))
                     } else if !passed
@@ -343,9 +353,6 @@ mod ksa_adjustment_tests;
 
 #[cfg(test)]
 mod ksa_exemption_tests;
-
-#[cfg(test)]
-mod pattern_tests;
 
 #[cfg(test)]
 mod ksa_currency_tests;

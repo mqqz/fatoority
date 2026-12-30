@@ -14,6 +14,11 @@ class AllowanceCharge internal constructor(internal val raw: com.fatoora.raw.All
         fun create(kind: AdjustmentKind, amount: java.math.BigDecimal, reason: String?, reasonCode: String?, category: VatCategory, rate: java.math.BigDecimal, exemption: TaxExemption): AllowanceCharge = nativeCall(listOfNotNull(exemption)) {
             AllowanceCharge(unwrap(com.fatoora.raw.AllowanceCharge.new_(com.fatoora.raw.AdjustmentKind.valueOf(kind.name), decimalText(amount), reason?.let(::checkedText), reasonCode?.let(::checkedText), com.fatoora.raw.VatCategory.valueOf(category.name), decimalText(rate), exemption.raw)))
         }
+
+        /** Like the other `create`, for a copy of [TaxExemption], such as an item of a list. */
+        @JvmStatic
+        fun create(kind: AdjustmentKind, amount: java.math.BigDecimal, reason: String?, reasonCode: String?, category: VatCategory, rate: java.math.BigDecimal, exemption: TaxExemptionData): AllowanceCharge =
+            exemption.toNative().use { exemptionObject -> create(kind, amount, reason, reasonCode, category, rate, exemptionObject) }
     }
 
     @get:JvmName("hasVatRate")

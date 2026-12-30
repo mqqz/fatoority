@@ -14,6 +14,8 @@
 #include "../diplomat_runtime.hpp"
 #include "BindingError.hpp"
 #include "Bytes.hpp"
+#include "HttpResponse.hpp"
+#include "InvoiceOperation.hpp"
 #include "ValidationResponse.hpp"
 
 
@@ -33,8 +35,14 @@ namespace capi {
     typedef struct fatoora_InvoiceRequest_body_result {union {fatoora::capi::Bytes* ok; fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_InvoiceRequest_body_result;
     fatoora_InvoiceRequest_body_result fatoora_InvoiceRequest_body(const fatoora::capi::InvoiceRequest* self);
 
+    typedef struct fatoora_InvoiceRequest_operation_result {union {fatoora::capi::InvoiceOperation ok; fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_InvoiceRequest_operation_result;
+    fatoora_InvoiceRequest_operation_result fatoora_InvoiceRequest_operation(const fatoora::capi::InvoiceRequest* self);
+
     typedef struct fatoora_InvoiceRequest_decode_result {union {fatoora::capi::ValidationResponse* ok; fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_InvoiceRequest_decode_result;
     fatoora_InvoiceRequest_decode_result fatoora_InvoiceRequest_decode(const fatoora::capi::InvoiceRequest* self, uint16_t status, diplomat::capi::DiplomatU8View body);
+
+    typedef struct fatoora_InvoiceRequest_decode_response_result {union {fatoora::capi::ValidationResponse* ok; fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_InvoiceRequest_decode_response_result;
+    fatoora_InvoiceRequest_decode_response_result fatoora_InvoiceRequest_decode_response(const fatoora::capi::InvoiceRequest* self, const fatoora::capi::HttpResponse* response);
 
     void fatoora_InvoiceRequest_destroy(InvoiceRequest* self);
 
@@ -92,10 +100,21 @@ inline diplomat::result<std::unique_ptr<fatoora::Bytes>, std::unique_ptr<fatoora
     return result.is_ok ? diplomat::result<std::unique_ptr<fatoora::Bytes>, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::unique_ptr<fatoora::Bytes>>(std::unique_ptr<fatoora::Bytes>(fatoora::Bytes::FromFFI(result.ok)))) : diplomat::result<std::unique_ptr<fatoora::Bytes>, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
 }
 
+inline diplomat::result<fatoora::InvoiceOperation, std::unique_ptr<fatoora::BindingError>> fatoora::InvoiceRequest::operation() const {
+    auto result = fatoora::capi::fatoora_InvoiceRequest_operation(this->AsFFI());
+    return result.is_ok ? diplomat::result<fatoora::InvoiceOperation, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<fatoora::InvoiceOperation>(fatoora::InvoiceOperation::FromFFI(result.ok))) : diplomat::result<fatoora::InvoiceOperation, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
+}
+
 inline diplomat::result<std::unique_ptr<fatoora::ValidationResponse>, std::unique_ptr<fatoora::BindingError>> fatoora::InvoiceRequest::decode(uint16_t status, diplomat::span<const uint8_t> body) const {
     auto result = fatoora::capi::fatoora_InvoiceRequest_decode(this->AsFFI(),
         status,
         {body.data(), body.size()});
+    return result.is_ok ? diplomat::result<std::unique_ptr<fatoora::ValidationResponse>, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::unique_ptr<fatoora::ValidationResponse>>(std::unique_ptr<fatoora::ValidationResponse>(fatoora::ValidationResponse::FromFFI(result.ok)))) : diplomat::result<std::unique_ptr<fatoora::ValidationResponse>, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
+}
+
+inline diplomat::result<std::unique_ptr<fatoora::ValidationResponse>, std::unique_ptr<fatoora::BindingError>> fatoora::InvoiceRequest::decode_response(const fatoora::HttpResponse& response) const {
+    auto result = fatoora::capi::fatoora_InvoiceRequest_decode_response(this->AsFFI(),
+        response.AsFFI());
     return result.is_ok ? diplomat::result<std::unique_ptr<fatoora::ValidationResponse>, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::unique_ptr<fatoora::ValidationResponse>>(std::unique_ptr<fatoora::ValidationResponse>(fatoora::ValidationResponse::FromFFI(result.ok)))) : diplomat::result<std::unique_ptr<fatoora::ValidationResponse>, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
 }
 

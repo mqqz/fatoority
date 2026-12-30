@@ -1,12 +1,14 @@
 //! Owned protocol requests. No transport or input object is retained.
 use super::*;
 use base64ct::{Base64, Encoding};
+use serde_json::Value;
 
 /// An owned HTTP request. Headers include credentials; do not log them.
 #[derive(Clone)]
 pub struct HttpRequest {
     method: &'static str,
     url: String,
+    endpoint: String,
     headers: Vec<(String, String)>,
     body: Vec<u8>,
     error: Option<String>,
@@ -29,20 +31,32 @@ impl HttpRequest {
     pub fn url(&self) -> &str {
         &self.url
     }
+    /// The endpoint of the client that prepared this request, for
+    /// [`ZatcaClient::ensure_endpoint`].
+    #[doc(hidden)]
+    pub fn endpoint(&self) -> &str {
+        &self.endpoint
+    }
     /// Returns the request headers as `(name, value)` pairs, including the
     /// `Authorization` header when credentials are used.
     pub fn headers(&self) -> &[(String, String)] {
         &self.headers
+    }
+    /// Whether ZATCA takes an OTP with this request, which it does only once.
+    pub(crate) fn has_otp(&self) -> bool {
+        let is_otp = |(name, _): &(String, String)| name.eq_ignore_ascii_case("OTP");
+        self.headers.iter().any(is_otp)
     }
     /// Returns the request body (JSON) bytes.
     pub fn body(&self) -> &[u8] {
         &self.body
     }
 
-    pub(super) fn new(method: &'static str, url: String) -> Self {
+    pub(super) fn new(method: &'static str, url: String, endpoint: String) -> Self {
         Self {
             method,
             url,
+            endpoint,
             headers: vec![],
             body: vec![],
             error: None,
@@ -67,11 +81,38 @@ impl HttpRequest {
         }
         self
     }
+    pub(super) fn json_text(mut self, json: String) -> Self {
+        self.body = json.into_bytes();
+        self
+    }
     pub(super) fn finish(self) -> Result<Self, ZatcaError> {
         if let Some(error) = &self.error {
             return Err(ZatcaError::Http(error.clone()));
         }
         Ok(self)
+    }
+}
+
+/// Lets [`ZatcaClient::send`] take a prepared request as it is.
+macro_rules! as_http_request {
+    ($($request:ty),*) => {$(
+        impl AsRef<HttpRequest> for $request {
+            fn as_ref(&self) -> &HttpRequest {
+                self.request()
+            }
+        }
+    )*};
+}
+as_http_request!(
+    InvoiceRequest,
+    ComplianceRequest,
+    ProductionRequest,
+    RenewalRequest
+);
+
+impl AsRef<HttpRequest> for HttpRequest {
+    fn as_ref(&self) -> &HttpRequest {
+        self
     }
 }
 
@@ -89,16 +130,23 @@ impl InvoiceRequest {
     pub fn request(&self) -> &HttpRequest {
         &self.request
     }
-    /// Decodes the endpoint's response into a [`ValidationResponse`] tagged with
-    /// this operation, so [`ValidationResponse::outcome`] can classify it.
+    /// Returns the operation of this request. Store it with the response to decode
+    /// that later with [`ValidationResponse::decode_response`].
+    pub fn operation(&self) -> InvoiceOperation {
+        self.operation
+    }
+    /// Decodes a response from [`ZatcaClient::send`].
+    ///
+    /// To decode a stored response without the request, use
+    /// [`ValidationResponse::decode_response`], which this calls.
     ///
     /// # Errors
-    /// - [`ZatcaError::InvalidResponse`] if `status` is not a valid HTTP status code.
-    /// - [`ZatcaError::Response`] for a non-2xx status.
-    /// - [`ZatcaError::ResponseDecode`] if a 2xx body is not a valid validation response.
-    pub fn decode(&self, status: u16, body: &[u8]) -> Result<ValidationResponse, ZatcaError> {
-        check_status(status)?;
-        super::response::decode_validation_response(status, body, self.operation)
+    /// The same as [`ValidationResponse::decode_response`].
+    pub fn decode_response(
+        &self,
+        response: &HttpResponse,
+    ) -> Result<ValidationResponse, ZatcaError> {
+        ValidationResponse::decode_response(self.operation, response)
     }
 }
 
@@ -116,338 +164,500 @@ impl ComplianceRequest {
     pub fn request(&self) -> &HttpRequest {
         &self.request
     }
-    /// Decodes the response into compliance credentials for the request's environment.
+    /// Returns the environment of this request. Store it with the response to decode
+    /// that later with [`ComplianceCsid::decode_response`].
+    pub fn env(&self) -> Environment {
+        self.env
+    }
+    /// Decodes a response from [`ZatcaClient::send`].
+    ///
+    /// To decode a stored response without the request, use
+    /// [`ComplianceCsid::decode_response`], which this calls.
     ///
     /// # Errors
-    /// Returns [`ZatcaError::InvalidResponse`] if `status` is invalid or not 2xx,
-    /// or the body is not a valid CSID response.
-    pub fn decode(
-        &self,
-        status: u16,
-        body: &[u8],
-    ) -> Result<CsidCredentials<Compliance>, ZatcaError> {
-        let payload = decode_csid(status, body, false)?;
-        Ok(CsidCredentials::new(
-            self.env,
-            payload.request_id,
-            payload.binary_security_token,
-            payload.secret,
-        ))
+    /// The same as [`ComplianceCsid::decode_response`].
+    pub fn decode_response(&self, response: &HttpResponse) -> Result<ComplianceCsid, ZatcaError> {
+        ComplianceCsid::decode_response(self.env, response)
     }
 }
 
-/// A production credential request retaining its environment and renewal semantics.
+/// A production credential request retaining the issuing environment.
 #[derive(Debug, Clone)]
 pub struct ProductionRequest {
     request: HttpRequest,
     env: Environment,
-    renewal: bool,
 }
 impl ProductionRequest {
-    pub(super) fn new(request: HttpRequest, env: Environment, renewal: bool) -> Self {
-        Self {
-            request,
-            env,
-            renewal,
-        }
+    pub(super) fn new(request: HttpRequest, env: Environment) -> Self {
+        Self { request, env }
     }
     /// Returns the HTTP request to send.
     pub fn request(&self) -> &HttpRequest {
         &self.request
     }
-    /// Decodes the response into production credentials for the request's environment.
+    /// Returns the environment of this request. Store it with the response to decode
+    /// that later with [`ProductionCsid::decode_response`].
+    pub fn env(&self) -> Environment {
+        self.env
+    }
+    /// Decodes a response from [`ZatcaClient::send`].
+    ///
+    /// To decode a stored response without the request, use
+    /// [`ProductionCsid::decode_response`], which this calls.
     ///
     /// # Errors
-    /// - [`ZatcaError::Unauthorized`] for HTTP 401 (renewal only).
-    /// - [`ZatcaError::ServerError`] for HTTP 5xx (renewal only).
-    /// - [`ZatcaError::InvalidResponse`] if `status` is invalid or otherwise
-    ///   unexpected, or the body is not a valid CSID response. Renewal also
-    ///   accepts an HTTP 428 body carrying credentials.
-    pub fn decode(
-        &self,
-        status: u16,
-        body: &[u8],
-    ) -> Result<CsidCredentials<Production>, ZatcaError> {
-        let payload = decode_csid(status, body, self.renewal)?;
-        Ok(CsidCredentials::new(
-            self.env,
-            payload.request_id,
-            payload.binary_security_token,
-            payload.secret,
-        ))
+    /// The same as [`ProductionCsid::decode_response`].
+    pub fn decode_response(&self, response: &HttpResponse) -> Result<ProductionCsid, ZatcaError> {
+        ProductionCsid::decode_response(self.env, response)
     }
 }
 
-fn check_status(status: u16) -> Result<http::StatusCode, ZatcaError> {
+/// A production credential renewal request retaining the issuing environment.
+#[derive(Debug, Clone)]
+pub struct RenewalRequest {
+    request: HttpRequest,
+    env: Environment,
+}
+impl RenewalRequest {
+    pub(super) fn new(request: HttpRequest, env: Environment) -> Self {
+        Self { request, env }
+    }
+    /// Returns the HTTP request to send.
+    pub fn request(&self) -> &HttpRequest {
+        &self.request
+    }
+    /// Returns the environment of this request. Store it with the response to decode
+    /// that later with [`RenewalOutcome::decode_response`].
+    pub fn env(&self) -> Environment {
+        self.env
+    }
+    /// Decodes a response from [`ZatcaClient::send`].
+    ///
+    /// To decode a stored response without the request, use
+    /// [`RenewalOutcome::decode_response`], which this calls.
+    ///
+    /// # Errors
+    /// The same as [`RenewalOutcome::decode_response`].
+    pub fn decode_response(&self, response: &HttpResponse) -> Result<RenewalOutcome, ZatcaError> {
+        RenewalOutcome::decode_response(self.env, response)
+    }
+}
+
+// COMPAT(1.0): callers of 0.8 use `decode` of a prepared request; remove this macro and its use.
+macro_rules! decode_status_and_body {
+    ($($request:ty => $output:ty),*) => {$(
+        impl $request {
+            /// Decodes a response from its status and its whole body.
+            ///
+            /// # Errors
+            /// The same as `decode_response` with a complete body, and without the time to wait.
+            #[deprecated(
+                since = "0.9.0",
+                note = "use `decode_response` with an `HttpResponse`: a status and a body do not say if a part is missing, or how long to wait"
+            )]
+            pub fn decode(&self, status: u16, body: &[u8]) -> Result<$output, ZatcaError> {
+                self.decode_response(&HttpResponse::new(status, [], body))
+            }
+        }
+    )*};
+}
+decode_status_and_body!(
+    InvoiceRequest => ValidationResponse,
+    ComplianceRequest => ComplianceCsid,
+    ProductionRequest => ProductionCsid,
+    RenewalRequest => RenewalOutcome
+);
+
+impl CsidCredentials<Compliance> {
+    /// Decodes the response to a compliance credential request, for example one stored
+    /// before a restart.
+    ///
+    /// `env` is the environment the request went to. The response does not say it, so store it
+    /// with the [response](HttpResponse). The body has the token and secret: protect it like
+    /// the credentials.
+    ///
+    /// An error status is read from the status alone if the body is not
+    /// [complete](HttpResponse::is_complete).
+    ///
+    /// # Errors
+    /// - [`ZatcaError::Unauthorized`] for HTTP 401.
+    /// - [`ZatcaError::ServerError`] for HTTP 5xx.
+    /// - [`ZatcaError::Response`] for any other status that is not 2xx.
+    /// - [`ZatcaError::ResponseEncoding`] or [`ZatcaError::ResponseDecode`] if the body
+    ///   is not a valid CSID response.
+    /// - [`ZatcaError::CredentialsResponseLost`] if the body of a successful response is not
+    ///   complete.
+    /// - [`ZatcaError::InvalidResponse`] if the status is not a valid HTTP status code.
+    ///
+    /// # Examples
+    /// ```rust
+    /// use fatoora_core::api::{ComplianceCsid, HttpResponse, ZatcaError};
+    /// use fatoora_core::config::Environment;
+    ///
+    /// // Loaded from your database. The connection broke before the end of the body.
+    /// let (env, status, body, is_complete) = (Environment::Simulation, 200, "{", false);
+    ///
+    /// let mut response = HttpResponse::new(status, [], body);
+    /// if !is_complete {
+    ///     response = response.interrupted("the stored body is incomplete");
+    /// }
+    /// let error = ComplianceCsid::decode_response(env, &response).unwrap_err();
+    /// assert!(matches!(error, ZatcaError::CredentialsResponseLost { http_status: Some(200), .. }));
+    /// ```
+    pub fn decode_response(env: Environment, response: &HttpResponse) -> Result<Self, ZatcaError> {
+        let decoded = response.decode_with(|status| !is_success(status), decode_issuance);
+        let (_, credentials) = decoded.map_err(ZatcaError::of_otp_request)?;
+        Ok(credentials.for_environment(env))
+    }
+}
+
+impl CsidCredentials<Production> {
+    /// Decodes the response to a first production credential request, for example one
+    /// stored before a restart.
+    ///
+    /// Decode the response to a renewal with [`RenewalOutcome::decode_response`]
+    /// instead: it is not always production credentials.
+    ///
+    /// `env` is the environment the request went to. The response does not say it, so store it
+    /// with the [response](HttpResponse). The body has the token and secret: protect it like
+    /// the credentials.
+    ///
+    /// An error status is read from the status alone if the body is not
+    /// [complete](HttpResponse::is_complete).
+    ///
+    /// # Errors
+    /// - [`ZatcaError::Unauthorized`] for HTTP 401.
+    /// - [`ZatcaError::ServerError`] for HTTP 5xx.
+    /// - [`ZatcaError::Response`] for any other status that is not 2xx.
+    /// - [`ZatcaError::ResponseEncoding`] or [`ZatcaError::ResponseDecode`] if the body
+    ///   is not a valid CSID response or says `NOT_COMPLIANT`.
+    /// - [`ZatcaError::ResponseRead`] or [`ZatcaError::ResponseTooLarge`] if the body of a
+    ///   successful response is not complete.
+    /// - [`ZatcaError::InvalidResponse`] if the status is not a valid HTTP status code.
+    pub fn decode_response(env: Environment, response: &HttpResponse) -> Result<Self, ZatcaError> {
+        let (json, credentials) =
+            response.decode_with(|status| !is_success(status), decode_issuance)?;
+        if text(&json, DISPOSITION) == Some("NOT_COMPLIANT") {
+            let problem = RenewalResponseProblem::UnexpectedDisposition;
+            return Err(undecodable(response.status(), problem.to_string()));
+        }
+        Ok(credentials.for_environment(env))
+    }
+}
+
+impl RenewalOutcome {
+    /// Decodes the response to a renewal, for example one stored before a restart.
+    ///
+    /// `env` is the environment the request went to. The response does not say it, so store it
+    /// with the [response](HttpResponse). The body has the token and secret: protect it like
+    /// the credentials.
+    ///
+    /// An error status is read from the status alone if the body is not
+    /// [complete](HttpResponse::is_complete).
+    ///
+    /// The status and `dispositionMessage` must agree. HTTP 428 with
+    /// `NOT_COMPLIANT` is [`RenewalOutcome::ComplianceRequired`], and HTTP 200
+    /// with `ISSUED` is [`RenewalOutcome::Renewed`]. The fields can be at the top
+    /// level or in a `value` object.
+    ///
+    /// # Errors
+    /// - [`ZatcaError::Unauthorized`] for HTTP 401.
+    /// - [`ZatcaError::ServerError`] for HTTP 5xx.
+    /// - [`ZatcaError::Response`] for any other status that is not 2xx or 428.
+    /// - [`ZatcaError::ResponseEncoding`] if the body is not text.
+    /// - [`ZatcaError::RenewalResponse`] for any other 2xx or 428 response,
+    ///   including one without a request ID, token or secret.
+    /// - [`ZatcaError::CredentialsResponseLost`] if the body of a successful response or of an
+    ///   HTTP 428 is not complete.
+    /// - [`ZatcaError::InvalidResponse`] if the status is not a valid HTTP status code.
+    pub fn decode_response(env: Environment, response: &HttpResponse) -> Result<Self, ZatcaError> {
+        let has_credentials = |status| is_success(status) || status == 428;
+        let decoded = response.decode_with(
+            |status| !has_credentials(status),
+            |status, body| {
+                check_status(status)?;
+                if !has_credentials(status) {
+                    return Err(credential_error(status, body));
+                }
+                let body = credential_text(status, body)?;
+                Self::decode_credentials(env, status, body).map_err(|problem| {
+                    ZatcaError::RenewalResponse {
+                        http_status: status,
+                        problem,
+                    }
+                })
+            },
+        );
+        decoded.map_err(ZatcaError::of_otp_request)
+    }
+
+    fn decode_credentials(
+        env: Environment,
+        status: u16,
+        body: &str,
+    ) -> Result<Self, RenewalResponseProblem> {
+        use RenewalResponseProblem::{InvalidField, MalformedBody, UnexpectedDisposition};
+        let body: Value = serde_json::from_str(body).map_err(|_| MalformedBody)?;
+        let payload = match body.get("value") {
+            None | Some(Value::Null) => &body,
+            // Credentials in both places could disagree.
+            Some(_) if body.get(TOKEN).is_some() || body.get(SECRET).is_some() => {
+                return Err(MalformedBody);
+            }
+            Some(value) => value,
+        };
+        let compliance_required = match (status, text(payload, DISPOSITION)) {
+            (_, None) => return Err(InvalidField(DISPOSITION)),
+            (428, Some("NOT_COMPLIANT")) => true,
+            (200, Some("ISSUED")) => false,
+            _ => return Err(UnexpectedDisposition),
+        };
+        let credentials = CsidPayload::read(payload).map_err(InvalidField)?;
+        // ZATCA uses a negative ID for a request it refused.
+        match &credentials.request_id {
+            Some(id) if !id.trim().is_empty() && !id.starts_with('-') => {}
+            _ => return Err(InvalidField(REQUEST_ID)),
+        }
+        Ok(if compliance_required {
+            Self::ComplianceRequired(credentials.for_environment(env))
+        } else {
+            Self::Renewed(credentials.for_environment(env))
+        })
+    }
+}
+
+/// Why a renewal response does not establish which credentials it has.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum RenewalResponseProblem {
+    /// The body is empty, not JSON, or has credentials in two places.
+    MalformedBody,
+    /// This response field is missing, empty or has the wrong type.
+    InvalidField(&'static str),
+    /// The HTTP status and `dispositionMessage` contradict each other, or one of
+    /// them is not known.
+    UnexpectedDisposition,
+}
+
+impl std::fmt::Display for RenewalResponseProblem {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::MalformedBody => f.write_str("the body is malformed"),
+            Self::InvalidField(field) => write!(f, "`{field}` is missing or invalid"),
+            Self::UnexpectedDisposition => {
+                write!(f, "the status and `{DISPOSITION}` do not match")
+            }
+        }
+    }
+}
+
+impl std::error::Error for RenewalResponseProblem {}
+
+const REQUEST_ID: &str = "requestID";
+const TOKEN: &str = "binarySecurityToken";
+const SECRET: &str = "secret";
+const DISPOSITION: &str = "dispositionMessage";
+
+/// A nonblank text field.
+fn text<'a>(object: &'a Value, field: &str) -> Option<&'a str> {
+    object
+        .get(field)?
+        .as_str()
+        .filter(|text| !text.trim().is_empty())
+}
+
+/// The credential fields of a CSID response, before it is known which kind they are.
+struct CsidPayload {
+    request_id: Option<String>,
+    binary_security_token: String,
+    secret: String,
+}
+
+impl CsidPayload {
+    /// Fails with the name of the field that is missing or invalid.
+    fn read(object: &Value) -> Result<Self, &'static str> {
+        let request_id = match object.get(REQUEST_ID) {
+            Some(Value::Null) => None,
+            Some(Value::String(id)) => Some(id.clone()),
+            Some(Value::Number(id)) => Some(id.to_string()),
+            _ => return Err(REQUEST_ID),
+        };
+        Ok(Self {
+            request_id,
+            binary_security_token: text(object, TOKEN).ok_or(TOKEN)?.into(),
+            secret: text(object, SECRET).ok_or(SECRET)?.into(),
+        })
+    }
+
+    fn for_environment<T>(self, env: Environment) -> CsidCredentials<T> {
+        CsidCredentials::new(
+            env,
+            self.request_id,
+            self.binary_security_token,
+            self.secret,
+        )
+    }
+}
+
+pub(super) fn check_status(status: u16) -> Result<http::StatusCode, ZatcaError> {
     http::StatusCode::from_u16(status).map_err(|e| ZatcaError::InvalidResponse(e.to_string()))
 }
 
-fn decode_csid(status: u16, bytes: &[u8], renewal: bool) -> Result<CsidResponseBody, ZatcaError> {
-    let status = check_status(status)?;
-    let body = String::from_utf8_lossy(bytes).into_owned();
-    // Throttling and outages keep their status so `is_transient` sees them.
-    if status.as_u16() == 429 {
-        return Err(ZatcaError::Response(Box::new(HttpResponseError::new(
-            429, body,
-        ))));
-    }
-    if status.is_server_error() {
-        let parsed = serde_json::from_str::<ServerErrorResponse>(&body).unwrap_or_else(|_| {
-            ServerErrorResponse {
-                category: None,
-                code: Some("ServerError".into()),
-                message: Some(body.clone()),
-            }
-        });
-        return Err(ZatcaError::ServerError(parsed));
-    }
-    if !renewal {
-        if !status.is_success() {
-            return Err(ZatcaError::InvalidResponse(format!(
-                "status {status}: {body}"
-            )));
-        }
-        return serde_json::from_slice(bytes)
-            .map_err(|e| ZatcaError::InvalidResponse(e.to_string()));
-    }
-    if status.is_success() || status.as_u16() == 428 {
-        let parsed: RenewalResponseBody = serde_json::from_str(&body)
-            .map_err(|e| ZatcaError::InvalidResponse(format!("Invalid response: {e:?}")))?;
-        return Ok(match parsed {
-            RenewalResponseBody::Direct(value) | RenewalResponseBody::Wrapped { value } => value,
-        });
-    }
-    if status.as_u16() == 401 {
-        let parsed = serde_json::from_str::<UnauthorizedResponse>(&body).unwrap_or_else(|_| {
+pub(super) fn is_success(status: u16) -> bool {
+    (200..300).contains(&status)
+}
+
+/// The error for a status with which ZATCA returns no credentials.
+fn credential_error(status: u16, body: &[u8]) -> ZatcaError {
+    let body = match status {
+        // This one has the credentials of a renewal.
+        428 => REDACTED.into(),
+        _ => redacted_text(&String::from_utf8_lossy(body)),
+    };
+    match status {
+        401 => ZatcaError::Unauthorized(serde_json::from_str(&body).unwrap_or_else(|_| {
             UnauthorizedResponse {
                 timestamp: None,
-                status: Some(401),
+                status: Some(status),
                 error: Some("Unauthorized".into()),
-                message: Some(body.clone()),
+                message: Some(body),
             }
-        });
-        return Err(ZatcaError::Unauthorized(parsed));
+        })),
+        500..=599 => {
+            let parsed = serde_json::from_str(&body).unwrap_or_else(|_| ServerErrorResponse {
+                http_status: None,
+                retry_after: None,
+                had_otp: false,
+                category: None,
+                code: Some("ServerError".into()),
+                message: Some(body),
+            });
+            ZatcaError::ServerError(ServerErrorResponse {
+                http_status: Some(status),
+                ..parsed
+            })
+        }
+        _ => ZatcaError::Response(Box::new(HttpResponseError::new(status, body))),
     }
-    Err(ZatcaError::InvalidResponse(format!(
-        "status {status}: {body}"
-    )))
+}
+
+/// The body of a response that should have credentials. They are never repaired: a wrong
+/// byte is an error. An error about such a response never has its body, because a secret
+/// in an unexpected place looks like any other text.
+fn credential_text(status: u16, body: &[u8]) -> Result<&str, ZatcaError> {
+    std::str::from_utf8(body).map_err(|_| {
+        ZatcaError::ResponseEncoding(Box::new(HttpResponseError::new(status, REDACTED.into())))
+    })
+}
+
+fn undecodable(status: u16, message: String) -> ZatcaError {
+    ZatcaError::ResponseDecode {
+        response: Box::new(HttpResponseError::new(status, REDACTED.into())),
+        message,
+    }
+}
+
+/// Decodes a first compliance or production credential, which only a 2xx has.
+fn decode_issuance(status: u16, body: &[u8]) -> Result<(Value, CsidPayload), ZatcaError> {
+    check_status(status)?;
+    if !is_success(status) {
+        return Err(credential_error(status, body));
+    }
+    let json: Value = serde_json::from_str(credential_text(status, body)?)
+        .map_err(|e| undecodable(status, e.to_string()))?;
+    let payload = CsidPayload::read(&json).map_err(|field| {
+        let problem = RenewalResponseProblem::InvalidField(field);
+        undecodable(status, problem.to_string())
+    })?;
+    Ok((json, payload))
+}
+
+const CREDENTIAL_FIELDS: &[&str] = &[TOKEN, SECRET];
+/// The invoice that ZATCA returns, and the one of the request if a gateway repeats it.
+const INVOICE_FIELDS: &[&str] = &["clearedInvoice", "invoice"];
+
+/// A response body for an error or a log, without the credentials or invoice it may have.
+pub(crate) fn redacted_text(body: &str) -> String {
+    let shown = match serde_json::from_str::<Value>(body) {
+        Ok(mut json) => redact(&mut json).then(|| json.to_string()),
+        Err(_) => is_sensitive(body).then(|| REDACTED.into()),
+    };
+    shown.unwrap_or_else(|| body.to_owned())
+}
+
+/// Replaces credentials and invoices, and returns whether there were any. Looks into JSON
+/// inside a string too, which is how some gateways wrap an answer.
+pub(crate) fn redact(value: &mut Value) -> bool {
+    let mut found = false;
+    match value {
+        Value::Object(fields) => {
+            for (name, value) in fields {
+                let name = name.as_str();
+                if !CREDENTIAL_FIELDS.contains(&name) && !INVOICE_FIELDS.contains(&name) {
+                    found |= redact(value);
+                } else if !value.is_null() {
+                    *value = REDACTED.into();
+                    found = true;
+                }
+            }
+        }
+        Value::Array(items) => {
+            for item in items {
+                found |= redact(item);
+            }
+        }
+        Value::String(text) => {
+            let shown = redacted_text(text);
+            found = shown != *text;
+            *text = shown;
+        }
+        _ => {}
+    }
+    found
+}
+
+/// Whether text that is not JSON can have credentials or an invoice.
+fn is_sensitive(text: &str) -> bool {
+    // A credential has no form of its own, so anything like a value after its name counts.
+    // A message such as "wrong secret" stays.
+    let has_credential = |name: &&str| {
+        let mut after = text.split(*name).skip(1);
+        after.any(|rest| rest.contains([':', '=', '>', '&']))
+    };
+    let is_invoice_tag = |tag: &str| {
+        let name = tag.split(|c: char| !c.is_alphanumeric() && c != ':').next();
+        name.and_then(|name| name.rsplit(':').next()) == Some("Invoice")
+    };
+    CREDENTIAL_FIELDS.iter().any(has_credential)
+        || INVOICE_FIELDS
+            .iter()
+            .any(|name| text.contains(&format!("\"{name}\"")))
+        || text
+            .split('<')
+            .skip(1)
+            .chain(text.split("&lt;").skip(1))
+            .any(is_invoice_tag)
+        || text
+            .split(|c: char| !c.is_ascii_alphanumeric() && c != '+' && c != '/')
+            .any(is_encoded_document)
+}
+
+/// Whether a word is the Base64 of XML, of a certificate as in a token, or of a token and its
+/// secret as in the `Authorization` header, which a gateway can repeat.
+fn is_encoded_document(word: &str) -> bool {
+    const START: usize = 12;
+    let Some(Ok(start)) = word.get(..START).map(Base64::decode_vec) else {
+        return false;
+    };
+    let start = start.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&start);
+    let is_text = start
+        .iter()
+        .all(|byte| byte.is_ascii_graphic() || byte.is_ascii_whitespace());
+    // `TUlJ` is the Base64 of `MII`, so the start of a token.
+    let is_credential = start.starts_with(b"MII") || start.starts_with(b"TUlJ");
+    is_text && (is_credential || start.trim_ascii_start().starts_with(b"<"))
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::invoice::{InvoiceSubType, InvoiceType};
-
-    #[test]
-    fn prepared_invoice_owns_inputs_and_keeps_operation_context() {
-        let client = ZatcaClient::new(Config::default()).unwrap();
-        let invoice =
-            super::super::tests::build_signed_invoice(InvoiceType::Tax(InvoiceSubType::Simplified));
-        let credentials =
-            CsidCredentials::<Production>::new(Environment::NonProduction, None, "token", "secret");
-        let prepared = client
-            .prepare_report_simplified_invoice(
-                &invoice,
-                &credentials,
-                ClearanceMode::Enabled,
-                Some("ar"),
-            )
-            .unwrap();
-        let expected = serde_json::json!({"invoiceHash": invoice.invoice_hash(), "uuid": invoice.uuid(), "invoice": invoice.to_xml_base64()});
-        drop(invoice);
-        drop(credentials);
-        drop(client);
-        assert_eq!(prepared.request().method(), "POST");
-        assert!(
-            prepared
-                .request()
-                .url()
-                .ends_with("/invoices/reporting/single")
-        );
-        let headers = prepared.request().headers();
-        for (name, value) in [
-            ("Accept-Version", "V2"),
-            ("Clearance-Status", "1"),
-            ("accept-language", "ar"),
-            ("Authorization", "Basic dG9rZW46c2VjcmV0"),
-        ] {
-            assert!(headers.contains(&(name.into(), value.into())));
-        }
-        assert_eq!(
-            serde_json::from_slice::<serde_json::Value>(prepared.request().body()).unwrap(),
-            expected
-        );
-        let body = br#"{"validationResults":{"status":"PASS"},"reportingStatus":"NOT_REPORTED","clearanceStatus":"CLEARED"}"#;
-        let response = prepared.decode(200, body).unwrap();
-        assert_eq!(response.outcome(), InvoiceOutcome::Rejected);
-        assert!(response.ensure_accepted().is_err());
-        let duplicate = prepared.decode(409, body).unwrap();
-        assert_eq!(duplicate.http_status(), Some(409));
-        assert_eq!(duplicate.outcome(), InvoiceOutcome::Duplicate);
-        assert_eq!(
-            prepared.decode(422, body).unwrap_err().http_status(),
-            Some(422)
-        );
-        assert!(matches!(
-            prepared.decode(200, b"bad"),
-            Err(ZatcaError::ResponseDecode { .. })
-        ));
-        assert!(prepared.decode(0, body).is_err());
-        assert!(!format!("{prepared:?}").contains("dG9r"));
-    }
-
-    #[test]
-    fn prepared_request_debug_omits_credentials_and_authorization_header() {
-        const TOKEN: &str = "TUlJQ1BUQ0NBZU9nQXdJQkFnSTOKEN";
-        const SECRET: &str = "Dehvg1fc8GF6Jwt5bOxXwC6enSECRET";
-        let client = ZatcaClient::new(Config::default()).unwrap();
-        let invoice =
-            super::super::tests::build_signed_invoice(InvoiceType::Tax(InvoiceSubType::Simplified));
-        let credentials =
-            CsidCredentials::<Production>::new(Environment::NonProduction, None, TOKEN, SECRET);
-        let invoice_request = client
-            .prepare_report_simplified_invoice(
-                &invoice,
-                &credentials,
-                ClearanceMode::Disabled,
-                None,
-            )
-            .unwrap();
-        let (_, authorization) = invoice_request
-            .request()
-            .headers()
-            .iter()
-            .find(|(name, _)| name == "Authorization")
-            .expect("authorization header")
-            .clone();
-        let encoded = authorization.trim_start_matches("Basic ").to_owned();
-        let http = invoice_request.request().clone();
-        let compliance = ComplianceRequest::new(http.clone(), Environment::Simulation);
-        let production = ProductionRequest::new(http.clone(), Environment::Simulation, true);
-        let rendered = [
-            format!("{http:?}"),
-            format!("{http:#?}"),
-            format!("{invoice_request:?}"),
-            format!("{invoice_request:#?}"),
-            format!("{compliance:?}"),
-            format!("{compliance:#?}"),
-            format!("{production:?}"),
-            format!("{production:#?}"),
-        ];
-        for rendered in rendered {
-            for needle in [TOKEN, SECRET, authorization.as_str(), encoded.as_str()] {
-                assert!(!rendered.contains(needle), "leaked {needle}: {rendered}");
-            }
-            assert!(!rendered.contains("Authorization"), "{rendered}");
-        }
-    }
-
-    #[test]
-    fn preparation_rejects_mismatched_scope_and_invalid_headers() {
-        let client = ZatcaClient::new(Config::default()).unwrap();
-        let invoice =
-            super::super::tests::build_signed_invoice(InvoiceType::Tax(InvoiceSubType::Standard));
-        let credentials =
-            CsidCredentials::<Production>::new(Environment::NonProduction, None, "token", "secret");
-        assert!(
-            client
-                .prepare_report_simplified_invoice(
-                    &invoice,
-                    &credentials,
-                    ClearanceMode::Disabled,
-                    None
-                )
-                .is_err()
-        );
-        let credentials =
-            CsidCredentials::<Production>::new(Environment::Production, None, "token", "secret");
-        assert!(
-            client
-                .prepare_clear_standard_invoice(
-                    &invoice,
-                    &credentials,
-                    ClearanceMode::Enabled,
-                    None
-                )
-                .is_err()
-        );
-        assert!(
-            HttpRequest::new("POST", "https://example.test/".into())
-                .header("OTP", "x\r\nInjected: yes")
-                .finish()
-                .is_err()
-        );
-    }
-
-    #[test]
-    fn clearance_mode_sets_clearance_status_header() {
-        let client = ZatcaClient::new(Config::default()).unwrap();
-        let simplified =
-            super::super::tests::build_signed_invoice(InvoiceType::Tax(InvoiceSubType::Simplified));
-        let standard =
-            super::super::tests::build_signed_invoice(InvoiceType::Tax(InvoiceSubType::Standard));
-        let credentials =
-            CsidCredentials::<Production>::new(Environment::NonProduction, None, "token", "secret");
-        for (mode, expected) in [
-            (ClearanceMode::Enabled, "1"),
-            (ClearanceMode::Disabled, "0"),
-        ] {
-            assert_eq!(mode.header_value(), expected);
-            let requests = [
-                client
-                    .prepare_report_simplified_invoice(&simplified, &credentials, mode, None)
-                    .unwrap(),
-                client
-                    .prepare_clear_standard_invoice(&standard, &credentials, mode, None)
-                    .unwrap(),
-            ];
-            for prepared in requests {
-                let values: Vec<_> = prepared
-                    .request()
-                    .headers()
-                    .iter()
-                    .filter(|(name, _)| name == "Clearance-Status")
-                    .map(|(_, value)| value.as_str())
-                    .collect();
-                assert_eq!(values, [expected], "{mode:?}");
-            }
-        }
-        assert_eq!(ClearanceMode::from(true), ClearanceMode::Enabled);
-        assert_eq!(ClearanceMode::from(false), ClearanceMode::Disabled);
-    }
-
-    #[test]
-    fn credential_decoding_retains_environment_and_renewal_contract() {
-        let request = HttpRequest::new("PATCH", "https://example.test/".into());
-        let renewal = ProductionRequest::new(request.clone(), Environment::Simulation, true);
-        let body =
-            br#"{"value":{"requestID":123,"binarySecurityToken":"token","secret":"secret"}}"#;
-        let credentials = renewal.decode(428, body).unwrap();
-        assert_eq!(credentials.env(), Environment::Simulation);
-        assert_eq!(credentials.request_id(), Some("123"));
-        assert!(matches!(
-            renewal.decode(401, b"bad"),
-            Err(ZatcaError::Unauthorized(_))
-        ));
-        assert!(matches!(
-            renewal.decode(500, b"bad"),
-            Err(ZatcaError::ServerError(_))
-        ));
-        let issuance = ProductionRequest::new(request, Environment::Simulation, false);
-        assert!(issuance.decode(428, body).is_err());
-        // Throttling and outages stay transient on every credential endpoint.
-        for prepared in [&renewal, &issuance] {
-            let throttled = prepared
-                .decode(429, br#"{"message":"slow down"}"#)
-                .unwrap_err();
-            assert_eq!(throttled.http_status(), Some(429));
-            assert!(throttled.is_transient());
-            let outage = prepared.decode(503, b"down").unwrap_err();
-            assert!(matches!(outage, ZatcaError::ServerError(_)), "{outage:?}");
-            assert!(outage.is_transient());
-        }
-        let rejected = issuance.decode(400, b"bad").unwrap_err();
-        assert!(matches!(rejected, ZatcaError::InvalidResponse(_)));
-        assert!(!rejected.is_transient());
-    }
-}
+#[path = "prepared_tests.rs"]
+mod tests;

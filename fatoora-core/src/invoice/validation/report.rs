@@ -6,7 +6,19 @@ use serde::{Deserialize, Serialize};
 ///
 /// An absent layer makes no claim. An empty issue list only means that the listed
 /// layers found no issues; it does not establish complete invoice compliance.
+///
+/// A report that is dropped can have errors, so that is a warning:
+/// ```compile_fail
+/// #![deny(unused_must_use)]
+/// use fatoora_core::invoice::validation::{Validator, XmlValidationError};
+///
+/// fn main() -> Result<(), XmlValidationError> {
+///     Validator::new().validate_xml_report("<Invoice/>")?;
+///     Ok(())
+/// }
+/// ```
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[must_use = "a report can have errors: check has_errors()"]
 pub struct ValidationReport {
     /// Layers whose checks completed; only these are covered by `issues`.
     pub layers_checked: Vec<ValidationLayer>,
@@ -40,6 +52,13 @@ pub enum ValidationLayer {
     Qr,
     /// Comparison of the embedded previous invoice hash with the expected predecessor.
     PreviousInvoiceHash,
+    /// Comparison of the invoice counter with the expected chain position. Only
+    /// [`Validator::validate_for_issuance`](super::Validator::validate_for_issuance) checks it.
+    InvoiceCounter,
+    /// What the signing certificate states against the invoice: VAT number, invoice types and
+    /// validity period. Only
+    /// [`Validator::validate_for_issuance`](super::Validator::validate_for_issuance) checks it.
+    Certificate,
 }
 
 /// A stable code and location for a human-readable finding.
@@ -121,17 +140,42 @@ impl From<&ValidationIssue> for ValidationFinding {
             InvoiceField::LineItems => "line_items",
             InvoiceField::PaymentMeansCode => "payment_means_code",
             InvoiceField::PaymentInstruction => "payment_instruction",
+            InvoiceField::PaymentAccount => "payment_account",
+            InvoiceField::Note => "note",
             InvoiceField::OriginalInvoiceId => "original_invoice_id",
+            InvoiceField::PurchaseOrderId => "purchase_order_id",
+            InvoiceField::ContractId => "contract_id",
+            InvoiceField::SellerIdentifier => "seller_identifier",
+            InvoiceField::BuyerIdentifier => "buyer_identifier",
             InvoiceField::VatCategory => "vat_category",
+            InvoiceField::TaxExemption => "tax_exemption",
+            InvoiceField::VatBreakdownRate => "vat_breakdown_rate",
+            InvoiceField::VatBreakdownTaxableAmount => "vat_breakdown_taxable_amount",
+            InvoiceField::VatBreakdownTaxAmount => "vat_breakdown_tax_amount",
+            InvoiceField::TaxCurrencyAmount => "tax_currency_amount",
+            InvoiceField::PrepaidAmount => "prepaid_amount",
+            InvoiceField::PayableRoundingAmount => "payable_rounding_amount",
             InvoiceField::LineItemDocumentReferenceId => "line_items.document_references.id",
             InvoiceField::LineItemId => "line_items.id",
             InvoiceField::LineItemDescription => "line_items.description",
+            InvoiceField::LineItemSellerIdentifier => "line_items.seller_identifier",
+            InvoiceField::LineItemBuyerIdentifier => "line_items.buyer_identifier",
+            InvoiceField::LineItemStandardIdentifier => "line_items.standard_identifier",
             InvoiceField::LineItemUnitCode => "line_items.unit_code",
             InvoiceField::LineItemQuantity => "line_items.quantity",
             InvoiceField::LineItemUnitPrice => "line_items.unit_price",
+            InvoiceField::LineItemGrossPrice => "line_items.gross_price",
+            InvoiceField::LineItemPriceDiscount => "line_items.price_discount",
+            InvoiceField::LineItemPriceBaseQuantity => "line_items.price_base_quantity",
+            InvoiceField::LineItemPriceBaseQuantityUnitCode => {
+                "line_items.price_base_quantity_unit_code"
+            }
+            InvoiceField::LineItemAllowance => "line_items.allowance",
+            InvoiceField::LineItemCharge => "line_items.charge",
             InvoiceField::LineItemTotalAmount => "line_items.total_amount",
             InvoiceField::LineItemVatRate => "line_items.vat_rate",
             InvoiceField::LineItemVatAmount => "line_items.vat_amount",
+            InvoiceField::LineItemGrossAmount => "line_items.gross_amount",
             InvoiceField::InvoiceLevelDiscount => "invoice_level_discount",
             InvoiceField::InvoiceLevelCharge => "invoice_level_charge",
         };

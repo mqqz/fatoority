@@ -15,6 +15,7 @@ void add_SigningKey_binding(nb::module_ mod) {
         .def_static("from_der", std::move(maybe_op_unwrap(&_native::SigningKey::from_der)), "der"_a)
         .def_static("from_pem", std::move(maybe_op_unwrap(&_native::SigningKey::from_pem)), "pem"_a)
         .def_static("generate", std::move(maybe_op_unwrap(&_native::SigningKey::generate)))
+        .def("public_key", std::move(maybe_op_unwrap(&_native::SigningKey::public_key)), "The public key of this private key. It is not secret. Compare it with the public\nkey of a certificate request or of a certificate to see that they belong to this\nkey: two keys are the same when their DER bytes are.")
         .def("to_der", std::move(maybe_op_unwrap(&_native::SigningKey::to_der)))
         .def("to_pem", std::move(maybe_op_unwrap(&_native::SigningKey::to_pem)));
 }

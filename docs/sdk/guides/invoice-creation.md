@@ -15,12 +15,14 @@ You need [{{ "the command line installed" if slug == "cli" else "a project with 
 
 ## What you provide
 
-- **An ID and a UUID.** The ID is yours, such as `INV-1001`. Use a new random UUID each time.
-- **The issue time**, in UTC.
-- **A counter and the previous invoice's hash.** They link the invoices of one
-  device; see [the invoice chain](../concepts/e-invoicing.md#invoices-form-a-chain).
-- **The seller**, with a VAT number and address. Add a buyer for a standard (B2B) invoice.
-- **At least one item**, with its price before VAT.
+- An ID of your own, such as `INV-1001`, and a new random UUID for each invoice.
+- The issue time. Between midnight and 03:00 in Riyadh, the date in UTC is the day
+  before; see [time of issue](../reference/invoice-model.md#issue-time).
+- Its place in the chain: its counter, and the hash of the
+  [invoice before it](../concepts/e-invoicing.md#invoices-form-a-chain). This one is the first of its
+  device. For the next one, see [chain position](../reference/invoice-model.md#chain-position).
+- The seller, with a VAT number and address. A standard (B2B) invoice also needs the buyer.
+- At least one item, with its price before VAT.
 
 {% if slug == "c" %}
 Pass amounts as decimal strings, such as `"50"`, so nothing is rounded on the way in.
@@ -31,7 +33,8 @@ Pass amounts as strings, integers or `Decimal`. A `float` is rejected.
 {% elif slug == "csharp" %}
 Amounts are `decimal`, so nothing is rounded on the way in.
 {% elif slug == "rust" %}
-Amounts are `Decimal`, parsed from text such as `"50"`, so nothing is rounded on the way in.
+Amounts are `Decimal`, so nothing is rounded on the way in. Write a whole number as `50.into()`, and
+parse any other from text: `"10.50".parse()?`.
 {% elif slug == "dart" %}
 Amounts are `Decimal`, so nothing is rounded on the way in. Avoid creating them from a `double`.
 {% else %}

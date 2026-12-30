@@ -42,7 +42,8 @@ Windows also needs the
     ```
 
     Simple values are properties, such as `invoice.xml`. Anything that returns another object is
-    a function, such as `invoice.totals()`.
+    a function, such as `invoice.totals()`. [Lists](invoice-model.md#lists) are properties too, such as
+    `results.warnings`. Their items are plain objects and have nothing to close.
 
     A status in a ZATCA response is `null` when it is missing, and `Unknown` when this version
     does not know it. Then the property that ends in `Raw`, such as `reportingStatusRaw`, has
@@ -67,11 +68,31 @@ Windows also needs the
     ```
 
     Simple values have getters, such as `invoice.getXml()`. Anything that returns another object
-    is a method without `get`, such as `invoice.totals()`.
+    is a method without `get`, such as `invoice.totals()`. [Lists](invoice-model.md#lists) have getters too, such
+    as `results.getWarnings()`. Their items are plain objects and have nothing to close.
 
     A status in a ZATCA response is `null` when it is missing, and `Unknown` when this version
     does not know it. Then the getter that ends in `Raw`, such as `getReportingStatusRaw()`, has
     ZATCA's text.
+
+    ### Values that can be null
+
+    The methods have `@Nullable` and `@NotNull` annotations, so your editor can warn you. Check
+    these before you use them:
+
+    | Class | Can return `null` |
+    | --- | --- |
+    | `ValidationResponse` | `getHttpStatus()`, `getReportingStatus()`, `getClearanceStatus()` and their `Raw` versions, `getClearedInvoiceXml()`, `getClearedInvoiceBase64()`, `matchClearedInvoice(...)`, `getQrSellerStatus()`, `getQrBuyerStatus()` |
+    | `ValidationResults` | `getStatus()`, `getStatusRaw()` |
+    | `ValidationMessageData` | Every getter |
+    | `ZatcaFindingData` | `getAssertionSite()`, and those that start with `getLocation` |
+    | `ComplianceCsid`, `ProductionCsid` | `getRequestId()` |
+    | `Certificate` | `getVatNumber()`, `getInvoiceTypes()` |
+    | `InvoiceData` | `buyer()`, `note()`, `originalInvoiceRef()` and the getters of fields that an invoice can leave out |
+    | `Party` | `address()`, `vatId()`, `otherId()` |
+    | `FatooraException` | `getKind()`, `getHttpStatus()`, `getOutcome()`, `getRetryAfter()` |
+
+    The other data classes return `null` for a field that the invoice does not have.
 
 ## Closing objects
 
@@ -98,30 +119,31 @@ Closing twice is safe. Using an object after that throws `IllegalStateException`
 from an object stays valid when you close the object itself. Closing a key does not wipe the
 copies you made of it, and does not promise to wipe the key itself from memory.
 
-`builder.build()`, `signer.sign(invoice)` and `signed.intoXml()` use up the object, even when
-they fail. To try again, start with a new one.
+`signer.sign(invoice)`, `signed.intoXml()` and the `build()` of an `InvoiceBuilder` or a
+`LineItemBuilder` use up the object, even when they fail. To try again, start with a new one.
 
 You can share an object between threads. Calls on the same object wait for each other, and
 `close()` waits for the calls that are running.
 
 ## API requests
 
-The calls block the thread. To limit the time of each request:
-
 === "Kotlin"
+
+    Calls block the thread and time out after 60 seconds. In a coroutine, use the
+    [`Async` version](#coroutines) of each call instead. Set another limit like this:
 
     ```kotlin
     import kotlin.time.Duration.Companion.seconds
 
-    val client = ZatcaClient.withTimeout(config, 30.seconds)
+    val client = ZatcaClient.create(config, timeout = 30.seconds)
     ```
 
     ### Coroutines
 
-    Every call has a `suspend` version that ends in `Async`. It runs on `Dispatchers.IO`:
+    Every call to ZATCA has a `suspend` version that ends in `Async` and runs on `Dispatchers.IO`:
 
     ```kotlin
-    client.reportSimplifiedInvoiceAsync(invoice, credentials, ClearanceMode.Disabled).use { response ->
+    client.reportSimplifiedInvoiceAsync(invoice, credentials).use { response ->
         response.ensureAccepted()
     }
     ```
@@ -129,7 +151,11 @@ The calls block the thread. To limit the time of each request:
     Keep the invoice and credentials open until it is done. Cancelling the coroutine does not
     stop a request that is already being sent. If you need that, use a prepared request.
 
+    For a proxy, your own test server and more, see [client settings](api-client.md#client-settings).
+
 === "Java"
+
+    Calls block the thread and time out after 60 seconds. Set another limit like this:
 
     ```java
     import java.time.Duration;
@@ -137,9 +163,24 @@ The calls block the thread. To limit the time of each request:
     ZatcaClient client = ZatcaClient.withTimeout(config, Duration.ofSeconds(30));
     ```
 
+    For a proxy, your own test server and more, see [client settings](api-client.md#client-settings).
+
     To run a call in the background, use your own executor. Keep the invoice and credentials open
     until it is done. Cancelling the task does not stop a request that is already being sent. If
     you need that, use a prepared request.
+
+    ### The outcome of a renewal
+
+    `renewCsid` returns a `RenewalOutcome`, which is one of two classes:
+
+    | Class | What `getCredentials()` has | What to do |
+    | --- | --- | --- |
+    | `RenewalOutcome.Renewed` | A `ProductionCsid` | Start to use it. |
+    | `RenewalOutcome.ComplianceRequired` | A `ComplianceCsid`, which cannot report or clear invoices | Send sample invoices with it, then exchange it with `requestProductionCsid`. |
+
+    Test which one it is with `instanceof`. The [renewal example](credentials.md#renewal) handles
+    both. Keep using your current credentials until you have the new `ProductionCsid`, and close the
+    credentials that you get in either case.
 
 ### Prepared requests
 
@@ -153,7 +194,7 @@ To send a request with your own HTTP client, use the method that starts with `pr
     | `method`, `url` | `String` |
     | `headersJson` | A JSON list of name and value pairs. They contain your credentials, so do not log them. |
     | `body()` | `Bytes`. Copy them with `toByteArray()`. |
-    | `decode(status, body)` | The credentials or the response. It throws for a refused request. |
+    | `decodeResponse(response)` | The credentials or the response. It throws for a refused request. |
 
 === "Java"
 
@@ -162,9 +203,10 @@ To send a request with your own HTTP client, use the method that starts with `pr
     | `getMethod()`, `getUrl()` | `String` |
     | `getHeadersJson()` | A JSON list of name and value pairs. They contain your credentials, so do not log them. |
     | `body()` | `Bytes`. Copy them with `toByteArray()`. |
-    | `decode(status, body)` | The credentials or the response. It throws for a refused request. |
+    | `decodeResponse(response)` | The credentials or the response. It throws for a refused request. |
 
-Pass every answer to `decode`, failures too, and do not follow redirects. Close the request, its
+Make a `ZatcaHttpResponse` of the response, [with its headers](stored-responses.md#http-failures-and-custom-transport). Pass
+every response to `decodeResponse`, failures too, and do not follow redirects. Close the request, its
 body and the response.
 
 On Android, the normal calls trust the certificates that come with the library, not the ones a

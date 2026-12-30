@@ -9,7 +9,6 @@ use base64ct::{Base64, Encoding};
 use roxmltree::{Document, Node};
 use std::collections::BTreeMap;
 
-const EXTENSION_URI: &str = "urn:oasis:names:specification:ubl:dsig:enveloped:xades";
 const SIGNATURE_ID: &str = "urn:oasis:names:specification:ubl:signature:Invoice";
 
 pub(crate) struct SigningFragments {
@@ -180,8 +179,14 @@ fn owned<'a, 'input>(doc: &'a Document<'input>) -> Result<Owned<'a, 'input>, Str
     })
 }
 
-pub(crate) fn signing_time(xml: &str, certificate: &[u8]) -> Result<String, String> {
-    let doc = lexical::document(xml).map_err(|e| e.to_string())?;
+/// The signing time that `xml` already states, or `None` if signing has to supply it.
+/// Without one, the issue date and time are checked, but they say nothing about signing.
+pub(crate) fn signing_time(
+    xml: &str,
+    certificate: &[u8],
+) -> Result<Option<crate::Timestamp>, String> {
+    let xml = lexical::with_line_feeds(xml, &Default::default()).map_err(|e| e.to_string())?;
+    let doc = lexical::document(&xml).map_err(|e| e.to_string())?;
     let owned = owned(&doc)?;
     let invoice = Element::invoice(&doc);
     if owned.extension.is_some() {
@@ -240,26 +245,21 @@ pub(crate) fn signing_time(xml: &str, certificate: &[u8]) -> Result<String, Stri
         .and_then(|node| node.content())
         .filter(|value| !value.trim().is_empty())
     {
-        let parsed = chrono::NaiveDateTime::parse_from_str(value.trim(), "%Y-%m-%dT%H:%M:%S")
-            .map_err(|_| "Invalid signing time")?;
-        return Ok(parsed.format("%Y-%m-%dT%H:%M:%S").to_string());
+        let time = crate::Timestamp::from_clock(value.trim(), "Z").ok_or("Invalid signing time")?;
+        return Ok(Some(time));
     }
     let root = doc.root_element();
     let date =
         nav::content(singleton(children(root, CBC_NS, "IssueDate"))?.ok_or("missing issue date")?);
     let time =
         nav::content(singleton(children(root, CBC_NS, "IssueTime"))?.ok_or("missing issue time")?);
-    let date = chrono::NaiveDate::parse_from_str(date.trim(), "%Y-%m-%d")
-        .map_err(|_| "invalid issue date")?;
-    let clock = time.trim().strip_suffix('Z').unwrap_or(time.trim());
-    let (date, clock) = if clock == "24:00:00" {
-        (date.succ_opt().ok_or("invalid issue date")?, "00:00:00")
-    } else {
-        (date, clock)
-    };
-    let time =
-        chrono::NaiveTime::parse_from_str(clock, "%H:%M:%S").map_err(|_| "invalid issue time")?;
-    Ok(date.and_time(time).format("%Y-%m-%dT%H:%M:%S").to_string())
+    super::parse::parse_issue_time(date.trim(), time.trim()).map_err(|error| match error {
+        super::parse::ParseError::InvalidValue {
+            field: "IssueTime", ..
+        } => "invalid issue time",
+        _ => "invalid issue date",
+    })?;
+    Ok(None)
 }
 
 /// Render text with SDK preimage escaping, preserving quotes and apostrophes.
@@ -840,19 +840,19 @@ mod tests {
     }
 
     #[test]
-    fn timestamp_fallback_requires_valid_direct_invoice_values() {
+    fn an_unstated_signing_time_still_requires_valid_direct_invoice_values() {
         let valid = invoice(
             "<cbc:IssueDate>2024-02-29</cbc:IssueDate><cbc:IssueTime>12:30:00</cbc:IssueTime><foreign xmlns='urn:other'><IssueDate>wrong</IssueDate></foreign>",
         );
-        assert_eq!(signing_time(&valid, &[]).unwrap(), "2024-02-29T12:30:00");
+        assert_eq!(signing_time(&valid, &[]), Ok(None));
         let utc = valid.replace("12:30:00</cbc:IssueTime>", "12:30:00Z</cbc:IssueTime>");
-        assert_eq!(signing_time(&utc, &[]).unwrap(), "2024-02-29T12:30:00");
+        assert_eq!(signing_time(&utc, &[]), Ok(None));
         for time in ["24:00:00", "24:00:00Z"] {
             let midnight = valid.replace(
                 "12:30:00</cbc:IssueTime>",
                 &format!("{time}</cbc:IssueTime>"),
             );
-            assert_eq!(signing_time(&midnight, &[]).unwrap(), "2024-03-01T00:00:00");
+            assert_eq!(signing_time(&midnight, &[]), Ok(None));
         }
         for content in [
             "",
@@ -861,6 +861,9 @@ mod tests {
             "<cbc:IssueDate>2024-02-30</cbc:IssueDate><cbc:IssueTime>12:30:00</cbc:IssueTime>",
             "<cbc:IssueDate>2024-02-29</cbc:IssueDate><cbc:IssueTime>1:30</cbc:IssueTime>",
             "<cbc:IssueDate>2024-02-29</cbc:IssueDate><cbc:IssueTime>24:00:01Z</cbc:IssueTime>",
+            "<cbc:IssueDate>2024-02-29</cbc:IssueDate><cbc:IssueTime>12:00:60</cbc:IssueTime>",
+            "<cbc:IssueDate>2024-02-29</cbc:IssueDate><cbc:IssueTime>12:00:60Z</cbc:IssueTime>",
+            "<cbc:IssueDate>24-2-29</cbc:IssueDate><cbc:IssueTime>12:00:00</cbc:IssueTime>",
         ] {
             assert!(signing_time(&invoice(content), &[]).is_err(), "{content}");
         }

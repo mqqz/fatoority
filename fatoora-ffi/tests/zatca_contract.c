@@ -71,6 +71,14 @@ int main(int argc, char **argv) {
     assert(fatoora_ZatcaStageReport_stage(stage.ok) == ZatcaStage_Xsd);
     assert(fatoora_ZatcaStageReport_status(stage.ok) == ZatcaStageStatus_Completed);
     fatoora_ZatcaStageReport_destroy(stage.ok);
+    OptionStringView hash = {0};
+    hash.is_ok = true;
+    hash.ok = view("NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ==");
+    OptionStringView now = {0};
+    fatoora_Xml_validate_zatca_with_previous_invoice_hash_result with_options =
+        fatoora_Xml_validate_zatca_with_previous_invoice_hash(view(xml), hash, now);
+    assert(with_options.is_ok && fatoora_ZatcaValidationReport_is_complete(with_options.ok));
+    fatoora_ZatcaValidationReport_destroy(with_options.ok);
     DiplomatWrite *missing = report(xml, NULL);
     assert(strstr(diplomat_buffer_write_get_bytes(missing), "context_required"));
     assert(strstr(diplomat_buffer_write_get_bytes(missing), "\"is_valid\":false"));

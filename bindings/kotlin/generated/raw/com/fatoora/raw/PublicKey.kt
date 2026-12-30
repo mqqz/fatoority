@@ -10,9 +10,12 @@ internal interface PublicKeyLib: Library {
     fun fatoora_PublicKey_from_spki_der(der: Slice): ResultPointerPointer
     fun fatoora_PublicKey_from_spki_pem(pem: Slice): ResultPointerPointer
     fun fatoora_PublicKey_from_sec1(point: Slice): ResultPointerPointer
+    fun fatoora_PublicKey_to_spki_der(handle: Pointer): Pointer
+    fun fatoora_PublicKey_to_spki_pem(handle: Pointer, write: Pointer): ResultUnitPointer
+    fun fatoora_PublicKey_to_sec1(handle: Pointer): Pointer
 }
 /**
- * A secp256k1 public key, for building a CSR for an external key.
+ * A secp256k1 public key, from a certificate or for building a CSR for an external key.
  */
 class PublicKey internal constructor (
     internal val handle: Pointer,
@@ -120,6 +123,50 @@ class PublicKey internal constructor (
                 pointSliceMemory.close()
             }
         }
+    }
+
+    /**
+     * DER `SubjectPublicKeyInfo`. Two keys are the same when these bytes are.
+     */
+    fun toSpkiDer(): Bytes {
+
+        val returnVal = lib.fatoora_PublicKey_to_spki_der(handle);
+        val selfEdges: List<Any> = listOf()
+        val handle = returnVal
+        val returnOpaque = Bytes(handle, selfEdges, true)
+        return returnOpaque
+    }
+
+    /**
+     * PEM `SubjectPublicKeyInfo` (`BEGIN PUBLIC KEY`).
+     */
+    fun toSpkiPem(): Result<String> {
+        val write = DW.lib.diplomat_buffer_write_create(0)
+        val returnVal = lib.fatoora_PublicKey_to_spki_pem(handle, write);
+        val nativeOkVal = returnVal.getNativeOk();
+        if (nativeOkVal != null) {
+
+            val returnString = DW.writeToString(write)
+            return returnString.ok()
+        } else {
+            DW.lib.diplomat_buffer_write_destroy(write)
+            val selfEdges: List<Any> = listOf()
+            val handle = returnVal.getNativeErr()!!
+            val returnOpaque = BindingError(handle, selfEdges, true)
+            return returnOpaque.err()
+        }
+    }
+
+    /**
+     * Uncompressed SEC1 point: the byte 4, then X and Y (65 bytes).
+     */
+    fun toSec1(): Bytes {
+
+        val returnVal = lib.fatoora_PublicKey_to_sec1(handle);
+        val selfEdges: List<Any> = listOf()
+        val handle = returnVal
+        val returnOpaque = Bytes(handle, selfEdges, true)
+        return returnOpaque
     }
 
 }

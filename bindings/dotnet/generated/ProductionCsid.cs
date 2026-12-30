@@ -63,6 +63,7 @@ public partial class ProductionCsid: IDisposable
     /// </returns>
     public static ProductionCsid Create(ZatcaEnvironment environment, string? requestId, string token, string secret)
     {
+        if (!Enum.IsDefined(environment)) throw new ArgumentOutOfRangeException(nameof(environment));
         unsafe
         {
             if (token == null) throw new ArgumentNullException(nameof(token));
@@ -80,6 +81,41 @@ public partial class ProductionCsid: IDisposable
                     throw FatooraException.FromNative(new BindingError(result.Err));
                 }
                 return new ProductionCsid(result.Ok);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Decode the response to a first request for production credentials, for example one stored before
+    /// a restart, with <see cref="ZatcaHttpResponse.Create"/>. <paramref name="environment"/> is the one the
+    /// request went to: the response does not say it. The body has the token and secret, so protect it like
+    /// the credentials. If the part with them is missing, this throws a <see cref="NetworkException"/>.
+    /// Decode a renewal with <see cref="RenewalOutcome.DecodeResponse"/> instead.
+    /// </summary>
+    /// <exception cref="FatooraException"></exception>
+    /// <returns>
+    /// A <c>ProductionCsid</c> allocated on Rust side.
+    /// </returns>
+    public static ProductionCsid DecodeResponse(ZatcaEnvironment environment, ZatcaHttpResponse response)
+    {
+        if (!Enum.IsDefined(environment)) throw new ArgumentOutOfRangeException(nameof(environment));
+        unsafe
+        {
+            if (response == null) throw new ArgumentNullException(nameof(response));
+            BorrowLease<Raw.ZatcaHttpResponse>? responseLease = null;
+            try
+            {
+                responseLease = response._diplomatHandle.Lease(BorrowKind.Shared);
+                var result = Raw.ProductionCsid.DecodeResponse(environment, responseLease!.Ptr);
+                if (!result.IsOk)
+                {
+                    throw FatooraException.FromNative(new BindingError(result.Err));
+                }
+                return new ProductionCsid(result.Ok);
+            }
+            finally
+            {
+                responseLease?.Release();
             }
         }
     }
@@ -207,6 +243,32 @@ public partial class ProductionCsid: IDisposable
                 {
                     selfLease?.Release();
                 }
+            }
+        }
+    }
+
+    /// <exception cref="FatooraException"></exception>
+    /// <returns>
+    /// A <c>Certificate</c> allocated on Rust side.
+    /// </returns>
+    public Certificate Certificate()
+    {
+        unsafe
+        {
+            BorrowLease<Raw.ProductionCsid>? selfLease = null;
+            try
+            {
+                selfLease = _diplomatHandle.Lease(BorrowKind.Shared);
+                var result = Raw.ProductionCsid.Certificate(selfLease!.Ptr);
+                if (!result.IsOk)
+                {
+                    throw FatooraException.FromNative(new BindingError(result.Err));
+                }
+                return new Certificate(result.Ok);
+            }
+            finally
+            {
+                selfLease?.Release();
             }
         }
     }

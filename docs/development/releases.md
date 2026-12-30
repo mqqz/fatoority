@@ -19,9 +19,21 @@ Create a `release/<version>` branch. Keep one version across all packages:
 | C# | `bindings/dotnet/Fatoora.csproj` |
 | Kotlin and Java | `bindings/kotlin/build.gradle.kts` |
 | Dart | `bindings/dart/pubspec.yaml`, and a heading for the version in `bindings/dart/CHANGELOG.md` |
+| Changelog | The heading `## [<version>] - Unreleased` in `CHANGELOG.md` |
+| Install guides | `README.md`, `bindings/kotlin/README.md`, and `DEVELOPMENT.md` of Kotlin and C# |
 | Independent Rust workspaces | `fuzz/Cargo.lock`, `interop/pkcs11/Cargo.lock` and `scripts/xsd-compat/Cargo.lock` |
 
-After publication, set the new version in `docs/languages.yml`, in the example projects under `docs/assets/examples/` and in `scripts/check_docs_examples.py`, and run `scripts/docs/refresh_inventory.py`. The docs examples run against the published packages, so this cannot happen before the release.
+`scripts/check_release.py` fails until all of these have the same version.
+
+After publication, set the new version in `docs/languages.yml` and in the example projects under `docs/assets/examples/`, run `scripts/package_journey_examples.py`, and run `scripts/docs/refresh_inventory.py`. The docs examples run against the published packages, so this cannot happen before the release. The release checker requires the example projects to have the version of `docs/languages.yml`. For 0.9.0, also replace the deprecated invoice hash names in those examples; 0.8.0 does not have the new ones. Also set the new tag as `SEMVER_BASELINE` in `.github/workflows/rust.yml` and in the [contributing guide](../contributing.md#choose-the-target-branch).
+
+Version 1.0 removes the [code for backward compatibility](../contributing.md#mark-code-for-backward-compatibility). `git grep "COMPAT(1.0)"` lists it, and `scripts/check_release.py` refuses 1.0.0 or later while any is left.
+
+Refresh the numbers that age in the [benchmarks](../benchmarks.md), with the version, date and machine beside each:
+
+- the size that each library adds to a .NET app
+- the CLI hashing times, with `bench/cli/hash_bench.sh`, which updates its table on the page
+- the C# and Java times, if hashing, signing or validation changed. Keep the old results and add a folder with the new date.
 
 Avoid unrelated dependency upgrades. Add a curated changelog entry, including migration instructions for changed public contracts. Leave the release date as `Unreleased` until publication.
 
@@ -30,7 +42,7 @@ Avoid unrelated dependency upgrades. Add a curated changelog entry, including mi
 Run the [workspace checks](../contributing.md#make-and-check-a-change), [affected binding checks](diplomat.md) and the following commands. Substitute the intended release tag:
 
 ```sh
-python3 scripts/check_release.py --tag v0.8.0
+python3 scripts/check_release.py --tag v0.9.0
 python3 -m unittest discover -s scripts/tests -v
 cargo doc --workspace --no-deps --locked
 cargo package --workspace --list
@@ -38,6 +50,14 @@ cargo publish --workspace --locked --dry-run
 ```
 
 The release checker requires Python 3.11+; workspace publication requires Cargo 1.90+. Package verification can require registry access. Fix failures rather than bypassing verification.
+
+The documentation examples normally run against the published packages, without those that need the new version. On `release/*` branches the job `local-examples` runs all of them with packages built from the candidate. To do the same on your machine:
+
+```sh
+python3 scripts/check_docs_examples.py --local
+```
+
+This needs the tools of every language, with Java 17 or newer, and the Rust target `wasm32-unknown-unknown`. A language without its tools is skipped, so read the output. For Gradle, `GRADLE="$PWD/bindings/kotlin/gradlew"` is enough. It sends nothing to ZATCA: examples that call it are only compiled.
 
 Inspect packages for expected code, schemas, native libraries, headers and licenses. Test installed packages in fresh consumers. Run `python3 scripts/check_xml_free_artifacts.py <artifact paths>` on the built native archives and wheels. Wait for the candidate's platform and package CI checks, and recheck the final commit after changes. Pull requests from `release/*` branches run every platform job; other pull requests mostly run on Linux, so do not tag from a branch with another name.
 
@@ -64,7 +84,7 @@ tag's `dart.yml` run, extract it outside the repository and run `dart pub publis
 Publishing from `bindings/dart` does not work: the native libraries are not in Git.
 
 Then open the package's Admin tab on pub.dev and enable publishing from GitHub Actions
-for this repository with the tag pattern `v{{ '{{version}}' }}`. Set `PUB_DEV_PUBLISH` to
+for this repository with the tag pattern `v{{version}}`. Set `PUB_DEV_PUBLISH` to
 `true` in the repository variables. Later tags publish on their own.
 
 ## Publish and verify
@@ -72,8 +92,8 @@ for this repository with the tag pattern `v{{ '{{version}}' }}`. Set `PUB_DEV_PU
 After the release PR is reviewed and merged, tag the exact tested commit. Replace the version and commit below:
 
 ```sh
-git tag -a v0.8.0 TESTED_COMMIT_SHA -m "Release v0.8.0"
-git push origin v0.8.0
+git tag -a v0.9.0 TESTED_COMMIT_SHA -m "Release v0.9.0"
+git push origin v0.9.0
 ```
 
 Check each registry and native release asset independently. Verify installation in fresh consumers and the docs.rs build, then publish the curated release notes and date. An uploaded artifact or one green workflow is not proof that every package was published.
@@ -81,7 +101,7 @@ Check each registry and native release asset independently. Verify installation 
 The native archives and the npm package carry signed build provenance. Check both:
 
 ```sh
-gh release download v0.8.0 --pattern 'fatoora-*' --dir release
+gh release download v0.9.0 --pattern 'fatoora-*' --dir release
 for file in release/*; do gh attestation verify "$file" --repo mqqz/fatoority; done
 npm view fatoority dist.attestations
 ```

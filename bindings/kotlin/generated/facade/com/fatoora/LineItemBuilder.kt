@@ -88,21 +88,41 @@ class LineItemBuilder internal constructor(internal val raw: com.fatoora.raw.Lin
         unwrap(raw.setExemption(value.raw))
     }
 
+    /** Like the other `setExemption`, for a copy of [TaxExemption], such as an item of a list. */
+    fun setExemption(value: TaxExemptionData): Unit =
+        value.toNative().use { valueObject -> setExemption(valueObject) }
+
     fun addAllowance(value: Adjustment): Unit = nativeCall(listOfNotNull(this, value)) {
         unwrap(raw.addAllowance(value.raw))
     }
+
+    /** Like the other `addAllowance`, for a copy of [Adjustment], such as an item of a list. */
+    fun addAllowance(value: AdjustmentData): Unit =
+        value.toNative().use { valueObject -> addAllowance(valueObject) }
 
     fun addCharge(value: Adjustment): Unit = nativeCall(listOfNotNull(this, value)) {
         unwrap(raw.addCharge(value.raw))
     }
 
+    /** Like the other `addCharge`, for a copy of [Adjustment], such as an item of a list. */
+    fun addCharge(value: AdjustmentData): Unit =
+        value.toNative().use { valueObject -> addCharge(valueObject) }
+
     fun addDocumentReference(value: OriginalInvoiceRef): Unit = nativeCall(listOfNotNull(this, value)) {
         unwrap(raw.addDocumentReference(value.raw))
     }
 
+    /** Like the other `addDocumentReference`, for a copy of [OriginalInvoiceRef], such as an item of a list. */
+    fun addDocumentReference(value: OriginalInvoiceRefData): Unit =
+        value.toNative().use { valueObject -> addDocumentReference(valueObject) }
+
     fun addTaxSubtotal(value: VatBreakdown): Unit = nativeCall(listOfNotNull(this, value)) {
         unwrap(raw.addTaxSubtotal(value.raw))
     }
+
+    /** Like the other `addTaxSubtotal`, for a copy of [VatBreakdown], such as an item of a list. */
+    fun addTaxSubtotal(value: VatBreakdownData): Unit =
+        value.toNative().use { valueObject -> addTaxSubtotal(valueObject) }
 
     @JvmOverloads
     fun setItemSellerIdentifier(value: String, scheme: String? = null): Unit = nativeCall(listOfNotNull(this)) {

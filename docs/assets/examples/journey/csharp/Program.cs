@@ -1,5 +1,4 @@
 using System.Text.Json;
-using System.Globalization;
 using Fatoora;
 
 public static class Program
@@ -12,15 +11,24 @@ public static class Program
             : throw new InvalidOperationException($"Set {name} first");
     private static void Save(string path, object value) =>
         File.WriteAllText(path, JsonSerializer.Serialize(value, JsonOptions) + "\n");
-    private static object[] Messages(nuint count, Func<nuint, ValidationMessage> get)
+    private static object[] Messages(IReadOnlyList<ValidationMessageData> messages) =>
+        messages.Select(message => new { code = message.Code, message = message.Message }).ToArray();
+    // Check the invoice strictly and keep its report,
+    // whether it passed or not.
+    private static void Validate(SignedInvoice signed, ChainPosition position, string output)
     {
-        var result = new List<object>();
-        for (nuint i = 0; i < count; i++)
+        string path = Path.Combine(output, "validation.json");
+        try
         {
-            using var message = get(i);
-            result.Add(new { code = message.Code, message = message.Message });
+            using var validated = signed.ValidateForIssuance(position);
+            using var report = validated.Report();
+            File.WriteAllText(path, report.ToJson());
         }
-        return result.ToArray();
+        catch (IssuanceValidationException error)
+        {
+            File.WriteAllText(path, error.Report.ToJson());
+            throw;
+        }
     }
     public static void HandleResponse(ValidationResponse response, string output)
     {
@@ -29,9 +37,9 @@ public static class Program
             http_status = response.HttpStatus, outcome = response.Outcome.ToString(),
             reporting_status = response.ReportingStatusRaw,
             validation_status = results.StatusRaw,
-            info = Messages(results.InfoLen, results.InfoMessage),
-            warnings = Messages(results.WarningLen, results.WarningMessage),
-            errors = Messages(results.ErrorLen, results.ErrorMessage),
+            info = Messages(results.Infos),
+            warnings = Messages(results.Warnings),
+            errors = Messages(results.Errors),
         };
         Save(Path.Combine(output, "response.json"), summary);
         Console.WriteLine(JsonSerializer.Serialize(summary, JsonOptions));
@@ -61,16 +69,20 @@ public static class Program
         Save(Path.Combine(output, "state.json"), state);
         try
         {
-            using var builder = InvoiceBuilder.Create(InvoiceTypeKind.Tax, InvoiceSubType.Simplified, null, null, null, null);
+            if (!data.TryGetProperty("last_invoice", out var last)) // null: there is none.
+                throw new InvalidOperationException("Missing input field: last_invoice");
+            using var position = last.ValueKind == JsonValueKind.Null
+                ? ChainPosition.First()
+                : ChainPosition.After(ulong.Parse(Field(last, "counter")), Field(last, "hash"));
+            state["invoice_counter"] = position.InvoiceCounter.ToString();
+            using var builder = InvoiceBuilder.Create(InvoiceTypeKind.Tax, InvoiceSubType.Simplified);
             builder.SetId(Field(data, "invoice_id"));
             builder.SetUuid(uuid);
-            builder.SetIssueDatetime(DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture));
+            builder.SetIssueDatetime(DateTimeOffset.UtcNow);
             builder.SetCurrency("SAR");
-            builder.SetInvoiceCounter(ulong.Parse(Field(data, "invoice_counter")));
-            builder.SetPreviousInvoiceHash(Field(data, "previous_invoice_hash"));
-            using (var means = PaymentMeans.Create("10", null))
+            builder.SetChainPosition(position);
+            using (var means = PaymentMeans.Create("10"))
                 builder.AddPaymentMeans(means);
-            builder.SetVatCategory(VatCategory.Standard);
             using var address = Address.Create("SA", Field(seller, "city"), Field(seller, "street"),
                 Field(seller, "building_number"), Field(seller, "postal_code"), null,
                 Field(seller, "additional_number"), Field(seller, "district"));
@@ -82,16 +94,10 @@ public static class Program
             state["stage"] = "sign";
             using var signer = InvoiceSigner.FromPem(certificate, key);
             using var signed = signer.Sign(invoice);
-            string signedXml = signed.Xml;
-            File.WriteAllText(Path.Combine(output, "signed.xml"), signedXml);
+            File.WriteAllText(Path.Combine(output, "signed.xml"), signed.Xml);
             state["invoice_hash"] = signed.InvoiceHash;
             state["stage"] = "validate";
-            using var report = Xml.ValidateZatca(signedXml, JsonSerializer.Serialize(new {
-                previous_invoice_hash = Field(data, "previous_invoice_hash"),
-            }));
-            File.WriteAllText(Path.Combine(output, "validation.json"), report.ToJson());
-            if (!report.IsValid)
-                throw new InvalidOperationException("Local validation failed; inspect validation.json. Nothing was submitted.");
+            Validate(signed, position, output);
             Console.WriteLine("Local validation passed; inspect validation.json for warnings");
             if (!submit)
             {
@@ -105,7 +111,7 @@ public static class Program
             using var credentials = ProductionCsid.Create(Sandbox, null, token, secret);
             using var config = Config.Create(Sandbox);
             using var client = ZatcaClient.Create(config);
-            using var response = client.ReportSimplifiedInvoice(signed, credentials, ClearanceMode.Disabled, "en");
+            using var response = client.ReportSimplifiedInvoice(signed, credentials, "en");
             HandleResponse(response, output);
             state["stage"] = "accepted";
         }

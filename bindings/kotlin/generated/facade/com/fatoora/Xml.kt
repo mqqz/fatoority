@@ -19,16 +19,20 @@ class Xml internal constructor(internal val raw: com.fatoora.raw.Xml) : NativeRe
         }
 
         /**
-         * Run the local ZATCA validation profile and return its owned report.
+         * [beginSigning] at a time that you give instead of the time of the system clock, for an
+         * application that decides with another clock, such as its database, and for tests.
          *
-         * Inspect `is_valid` before acceptance. Options default when absent;
-         * `options_json` is limited to 4 KiB. Validation needs no configuration:
-         * it mirrors the stateless core `Validator::validate_zatca`.
+         * @param signingTime The certificate must be valid then, and it is the signing time in the
+         *   invoice, which states it in UTC and whole seconds.
+         * @throws FatooraException if the certificate is not valid at [signingTime], and as [beginSigning].
          */
         @JvmStatic
-        @JvmOverloads
-        fun validateZatca(xml: String, optionsJson: String? = null): ZatcaValidationReport = nativeCall(listOfNotNull()) {
-            ZatcaValidationReport(unwrap(com.fatoora.raw.Xml.validateZatca(checkedText(xml), optionsJson?.let(::checkedText))))
+        fun beginSigningAt(xml: String, certificate: Certificate, signingTime: java.time.OffsetDateTime): PendingXmlSignature = nativeCall(listOfNotNull(certificate)) {
+            PendingXmlSignature(unwrap(com.fatoora.raw.Xml.beginSigningAt(checkedText(xml), certificate.raw, timeText(signingTime))))
+        }
+
+        private fun validateZatcaWithPreviousInvoiceHash(xml: String, previousInvoiceHash: String? = null, evaluatedAt: String? = null): ZatcaValidationReport = nativeCall(listOfNotNull()) {
+            ZatcaValidationReport(unwrap(com.fatoora.raw.Xml.validateZatcaWithPreviousInvoiceHash(checkedText(xml), previousInvoiceHash?.let(::checkedText), evaluatedAt?.let(::checkedText))))
         }
 
         /**
@@ -40,9 +44,31 @@ class Xml internal constructor(internal val raw: com.fatoora.raw.Xml) : NativeRe
             unwrap(com.fatoora.raw.Xml.validate(checkedText(xml)))
         }
 
+        /**
+         * The Base64 invoice hash of invoice XML, signed or not. This is not a
+         * checksum of the text: the signature and the QR code are left out. It does not
+         * check the signature or the hash inside the invoice.
+         */
+        @JvmStatic
+        fun computeInvoiceHash(xml: String): String = nativeCall(listOfNotNull()) {
+            unwrap(com.fatoora.raw.Xml.computeInvoiceHash(checkedText(xml)))
+        }
+
+        /** The former name of [computeInvoiceHash]. */
+        @Deprecated("Renamed to computeInvoiceHash", ReplaceWith("computeInvoiceHash(xml)"))
         @JvmStatic
         fun hash(xml: String): String = nativeCall(listOfNotNull()) {
             unwrap(com.fatoora.raw.Xml.hash(checkedText(xml)))
         }
+
+        /**
+         * Run ZATCA's validation rules locally and report every finding.
+         *
+         * An invoice with errors does not throw: check [ZatcaValidationReport.isValid].
+         */
+        @JvmStatic
+        @JvmOverloads
+        fun validateZatca(xml: String, options: ZatcaValidationOptions? = null): ZatcaValidationReport =
+            validateZatcaWithPreviousInvoiceHash(xml, options?.previousInvoiceHash, options?.evaluatedAt?.let(::timeText))
     }
 }

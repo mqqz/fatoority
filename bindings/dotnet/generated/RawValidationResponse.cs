@@ -9,14 +9,24 @@ namespace Fatoora.Raw;
 internal partial struct ValidationResponse
 {
 
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_ValidationResponse_decode_response", CallingConvention = CallingConvention.Cdecl)]
+    internal static unsafe extern DiplomatResultValidationResponseBindingError DecodeResponse(InvoiceOperation operation, ZatcaHttpResponse* response);
+
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_ValidationResponse_http_status", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatOptionUShort HttpStatus(ValidationResponse* handle);
 
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_ValidationResponse_outcome", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern InvoiceOutcome Outcome(ValidationResponse* handle);
 
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_ValidationResponse_should_resend_to_confirm", CallingConvention = CallingConvention.Cdecl)]
+    [return: MarshalAs(UnmanagedType.U1)]
+    internal static unsafe extern bool ShouldResendToConfirm(ValidationResponse* handle);
+
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_ValidationResponse_ensure_accepted", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatResultVoidBindingError EnsureAccepted(ValidationResponse* handle);
+
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_ValidationResponse_match_cleared_invoice", CallingConvention = CallingConvention.Cdecl)]
+    internal static unsafe extern DiplomatResultClearedInvoiceBindingError MatchClearedInvoice(ValidationResponse* handle, SignedInvoice* submitted);
 
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_ValidationResponse_cleared_invoice_xml_present", CallingConvention = CallingConvention.Cdecl)]
     [return: MarshalAs(UnmanagedType.U1)]

@@ -1,7 +1,6 @@
 {
   "invoice_id": "SANDBOX-1001",
-  "invoice_counter": "1",
-  "previous_invoice_hash": "NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ==",
+  "last_invoice": null,
   "seller": {
     "name": "Example Store",
     "vat_id": "399999999900003",

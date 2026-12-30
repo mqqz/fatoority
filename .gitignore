@@ -1,6 +1,8 @@
 # Rust build files
 debug
 target
+# Resolved fresh each time, like a new project.
+/interop/consumer/Cargo.lock
 !/fatoora-core/tests/fixtures/business-rules/integrity/cases/target/
 
 # Python 

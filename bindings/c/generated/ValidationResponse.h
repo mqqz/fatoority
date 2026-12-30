@@ -9,8 +9,12 @@
 
 #include "BindingError.d.h"
 #include "ClearanceStatus.d.h"
+#include "ClearedInvoice.d.h"
+#include "HttpResponse.d.h"
+#include "InvoiceOperation.d.h"
 #include "InvoiceOutcome.d.h"
 #include "ReportingStatus.d.h"
+#include "SignedInvoice.d.h"
 #include "ValidationResults.d.h"
 
 #include "ValidationResponse.d.h"
@@ -20,13 +24,21 @@
 
 
 
+typedef struct fatoora_ValidationResponse_decode_response_result {union {ValidationResponse* ok; BindingError* err;}; bool is_ok;} fatoora_ValidationResponse_decode_response_result;
+fatoora_ValidationResponse_decode_response_result fatoora_ValidationResponse_decode_response(InvoiceOperation operation, const HttpResponse* response);
+
 typedef struct fatoora_ValidationResponse_http_status_result {union {uint16_t ok; }; bool is_ok;} fatoora_ValidationResponse_http_status_result;
 fatoora_ValidationResponse_http_status_result fatoora_ValidationResponse_http_status(const ValidationResponse* self);
 
 InvoiceOutcome fatoora_ValidationResponse_outcome(const ValidationResponse* self);
 
+bool fatoora_ValidationResponse_should_resend_to_confirm(const ValidationResponse* self);
+
 typedef struct fatoora_ValidationResponse_ensure_accepted_result {union { BindingError* err;}; bool is_ok;} fatoora_ValidationResponse_ensure_accepted_result;
 fatoora_ValidationResponse_ensure_accepted_result fatoora_ValidationResponse_ensure_accepted(const ValidationResponse* self);
+
+typedef struct fatoora_ValidationResponse_match_cleared_invoice_result {union {ClearedInvoice* ok; BindingError* err;}; bool is_ok;} fatoora_ValidationResponse_match_cleared_invoice_result;
+fatoora_ValidationResponse_match_cleared_invoice_result fatoora_ValidationResponse_match_cleared_invoice(const ValidationResponse* self, const SignedInvoice* submitted);
 
 bool fatoora_ValidationResponse_cleared_invoice_xml_present(const ValidationResponse* self);
 

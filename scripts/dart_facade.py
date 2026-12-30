@@ -7,16 +7,17 @@ generator, so a bridge change cannot silently reach or miss the public API.
 import re
 
 import dart_docs
+import deprecations
 import generate_kotlin
 
 # Objects the caller releases with dispose().
 RESOURCES = {
-    "Certificate", "FinalizedInvoice", "InvoiceBuilder", "InvoiceSigner", "LineItemBuilder",
-    "PendingCsrSignature", "PendingInvoiceSignature", "PendingXmlSignature", "SignedInvoice",
-    "SigningKey",
+    "Certificate", "ClearedInvoice", "FinalizedInvoice", "InvoiceBuilder", "InvoiceSigner",
+    "LineItemBuilder", "LocallyValidatedInvoice", "PendingCsrSignature", "PendingInvoiceSignature",
+    "PendingXmlSignature", "SignedInvoice", "SigningKey",
 }
 # Small immutable inputs that keep a native object, which needs no explicit release.
-HANDLES = {"ComplianceCsid", "Csr", "CsrProperties", "ProductionCsid", "PublicKey"}
+HANDLES = {"ChainPosition", "ComplianceCsid", "Csr", "CsrProperties", "ProductionCsid", "PublicKey"}
 # Plain Dart values that are also inputs. They keep their exact native state as JSON
 # and lend a temporary native object to each call.
 VALUES = {
@@ -25,14 +26,15 @@ VALUES = {
 }
 # Results copied into plain Dart objects.
 SNAPSHOTS = {
-    "InvoiceData", "InvoiceNote", "InvoiceTotals", "OtherId", "Party", "ValidationMessage",
+    "InvoiceData", "InvoiceNote", "InvoiceTotals", "IssuanceReport", "OtherId", "Party", "ValidationMessage",
     "ValidationResults", "ZatcaFinding", "ZatcaRuleSource", "ZatcaStageReport",
     "ZatcaValidationReport",
 }
 # Written by hand in lib/src, or converted to a Dart type.
 HANDWRITTEN = {
-    "BindingError", "Bytes", "BytesList", "ComplianceRequest", "Config", "InvoiceRequest",
-    "ProductionRequest", "ValidationResponse", "VatId", "Xml", "ZatcaClient",
+    "BindingError", "Bytes", "BytesList", "ComplianceRequest", "Config", "HttpResponse", "InvoiceRequest",
+    "ProductionRequest", "RenewalOutcome", "RenewalRequest", "ValidationResponse",
+    "VatId", "Xml", "ZatcaClient", "ZatcaClientBuilder",
 }
 HANDWRITTEN_SNAPSHOTS = {"ValidationResponse"}
 
@@ -58,13 +60,15 @@ RENAMED = {
     ("InvoiceData", "issueDatetime"): "issueDateTime",
     ("ProductionCsid", "env"): "environment",
     ("SignedInvoice", "certHash"): "certificateHash",
-    ("SignedInvoice", "invoiceHash"): "signedHash",
     ("SignedInvoice", "serial"): "serialNumber",
     ("SignedInvoice", "signedPropsHash"): "signedPropertiesHash",
     ("ValidationResults", "error"): "errors",
     ("ValidationResults", "info"): "infos",
     ("ValidationResults", "warning"): "warnings",
 }
+# COMPAT(1.0): callers of 0.8 use `signedHash` in Dart; remove this table and the code for it.
+# Former public names that only Dart had, kept as deprecated aliases.
+FORMER = {("SignedInvoice", "invoiceHash"): "signedHash"}
 RENAMED_ARGUMENTS = {
     ("Adjustment", "withReason", "code"): "reasonCode",
     ("ComplianceCsid", "new_", "token"): "binarySecurityToken",
@@ -85,21 +89,33 @@ RENAMED_ARGUMENTS = {
 }
 # Zero-argument members that stay methods: conversions, actions and new native objects.
 METHODS = {
-    ("Certificate", "toDer"), ("Certificate", "toPem"), ("Csr", "toBase64"), ("Csr", "toDer"),
-    ("Csr", "toPem"), ("Csr", "toPemBase64"),
+    ("Certificate", "publicKey"), ("Certificate", "toDer"), ("Certificate", "toPem"),
+    ("Certificate", "publicKeySpkiDer"), ("ClearedInvoice", "signerCertificate"),
+    ("ClearedInvoice", "verifySignature"), ("ComplianceCsid", "certificate"),
+    ("ProductionCsid", "certificate"), ("Csr", "toBase64"), ("Csr", "toDer"),
+    ("Csr", "toPem"), ("Csr", "toPemBase64"), ("Csr", "publicKey"), ("Csr", "verify"),
+    ("SigningKey", "publicKey"),
     ("InvoiceBuilder", "build"), ("InvoiceSigner", "certificate"), ("LineItemBuilder", "build"),
     ("AllowanceCharge", "omitVatRate"), ("VatBreakdown", "omitVatRate"),
-    ("SignedInvoice", "toXmlBase64"), ("SigningKey", "toDer"), ("SigningKey", "toPem"),
+    ("FinalizedInvoice", "computeInvoiceHash"), ("SignedInvoice", "computeInvoiceHash"),
+    ("LocallyValidatedInvoice", "invoice"),
+    ("PublicKey", "toSec1"), ("PublicKey", "toSpkiDer"), ("PublicKey", "toSpkiPem"),
+    ("SignedInvoice", "toSubmissionJson"), ("SignedInvoice", "toXmlBase64"),
+    ("SigningKey", "toDer"), ("SigningKey", "toPem"),
 }
 # Every integer argument, with its largest accepted value (None: 2^63 - 1).
 INTEGERS = {
     ("AllowanceCharge", "withTaxCategoryCount", "count"): None,
+    ("ChainPosition", "after", "previousCounter"): None,
     ("InvoiceBuilder", "setInvoiceCounter", "value"): None,
 }
 FLAGS = {("InvoiceBuilder", "setFlags", "value"), ("InvoiceData", "flags")}
 DATE_TIMES = {
     ("Certificate", "notAfter"), ("Certificate", "notBefore"),
-    ("InvoiceBuilder", "setIssueDatetime", "value"), ("InvoiceData", "issueDatetime"),
+    ("InvoiceData", "issueDatetime"),
+    ("SignedInvoice", "validateForIssuance", "evaluatedAt"),
+    ("InvoiceSigner", "signAt", "signingTime"), ("InvoiceSigner", "signXmlAt", "signingTime"),
+    ("FinalizedInvoice", "beginSigningAt", "signingTime"),
     ("ZatcaValidationReport", "evaluatedAt"),
 }
 # Methods that use up a native object, even when they fail. The value is the
@@ -107,6 +123,7 @@ DATE_TIMES = {
 CONSUMING = {
     ("InvoiceBuilder", "build"): None, ("LineItemBuilder", "build"): None,
     ("InvoiceSigner", "sign"): "invoice",
+    ("InvoiceSigner", "signAt"): "invoice",
 } | {(f"Pending{kind}Signature", method): None
      for kind in ("Csr", "Invoice", "Xml") for method in ("finishDer", "finishRaw")}
 # What a used-up object has been, for the error message.
@@ -126,6 +143,14 @@ NAMED = {("InvoiceBuilder", "setBuyer")}
 
 # Replacement members: (class, raw method) -> Dart source.
 CUSTOM = {
+    ("ChainPosition", "invoiceCounter"): """\
+/// The invoice counter value (ICV) of the invoice at this position.
+///
+/// Throws a [StateError] if it is above 2^63 - 1, the largest Dart integer.
+int get invoiceCounter {
+  final counter = _native(() => _raw.invoiceCounter());
+  return counter >= 0 ? counter : throw StateError('The invoice counter does not fit a Dart int');
+}""",
     ("InvoiceBuilder", "new_"): """\
 /// Starts an invoice.
 ///
@@ -162,7 +187,24 @@ factory Address({
   if (province == null) return Address._from(address);
   return Address._from(_copy(address, address.dispose, (native) => native.withProvince(_text(province))));
 });""",
-}
+} | {(owner, "decodeResponse"): f"""\
+/// Decodes the [response] to a {request}, for example one
+/// stored before a restart.{note}
+///
+/// The result is the same as from [PreparedRequest.decodeResponse]. [environment] is
+/// the one the request went to: the response does not say it. The body has the token
+/// and secret, so protect it like the credentials.
+///
+/// Throws the [FatooraException] that describes an unsuccessful response, or a
+/// [NetworkException] if the body is not complete and had the credentials.
+factory {owner}.decodeResponse(
+  Environment environment,
+  ZatcaHttpResponse response,
+) => {owner}._(response._decode((native) => raw.{owner}.decodeResponse(raw.Environment.values[environment.index], native)));"""
+     for owner, request, note in (
+         ("ComplianceCsid", "request for compliance credentials", ""),
+         ("ProductionCsid", "first request for production credentials",
+          " Decode a renewal with\n/// [RenewalOutcome.decodeResponse] instead."))}
 # Snapshot fields that need their own source: (declarations, initializers, compared fields).
 SNAPSHOT_CUSTOM = {
     ("InvoiceLineItem", "adjustmentsLen"): ("""\
@@ -190,6 +232,12 @@ final String _json;
 /// The report in the library's stable JSON form.
 Map<String, Object?> toJson() => jsonDecode(_json) as Map<String, Object?>;""",
         "_json = native.toJson()", ()),
+    ("IssuanceReport", "toJson"): ("""\
+final String _json;
+
+/// The report in the library's stable JSON form, to store.
+Map<String, Object?> toJson() => jsonDecode(_json) as Map<String, Object?>;""",
+        "_json = native.toJson()", ()),
 }
 # Replacements for documentation written for the raw API.
 DOCS = {
@@ -198,7 +246,7 @@ Builds an invoice step by step.
 
 Setters return nothing; chain them with cascades (`..`). [build] consumes the
 builder, even when it fails. Any later call throws a [StateError].""",
-    ("InvoiceBuilder", "setIssueDateTime"): "Sets the issue time, stored in UTC without fractions of a second.",
+    ("InvoiceBuilder", "setIssueDateTime"): "Sets the issue time, written in Riyadh time without fractions of a second.",
     ("InvoiceBuilder", "setFlags"): "Sets the invoice flags, replacing any set earlier.",
     ("InvoiceBuilder", "setInvoiceCounter"): "Sets the invoice counter value (ICV).",
     ("InvoiceBuilder", "addAllowance"): "Adds a document-level allowance (discount).",
@@ -209,12 +257,64 @@ Builds a line item from explicit values, for amounts [InvoiceLineItem.new] would
 
 [build] consumes the builder, even when it fails.""",
     ("Certificate", "notBefore"): "Start of the validity period.",
+    ("InvoiceSigner", "signAt"): """\
+[sign] at a time that you give instead of the time of the system clock, for an
+application that decides with another clock, such as its database, and for tests.
+
+The certificate must be valid at [signingTime], and it is the signing time in the
+invoice, which states it in UTC and whole seconds.""",
+    ("InvoiceSigner", "signXmlAt"): """\
+[signXml] at a time that you give instead of the time of the system clock, for an
+application that decides with another clock, such as its database, and for tests.
+
+The certificate must be valid at [signingTime], and it is the signing time in the
+invoice, which states it in UTC and whole seconds.""",
+    ("FinalizedInvoice", "beginSigningAt"): """\
+[beginSigning] at a time that you give instead of the time of the system clock, for an
+application that decides with another clock, such as its database, and for tests.
+
+The certificate must be valid at [signingTime], and it is the signing time in the
+invoice, which states it in UTC and whole seconds.""",
     ("Certificate", "notAfter"): "End of the validity period, inclusive.",
     ("CsrProperties", "parse"): "Parses `csr.*` properties text.",
     ("CsrProperties", "fromFile"): "Loads a `csr.*` properties file.",
     ("PendingInvoiceSignature", None): "An invoice prepared for an external signer. Sign [prehash] as it is, then finish.",
     ("PendingXmlSignature", None): "Invoice XML prepared for an external signer. Sign [prehash] as it is, then finish.",
     ("PendingCsrSignature", None): "A CSR prepared for an external signer. Sign [prehash] as it is, then finish.",
+    ("LocallyValidatedInvoice", "warnings"): "Every warning: those of the profile report, then those about the certificate.",
+    ("IssuanceReport", "additionalFindings"):
+        "Findings of the checks that the profile does not have, about the counter and the certificate.",
+    ("SignedInvoice", "validateForIssuance"): """\
+Checks the invoice strictly, as the last step before you issue and send it.
+
+Runs every stage of the local ZATCA profile that applies, and checks that the
+invoice has the counter and previous hash of [position], and that the signing
+certificate has the VAT number of the seller (the buyer, if self-billed),
+permits this type of invoice and is within its validity period. A certificate
+that states no VAT number or no invoice types gives a warning.
+
+[evaluatedAt] is the time for the time-dependent rules and the certificate, now
+by default.
+
+Throws an [IssuanceValidationException] with every finding if a check finds an
+error. Success does not mean that ZATCA accepts the invoice.
+
+Like [Xml.validateZatca], this runs all the rules before it returns, and the
+first call also loads them. In a user interface, run it on another isolate.
+Native objects cannot go there, so write a function that only takes the signed
+XML, and the counter and hash of the invoice before this one:
+
+```dart
+Future<void> checkBeforeIssuing(String xml, int previousCounter, String previousHash) =>
+    Isolate.run(() {
+      final invoice = SignedInvoice.fromXml(xml);
+      final position = ChainPosition.after(previousCounter, previousHash);
+      invoice.validateForIssuance(position).dispose();
+      invoice.dispose();
+    });
+```
+
+It throws the same exception if a check fails.""",
     ("SignedInvoice", "zatcaKeySignature"): "ZATCA's signature of the signing certificate in Base64, or null when absent.",
     ("ZatcaStageReport", "evaluatedAssertions"): "Rules whose selected contexts were all evaluated.",
     ("ZatcaValidationReport", "evaluatedAt"): "The time used for time-dependent rules.",
@@ -236,6 +336,11 @@ DOCS |= {(c, None): text for c, text in {
 if repeated := DOCS.keys() & dart_docs.entries().keys():
     raise SystemExit(f"scripts/dart_docs.py: also in dart_facade.py: {sorted(map(str, repeated))}")
 DOCS |= dart_docs.entries()
+
+# A deprecated method of a handwritten class is handwritten too.
+DEPRECATED, UNREPLACED = ({key: value for key, value in table.items() if key[0] not in HANDWRITTEN}
+                          for table in (deprecations.by_name(generate_kotlin.camel),
+                                        deprecations.unreplaced(generate_kotlin.camel)))
 
 MEMBER = re.compile(r"^  (static )?([A-Za-z][\w.<>?]*) (\w+)\((.*)\) \{$", re.M)
 
@@ -272,6 +377,10 @@ def parameters(text):
     return result
 
 
+def deprecated(replacement):
+    return f"/// The former name of [{replacement}].\n@Deprecated('Renamed to {replacement}')\n"
+
+
 class Facade:
     def __init__(self, sources):
         self.classes, self.enums = {}, {}
@@ -295,6 +404,11 @@ class Facade:
     def doc(self, owner, method, source, position):
         name = self.look(RENAMED, owner, method) or method
         text = self.look(DOCS, owner, name)
+        if replacement := self.look(DEPRECATED, owner, method):
+            replacement = RENAMED.get((owner, replacement), replacement)
+            return deprecated(replacement)
+        if advice := self.look(UNREPLACED, owner, method):
+            return f"/// Deprecated: {advice}\n@Deprecated('{advice}')\n"
         text = raw_doc(source, position) if text is None else text
         if not text:
             self.undocumented.append(owner if name is None else f"{owner}.{name}")
@@ -349,8 +463,11 @@ class Facade:
             return "Decimal", name, f"_decimalText({name})"
         if self.look(FLAGS, owner, method, raw_name):
             return "Set<InvoiceFlag>", name, f"_flagsToBits({name})"
+        if (owner, method) == ("InvoiceBuilder", "setIssueDatetime"):
+            return "DateTime", name, f"_riyadhTime({name})"
         if self.look(DATE_TIMES, owner, method, raw_name):
-            return "DateTime", name, f"_timestamp({name})"
+            return ("DateTime?", name, f"_optionalTimestamp({name})") if nullable else (
+                "DateTime", name, f"_timestamp({name})")
         if base == "String":
             return kind, name, f"_optionalText({name})" if nullable else f"_text({name})"
         if kind == "core.List<int>":
@@ -455,6 +572,8 @@ class Facade:
                 members.append(doc + (
                     f"late final {kind} {name} = _native(() => {value});" if plain_copy
                     else f"{kind} get {name} => _native(() => {value});"))
+                if former := self.look(FORMER, owner, method):
+                    members.append(f"{deprecated(name)}{kind} get {former} => {name};")
                 continue
             doc = self.doc(owner, method, self.classes[owner], m.start())
             params, args = self.call(owner, method, m[4])
@@ -533,6 +652,10 @@ T _consume<T>(T Function(raw.{owner} native) action) {{
             if m[1] or m[4]:
                 fail(f"{owner}.{method} is not a plain getter")
             name, kind, value, doc = self.read(owner, m, items, optional, "native")
+            if "@Deprecated" in doc:  # A use of the member here would be reported too.
+                members.append(f"{doc}{kind} get {name} => _{name};")
+                name = f"_{name}"
+                doc = ""
             fields.append(f"{doc}final {kind} {name};")
             values.append(f"{name} = {value}")
             compared.append(name)
@@ -595,9 +718,9 @@ T _consume<T>(T Function(raw.{owner} native) action) {{
 
     def check_tables(self):
         expected = set()
-        for table in (OMITTED, RENAMED, RENAMED_ARGUMENTS, METHODS, INTEGERS, FLAGS, DATE_TIMES,
+        for table in (OMITTED, RENAMED, FORMER, RENAMED_ARGUMENTS, METHODS, INTEGERS, FLAGS, DATE_TIMES,
                       OPTIONAL_EXEMPTIONS, NAMED, CUSTOM, SNAPSHOT_CUSTOM, CONSUMING,
-                      READABLE_AFTERWARDS, DOCS):
+                      READABLE_AFTERWARDS, DEPRECATED, UNREPLACED, DOCS):
             expected |= set(table)
         for owner, methods in generate_kotlin.DECIMAL_OUTPUTS.items():
             expected |= {("decimal", owner, method) for method in methods}

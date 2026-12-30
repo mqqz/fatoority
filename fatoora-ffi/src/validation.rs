@@ -38,6 +38,8 @@ impl From<zv::ValidationLayer> for ffi::ValidationLayer {
             zv::ValidationLayer::Signature => Self::Signature,
             zv::ValidationLayer::Qr => Self::Qr,
             zv::ValidationLayer::PreviousInvoiceHash => Self::PreviousInvoiceHash,
+            zv::ValidationLayer::InvoiceCounter => Self::InvoiceCounter,
+            zv::ValidationLayer::Certificate => Self::Certificate,
             _ => Self::Unknown,
         }
     }
@@ -61,6 +63,7 @@ pub mod ffi {
     use super::{index_error, json_error, zv};
     use crate::common::ffi::BindingError;
     use crate::common::{boundary, write, write_optional};
+    use crate::invoice::ffi::SignedInvoice;
     use diplomat_runtime::DiplomatWrite;
 
     /// A stage of the local ZATCA validation profile.
@@ -119,6 +122,10 @@ pub mod ffi {
         Qr = 5,
         /// Previous invoice hash comparison.
         PreviousInvoiceHash = 6,
+        /// Invoice counter comparison, only before issuance.
+        InvoiceCounter = 7,
+        /// The signing certificate against the invoice, only before issuance.
+        Certificate = 8,
     }
 
     /// Severity of a validation finding.
@@ -129,6 +136,19 @@ pub mod ffi {
         Warning = 0,
         /// Makes the document invalid.
         Error = 1,
+    }
+
+    /// How the checks before issuance ended.
+    #[diplomat::enum_convert(zv::IssuanceOutcome)]
+    #[derive(Debug, PartialEq, Eq)]
+    pub enum IssuanceOutcome {
+        /// Validation stopped before every check was complete, so nothing is established: the
+        /// invoice is neither passed nor rejected.
+        Incomplete = 0,
+        /// Every check completed and none found an error.
+        Passed = 1,
+        /// The checks ran and at least one found an error.
+        Rejected = 2,
     }
 
     /// Which kind of location a finding carries.
@@ -179,10 +199,7 @@ pub mod ffi {
         }
         /// RFC 3339 instant used for time-dependent rules.
         pub fn evaluated_at(&self, out: &mut DiplomatWrite) -> Result<(), Box<BindingError>> {
-            boundary(|| {
-                let value = serde_json::to_value(self.0.evaluated_at).map_err(json_error)?;
-                write(value.as_str().unwrap_or_default(), out)
-            })
+            boundary(|| write(self.0.evaluated_at.to_string(), out))
         }
         /// Whether every required stage finished exactly once.
         pub fn is_complete(&self) -> bool {
@@ -214,6 +231,85 @@ pub mod ffi {
         /// `has_errors` and `is_valid` fields.
         pub fn to_json(&self, out: &mut DiplomatWrite) -> Result<(), Box<BindingError>> {
             boundary(|| write(serde_json::to_string(&self.0).map_err(json_error)?, out))
+        }
+    }
+
+    /// Everything one run of the checks before issuance established, whether it passed or not.
+    ///
+    /// This is the record to store. Its outcome is the verdict on the whole run, and its
+    /// findings include those about the counter and the certificate, which the profile report
+    /// alone does not have.
+    #[diplomat::opaque]
+    #[diplomat::attr(dotnet, manually_disposable)]
+    pub struct IssuanceReport(pub(crate) zv::IssuanceReport);
+
+    impl IssuanceReport {
+        /// The verdict on the whole run.
+        pub fn outcome(&self) -> IssuanceOutcome {
+            self.0.outcome().into()
+        }
+        /// The report of the ZATCA profile alone, with the profile, the evaluation time and the
+        /// coverage of each stage. It is not the verdict: it can be valid in a rejected run,
+        /// when only the counter or the certificate is wrong.
+        pub fn profile_report(&self) -> Box<ZatcaValidationReport> {
+            Box::new(ZatcaValidationReport(self.0.profile_report().clone()))
+        }
+        pub fn additional_findings_len(&self) -> usize {
+            self.0.additional_findings().len()
+        }
+        /// The finding at `index` of the checks that the profile does not have, about the
+        /// counter and the certificate; errors and warnings.
+        pub fn additional_finding(
+            &self,
+            index: usize,
+        ) -> Result<Box<ZatcaFinding>, Box<BindingError>> {
+            boundary(|| {
+                self.0
+                    .additional_findings()
+                    .get(index)
+                    .cloned()
+                    .map(|v| Box::new(ZatcaFinding(v)))
+                    .ok_or_else(|| index_error("finding"))
+            })
+        }
+        /// The report serialized as JSON: `schema_version`, `outcome`, `profile_report` and
+        /// `additional_findings`.
+        pub fn to_json(&self, out: &mut DiplomatWrite) -> Result<(), Box<BindingError>> {
+            boundary(|| write(serde_json::to_string(&self.0).map_err(json_error)?, out))
+        }
+    }
+
+    /// A signed invoice that passed the local checks before issuance, with its evidence.
+    ///
+    /// Only that validation creates one; it cannot be built from a report. It does not mean
+    /// that ZATCA accepted or cleared the invoice, that the certificate is trusted or not
+    /// revoked, or that no other invoice took the same chain position.
+    #[diplomat::opaque]
+    #[diplomat::attr(dotnet, manually_disposable)]
+    pub struct LocallyValidatedInvoice(pub(crate) zv::LocallyValidatedInvoice);
+
+    impl LocallyValidatedInvoice {
+        /// The invoice that was checked, with exactly the same XML.
+        pub fn invoice(&self) -> Box<SignedInvoice> {
+            Box::new(SignedInvoice(Some(self.0.invoice().clone())))
+        }
+        /// The whole evidence, to store. Its outcome is always `Passed`.
+        pub fn report(&self) -> Box<IssuanceReport> {
+            Box::new(IssuanceReport(self.0.report().clone()))
+        }
+        pub fn warnings_len(&self) -> usize {
+            self.0.warnings().count()
+        }
+        /// The warning at `index`: those of the profile report, then those about the certificate.
+        pub fn warning(&self, index: usize) -> Result<Box<ZatcaFinding>, Box<BindingError>> {
+            boundary(|| {
+                self.0
+                    .warnings()
+                    .nth(index)
+                    .cloned()
+                    .map(|v| Box::new(ZatcaFinding(v)))
+                    .ok_or_else(|| index_error("warning"))
+            })
         }
     }
 
@@ -522,6 +618,14 @@ mod tests {
             (
                 zv::ValidationLayer::PreviousInvoiceHash,
                 ValidationLayer::PreviousInvoiceHash,
+            ),
+            (
+                zv::ValidationLayer::InvoiceCounter,
+                ValidationLayer::InvoiceCounter,
+            ),
+            (
+                zv::ValidationLayer::Certificate,
+                ValidationLayer::Certificate,
             ),
         ] {
             assert_eq!(ValidationLayer::from(core_value), ffi);

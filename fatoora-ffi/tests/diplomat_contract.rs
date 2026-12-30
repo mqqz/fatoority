@@ -4,7 +4,9 @@ use fatoora_ffi::invoice::ffi::AdjustmentKind;
 use fatoora_ffi::invoice::ffi::InvoiceSubType;
 use fatoora_ffi::invoice::ffi::InvoiceTypeKind;
 use fatoora_ffi::invoice::ffi::VatCategory;
-use fatoora_ffi::invoice::ffi::{Address, FinalizedInvoice, InvoiceBuilder};
+use fatoora_ffi::invoice::ffi::{
+    Address, ChainPosition, FinalizedInvoice, InvoiceBuilder, SignedInvoice,
+};
 use support::{optional_written, written};
 
 fn ok<T>(result: Result<T, Box<BindingError>>) -> T {
@@ -42,6 +44,167 @@ fn exact_decimals_and_consumption() {
     assert_eq!(written(|out| ok(line.quantity(out))), "3");
     assert_eq!(b.build().err().unwrap().code(), 1);
     assert!(b.set_id(b"reuse").is_err());
+}
+
+#[test]
+fn chain_position_flows_into_and_checks_invoices() {
+    const SIGNED: &[u8] = include_bytes!(
+        "../../fatoora-core/tests/fixtures/sdk-parity/cases/standard-invoice/sdk-signed.xml"
+    );
+    let line = |b: &mut InvoiceBuilder| {
+        ok(b.add_line_item(b"Item", b"1", b"PCE", b"100", b"15", VatCategory::Standard));
+    };
+    let details = |result: Result<(), Box<BindingError>>| {
+        let error = result.err().unwrap();
+        assert_eq!(error.code(), 2);
+        written(|out| error.details_json(out))
+    };
+    let mut signed = ok(SignedInvoice::from_xml(SIGNED));
+    let first = ChainPosition::first();
+    assert_eq!(first.invoice_counter(), 1);
+    let initial = written(|out| ok(first.previous_invoice_hash(out)));
+    let hash = written(|out| ok(signed.invoice_hash(out)));
+
+    let next = ok(ChainPosition::after_invoice(&signed));
+    let stored = ok(ChainPosition::after(7, hash.as_bytes()));
+    for position in [&next, &stored] {
+        assert_eq!(position.invoice_counter(), 8);
+        assert_eq!(written(|out| ok(position.previous_invoice_hash(out))), hash);
+    }
+    // The sample carries counter 7 and the initial hash.
+    let mismatch = details(signed.ensure_chain_position(&first));
+    assert!(mismatch.contains("invoice_counter") && !mismatch.contains("previous_invoice_hash"));
+
+    let mut b = builder(); // Counter 1 and the previous hash "hash".
+    line(&mut b);
+    ok(b.set_chain_position(&next));
+    let conflict = details(b.build().map(drop));
+    assert!(conflict.contains("invoice_counter") && conflict.contains("previous_invoice_hash"));
+    let mut b = builder();
+    line(&mut b);
+    ok(b.set_invoice_counter(8));
+    ok(b.set_previous_invoice_hash(hash.as_bytes()));
+    ok(b.set_chain_position(&next));
+    let invoice = ok(b.build());
+    ok(invoice.ensure_chain_position(&next));
+    details(invoice.ensure_chain_position(&first));
+
+    for (counter, value) in [(0, &hash), (u64::MAX, &hash), (1, &initial)] {
+        details(ChainPosition::after(counter, value.as_bytes()).map(drop));
+    }
+    for value in [b"\xff".as_slice(), b"a\0b"] {
+        assert_eq!(ChainPosition::after(1, value).err().unwrap().code(), 1);
+    }
+    let blank = ChainPosition::after(1, b" ").err().unwrap();
+    assert!(written(|out| blank.details_json(out)).contains("empty"));
+
+    written(|out| ok(signed.into_xml(out)));
+    assert_eq!(
+        ChainPosition::after_invoice(&signed).err().unwrap().code(),
+        1
+    );
+    assert_eq!(signed.ensure_chain_position(&next).err().unwrap().code(), 1);
+}
+
+#[test]
+fn validation_for_issuance_gives_evidence_or_every_finding() {
+    use fatoora_ffi::validation::ffi::{IssuanceOutcome, Severity, ValidationLayer};
+    const FIRST: &[u8] =
+        include_bytes!("../../fatoora-core/tests/fixtures/issuance/first-invoice.xml");
+    let mut signed = ok(SignedInvoice::from_xml(FIRST));
+    let first = ChainPosition::first();
+    let time = Some(b"2026-09-23T12:00:00+03:00".as_slice());
+
+    let validated = ok(signed.validate_for_issuance(&first, time));
+    assert_eq!(
+        written(|out| ok(validated.invoice().xml(out))).as_bytes(),
+        FIRST
+    );
+    let report = validated.report();
+    assert_eq!(report.outcome(), IssuanceOutcome::Passed);
+    let profile = report.profile_report();
+    assert!(profile.is_valid());
+    assert_eq!(
+        written(|out| ok(profile.evaluated_at(out))),
+        "2026-09-23T12:00:00+03:00"
+    );
+    let stored: serde_json::Value =
+        serde_json::from_str(&written(|out| ok(report.to_json(out)))).unwrap();
+    assert_eq!(stored["outcome"], "passed");
+    assert_eq!(
+        stored["profile_report"],
+        serde_json::from_str::<serde_json::Value>(&written(|out| ok(profile.to_json(out))))
+            .unwrap()
+    );
+    assert!(validated.warnings_len() > 0);
+    for index in 0..validated.warnings_len() {
+        assert_eq!(ok(validated.warning(index)).severity(), Severity::Warning);
+    }
+    let missing = validated.warning(validated.warnings_len());
+    assert_eq!(missing.err().unwrap().code(), 1);
+    // The certificate of the sample is valid until 2029, so the clock is good enough here.
+    let now = ok(signed.validate_for_issuance(&first, None));
+    assert_eq!(now.report().outcome(), IssuanceOutcome::Passed);
+
+    let next = ok(ChainPosition::after_invoice(&signed));
+    let error = signed.validate_for_issuance(&next, time).err().unwrap();
+    assert_eq!(error.code(), 2);
+    let details: serde_json::Value =
+        serde_json::from_str(&written(|out| error.details_json(out))).unwrap();
+    assert_eq!(details["type"], "issuance_validation");
+    let errors: Vec<_> = details["findings"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|finding| finding["severity"] == "error")
+        .map(|finding| (&finding["layer"], &finding["code"]))
+        .collect();
+    assert_eq!(
+        serde_json::json!(errors),
+        serde_json::json!([
+            ["previous_invoice_hash", "PIH_MISMATCH"],
+            ["invoice_counter", "ICV_MISMATCH"]
+        ])
+    );
+    assert_eq!(details["report"]["outcome"], "rejected");
+    assert_eq!(details["report"]["profile_report"]["is_complete"], true);
+    // The same findings and report as typed values.
+    let codes: Vec<_> = (0..error.issuance_findings_len())
+        .map(|index| error.issuance_finding(index).unwrap())
+        .map(|finding| written(|out| ok(finding.code(out))))
+        .collect();
+    let listed = details["findings"].as_array().unwrap();
+    assert!(
+        codes
+            .iter()
+            .eq(listed.iter().map(|finding| &finding["code"]))
+    );
+    assert!(error.issuance_finding(codes.len()).is_none());
+    let report = error.issuance_report().unwrap();
+    assert_eq!(report.outcome(), IssuanceOutcome::Rejected);
+    assert!(!report.profile_report().is_valid());
+    // The counter is no rule of the profile, so only the report of the run has it.
+    assert_eq!(report.additional_findings_len(), 1);
+    let counter = ok(report.additional_finding(0));
+    assert_eq!(written(|out| ok(counter.code(out))), "ICV_MISMATCH");
+    assert_eq!(report.additional_finding(1).err().unwrap().code(), 1);
+    assert_eq!(IssuanceOutcome::Incomplete as i32, 0);
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&written(|out| ok(report.to_json(out)))).unwrap(),
+        details["report"]
+    );
+    assert_eq!(ValidationLayer::InvoiceCounter as i32, 7);
+
+    for time in ["2026-09-23", "2026-09-23T12:00:00", "now", "a\0b"] {
+        let error = signed.validate_for_issuance(&first, Some(time.as_bytes()));
+        let error = error.err().unwrap();
+        assert_eq!(error.code(), 1, "{time}");
+        assert!(error.issuance_report().is_none() && error.issuance_finding(0).is_none());
+        assert_eq!(error.issuance_findings_len(), 0);
+    }
+    written(|out| ok(signed.into_xml(out)));
+    let consumed = signed.validate_for_issuance(&first, time);
+    assert_eq!(consumed.err().unwrap().code(), 1);
 }
 
 #[test]
@@ -205,7 +368,6 @@ fn configured_without_payment_code(mut b: Box<InvoiceBuilder>) -> Box<InvoiceBui
     ok(b.set_previous_invoice_hash(b"hash"));
     ok(b.set_invoice_counter(1));
     ok(b.set_currency(b"SAR"));
-    ok(b.set_vat_category(VatCategory::Standard));
     let address = ok(Address::new(
         b"SAU",
         b"Riyadh",
@@ -224,6 +386,88 @@ fn configured_without_payment_code(mut b: Box<InvoiceBuilder>) -> Box<InvoiceBui
         Some(b"CRN"),
     ));
     b
+}
+
+#[test]
+fn an_identifier_belongs_to_the_party_that_is_set() {
+    let address = ok(Address::new(
+        b"SA",
+        b"Riyadh",
+        b"King Fahd",
+        b"1234",
+        b"12222",
+        None,
+        None,
+        None,
+    ));
+    let ids = |party: Box<fatoora_ffi::invoice::ffi::Party>| -> Vec<String> {
+        (0..party.identifiers_len())
+            .map(|i| written(|out| ok(ok(party.identifier(i)).value(out))))
+            .collect()
+    };
+
+    // Before its party, an identifier is refused, and the builder stays usable.
+    let mut b = ok(InvoiceBuilder::new(
+        InvoiceTypeKind::Tax,
+        InvoiceSubType::Standard,
+        None,
+        None,
+        None,
+        None,
+    ));
+    for error in [
+        b.add_seller_identifier(b"early", None).unwrap_err(),
+        b.add_buyer_identifier(b"early", None).unwrap_err(),
+    ] {
+        assert_eq!(error.code(), 1);
+        assert!(written(|out| error.message(out)).contains("before adding an identifier"));
+    }
+
+    // Setting a party again replaces it with the identifiers that were added to it.
+    let mut b = builder();
+    ok(b.add_line_item(b"Item", b"1", b"PCE", b"100", b"15", VatCategory::Standard));
+    ok(b.add_seller_identifier(b"A2", None));
+    ok(b.set_seller(b"B", &address, b"399999999900003", Some(b"B1"), None));
+    ok(b.add_seller_identifier(b"B2", None));
+    ok(b.set_buyer(b"C", &address, None, Some(b"C1"), None));
+    ok(b.add_buyer_identifier(b"C2", None));
+    ok(b.set_buyer_without_address(b"D", None, Some(b"D1"), None));
+    ok(b.add_buyer_identifier(b"D2", None));
+    let invoice = ok(b.build());
+    let data = ok(invoice.data());
+    assert_eq!(ids(ok(data.seller())), ["B1", "B2"]);
+    assert_eq!(ids(ok(data.buyer()).unwrap()), ["D1", "D2"]);
+}
+
+#[test]
+fn an_issue_time_with_an_offset_and_a_fraction_becomes_riyadh_seconds() {
+    for (value, expected) in [
+        (
+            "2026-01-01T01:30:00.999999999+03:00",
+            "2026-01-01T01:30:00+03:00",
+        ),
+        ("2026-06-30T23:59:59.5-00:30", "2026-07-01T03:29:59+03:00"),
+        ("2026-01-01T09:00:00Z", "2026-01-01T12:00:00+03:00"),
+        // Before 1970 a fraction is dropped too, not rounded towards 1970.
+        ("1969-12-31T20:59:58.9Z", "1969-12-31T23:59:58+03:00"),
+    ] {
+        let mut b = builder();
+        ok(b.set_issue_datetime_rfc3339(value.as_bytes()));
+        ok(b.add_line_item(b"Item", b"1", b"PCE", b"10", b"15", VatCategory::Standard));
+        let data = ok(ok(b.build()).data());
+        assert_eq!(written(|out| ok(data.issue_datetime(out))), expected);
+    }
+    let mut b = builder();
+    for invalid in [
+        &b"2026-01-01T09:00:00"[..],
+        b"9999-12-31T23:30:00-01:00",
+        b"9999-12-31T21:00:00Z",
+        b"0000-01-01T00:30:00+01:00",
+        b"\xff",
+    ] {
+        let error = b.set_issue_datetime_rfc3339(invalid).err().unwrap();
+        assert!(matches!(error.code(), 1 | 2), "{}", error.code());
+    }
 }
 
 #[test]
@@ -342,7 +586,7 @@ fn vat_category_mapping_preserves_zero_tax_categories() {
         (VatCategory::OutOfScope, "O"),
     ] {
         let mut b = builder();
-        ok(b.set_vat_category(category));
+        ok(b.set_vat_category(VatCategory::Exempt)); // Has no effect.
         ok(b.add_line_item(
             b"Item",
             b"1",
@@ -738,6 +982,163 @@ fn supplied_blank_line_ids_return_indexed_binding_validation_errors() {
 }
 
 #[test]
+fn a_wrong_document_adjustment_is_named_by_its_kind_when_it_is_added() {
+    use fatoora_ffi::invoice::ffi::{Adjustment, AllowanceCharge, LineItemBuilder, TaxExemption};
+    let issue = |error: Option<Box<BindingError>>| -> serde_json::Value {
+        let error = error.expect("the adjustment is wrong");
+        let details: serde_json::Value =
+            serde_json::from_str(&written(|out| error.details_json(out))).unwrap();
+        assert_eq!(details["issues"].as_array().unwrap().len(), 1);
+        details["issues"][0].clone()
+    };
+    let expected = |field: &str, kind: &str, amounts: Option<(&str, &str)>| {
+        serde_json::json!({
+            "field": field, "kind": kind, "line_item_index": null,
+            "supplied": amounts.map(|a| a.0), "expected": amounts.map(|a| a.1),
+        })
+    };
+    let none = ok(TaxExemption::new(None, None));
+    let negative = ok(Adjustment::amount(b"-5"));
+    let nine = ok(ok(Adjustment::percent_of(b"100", b"10")).supplied_amount(b"9"));
+    let mut b = builder();
+    let mut add = |kind, value: &Adjustment| match kind {
+        AdjustmentKind::Allowance => b.add_allowance(value, VatCategory::Standard, b"15", &none),
+        AdjustmentKind::Charge => b.add_charge(value, VatCategory::Standard, b"15", &none),
+    };
+    for (kind, field, line_field) in [
+        (
+            AdjustmentKind::Allowance,
+            "invoice_level_discount",
+            "line_item_allowance",
+        ),
+        (
+            AdjustmentKind::Charge,
+            "invoice_level_charge",
+            "line_item_charge",
+        ),
+    ] {
+        assert_eq!(
+            issue(add(kind, &negative).err()),
+            expected(field, "out_of_range", None)
+        );
+        assert_eq!(
+            issue(add(kind, &nine).err()),
+            expected(field, "mismatch", Some(("9", "10")))
+        );
+        let entry = ok(AllowanceCharge::new(
+            kind,
+            b"5",
+            None,
+            None,
+            VatCategory::Standard,
+            b"15",
+            &none,
+        ));
+        assert_eq!(
+            issue(entry.with_percentage(b"100", b"10").err()),
+            expected(field, "mismatch", Some(("5", "10")))
+        );
+
+        let mut line = LineItemBuilder::new();
+        ok(line.set_item_name(b"Item"));
+        ok(line.set_invoiced_quantity(b"1"));
+        ok(line.set_item_net_price(b"100"));
+        ok(line.set_vat_category(VatCategory::Standard));
+        ok(line.set_vat_rate(b"15"));
+        ok(match kind {
+            AdjustmentKind::Allowance => line.add_allowance(&nine),
+            AdjustmentKind::Charge => line.add_charge(&nine),
+        });
+        assert_eq!(
+            issue(line.build().err()),
+            expected(line_field, "mismatch", Some(("9", "10")))
+        );
+    }
+}
+
+#[test]
+fn prepayment_lines_are_added_up_and_a_given_total_is_checked() {
+    use fatoora_ffi::invoice::ffi::{
+        InvoiceLineItem, OriginalInvoiceRef, TaxExemption, VatBreakdown,
+    };
+    let none = ok(TaxExemption::new(None, None));
+    let paid = |category, rate: &[u8], taxable: &[u8], tax: &[u8]| {
+        ok(VatBreakdown::new(category, rate, taxable, tax, &none))
+    };
+    let reference = ok(OriginalInvoiceRef::new(
+        b"PRE-1001",
+        None,
+        Some(b"2026-10-25"),
+        Some(b"09:00:00"),
+        None,
+    ));
+    let standard = paid(VatCategory::Standard, b"15", b"20", b"3");
+    let mixed = ok(InvoiceLineItem::prepayment(
+        b"First advance",
+        &reference,
+        &standard,
+    ));
+    let mixed = ok(mixed.with_tax_subtotal(&paid(VatCategory::Zero, b"0", b"10", b"0")));
+    let second = ok(InvoiceLineItem::prepayment(
+        b"Second advance",
+        &reference,
+        &paid(VatCategory::Standard, b"15", b"10", b"1.5"),
+    ));
+    let code = ok(second.document_reference(0));
+    assert_eq!(
+        optional_written(|out| code.document_type_code(out)).as_deref(),
+        Some("386")
+    );
+    for description in [&b" "[..], &[0xff]] {
+        assert!(InvoiceLineItem::prepayment(description, &reference, &standard).is_err());
+    }
+    let invoice = |prepaid: Option<&[u8]>| {
+        let mut b = builder();
+        ok(b.add_line_item(b"Item", b"1", b"PCE", b"100", b"15", VatCategory::Standard));
+        ok(b.add_item(&mixed));
+        ok(b.add_item(&second));
+        if let Some(amount) = prepaid {
+            ok(b.set_prepaid_amount(amount));
+        }
+        b.build()
+    };
+    for prepaid in [None, Some(&b"44.5"[..])] {
+        let totals = ok(ok(invoice(prepaid)).totals());
+        assert_eq!(written(|out| ok(totals.prepaid_amount(out))), "44.5");
+        assert_eq!(written(|out| ok(totals.payable_amount(out))), "70.5");
+    }
+    for wrong in [&b"0"[..], b"44.49"] {
+        let error = invoice(Some(wrong)).err().unwrap();
+        let details: serde_json::Value =
+            serde_json::from_str(&written(|out| error.details_json(out))).unwrap();
+        assert_eq!(details["issues"][0]["field"], "prepaid_amount");
+        assert_eq!(details["issues"][0]["kind"], "mismatch");
+    }
+}
+
+#[test]
+fn error_details_name_the_field_and_the_failed_check() {
+    let details = |error: Box<BindingError>| -> serde_json::Value {
+        serde_json::from_str(&written(|out| error.details_json(out))).unwrap()
+    };
+    let mut b = builder();
+    ok(b.add_line_item(b"First", b"1", b"PCE", b"10", b"15", VatCategory::Standard));
+    ok(b.set_prepaid_amount(b"-1"));
+    let error = details(b.build().err().unwrap());
+    assert_eq!(error["issues"][0]["field"], "prepaid_amount");
+    assert_eq!(error["issues"][0]["kind"], "out_of_range");
+
+    let xml = include_str!(
+        "../../fatoora-core/tests/fixtures/sdk-parity/cases/simplified-invoice/sdk-signed.xml"
+    )
+    .replace("<cbc:ProfileID>", " <cbc:ProfileID>");
+    let error = details(SignedInvoice::from_xml(xml.as_bytes()).err().unwrap());
+    assert_eq!(error["type"], "invoice_integrity");
+    assert_eq!(error["findings"][0]["code"], "SIGNATURE_DIGEST");
+    assert_eq!(error["findings"][0]["layer"], "signature");
+}
+
+#[test]
 fn mixed_category_adjustment_preserves_invoice_and_adjustment_categories() {
     use fatoora_ffi::invoice::ffi::{AllowanceCharge, TaxExemption};
     let exemption = ok(TaxExemption::new(
@@ -823,6 +1224,46 @@ fn line_reference_ids_and_times_are_validated_through_bindings() {
                 Some("10:20:30")
             );
         }
+    }
+}
+
+#[test]
+fn blank_ids_are_refused_with_their_field() {
+    let mut b = builder();
+    ok(b.add_line_item(b"Item", b"1", b"PCE", b"1", b"15", VatCategory::Standard));
+    ok(b.set_purchase_order_id(b"  "));
+    ok(b.set_contract_id(b""));
+    ok(b.add_seller_identifier(b"1010010000", Some(b" ")));
+    let error = b.build().err().unwrap();
+    let details = written(|out| error.details_json(out));
+    for field in ["purchase_order_id", "contract_id", "seller_identifier"] {
+        assert!(details.contains(&format!("\"{field}\"")), "{details}");
+    }
+}
+
+#[test]
+fn a_character_that_xml_cannot_have_is_refused_with_its_field() {
+    let mut b = builder();
+    ok(b.add_line_item(
+        b"It\x1dem",
+        b"1",
+        b"PCE",
+        b"1",
+        b"15",
+        VatCategory::Standard,
+    ));
+    ok(b.add_note(None, b"Thank\x1dyou"));
+    let error = b.build().err().unwrap();
+    let details: serde_json::Value =
+        serde_json::from_str(&written(|out| error.details_json(out))).unwrap();
+    let issues = details["issues"].as_array().unwrap();
+    for (field, line) in [
+        ("note", serde_json::Value::Null),
+        ("line_item_description", 0.into()),
+    ] {
+        let issue = issues.iter().find(|issue| issue["field"] == field).unwrap();
+        assert_eq!(issue["kind"], "invalid_format");
+        assert_eq!(issue["line_item_index"], line);
     }
 }
 
@@ -953,6 +1394,41 @@ fn referenced_notes_accept_payment_means_without_legacy_code_setter() {
 }
 
 #[test]
+fn a_late_payment_instruction_replaces_the_reason_and_no_payment_note() {
+    use fatoora_ffi::invoice::ffi::{OriginalInvoiceRef, PaymentMeans};
+    let reference = ok(OriginalInvoiceRef::new(b"ORIGINAL", None, None, None, None));
+    let mut b = configured_without_payment_code(ok(InvoiceBuilder::new_with_reference(
+        InvoiceTypeKind::CreditNote,
+        InvoiceSubType::Simplified,
+        &reference,
+        b"first reason",
+    )));
+    ok(b.add_line_item(b"Item", b"1", b"PCE", b"100", b"15", VatCategory::Standard));
+    let transfer = ok(PaymentMeans::new(b"30", Some(b"transfer")));
+    ok(b.add_payment_means(&transfer));
+    let cash = ok(PaymentMeans::new(b"10", Some(b"cash")));
+    ok(b.add_payment_means(&cash));
+    ok(b.set_payment_instruction(b"reason"));
+    let data = ok(ok(b.build()).data());
+    let cash = ok(data.payment_means(1));
+    assert_eq!(cash.instruction_notes_len(), 2);
+    assert_eq!(
+        written(|out| ok(cash.instruction_note_at(0, out))),
+        "reason"
+    );
+    let payment = ok(data.payment_means(0));
+    assert_eq!(payment.instruction_notes_len(), 2);
+    assert_eq!(
+        written(|out| ok(payment.instruction_note_at(0, out))),
+        "reason"
+    );
+    assert_eq!(
+        written(|out| ok(payment.instruction_note_at(1, out))),
+        "transfer"
+    );
+}
+
+#[test]
 fn repeated_adjustment_counts_preserve_owned_metadata_and_totals() {
     use fatoora_ffi::invoice::ffi::{AllowanceCharge, TaxExemption};
     for kind in [AdjustmentKind::Allowance, AdjustmentKind::Charge] {
@@ -984,7 +1460,6 @@ fn repeated_adjustment_counts_preserve_owned_metadata_and_totals() {
         assert_eq!(single.tax_category_count(), 1);
         drop((original, exemption));
         let mut b = builder();
-        ok(b.set_vat_category(VatCategory::Exempt));
         ok(b.add_line_item(b"Item", b"1", b"PCE", b"100", b"0", VatCategory::Exempt));
         ok(b.add_adjustment(&repeated));
         drop(repeated);
@@ -1371,6 +1846,13 @@ fn tax_presence_crosses_binding_snapshots_without_hiding_amounts() {
         assert!(!item.has_vat_rate());
         assert_eq!(item.has_tax_total(), tax);
         assert_eq!(item.has_gross_amount(), gross);
+        // Issue 201: the amount with VAT, as the XML states it, and nothing without one.
+        let mut stated = None;
+        let amount = written(|out| stated = item.gross_amount(out));
+        assert_eq!(
+            (stated.is_some(), amount.as_str()),
+            (gross, if gross { "100" } else { "" })
+        );
         let mut b = builder();
         ok(b.add_item(&item));
         let invoice = ok(b.build());
@@ -1406,4 +1888,140 @@ fn invoice_flag_bits_match_core_flags_and_build_a_mask() {
     ok(b.add_line_item(b"Item", b"1", b"PCE", b"100", b"15", VatCategory::Standard));
     let data = ok(ok(b.build()).data());
     assert_eq!(data.flags(), 0b00101);
+}
+
+#[test]
+fn the_issue_time_reads_back_as_text_that_the_builder_takes() {
+    let build = |text: &str| {
+        let mut b = builder();
+        ok(b.add_line_item(b"Item", b"2", b"PCE", b"50", b"15", VatCategory::Standard));
+        ok(b.set_issue_datetime(text.as_bytes()));
+        ok(ok(b.build()).data())
+    };
+    for (text, date, time, read) in [
+        (
+            "2026-03-01T00:30:00",
+            "2026-03-01",
+            "00:30:00",
+            "2026-03-01T00:30:00+03:00",
+        ),
+        (
+            "2026-02-28T21:30:00Z",
+            "2026-02-28",
+            "21:30:00Z",
+            "2026-02-28T21:30:00Z",
+        ),
+    ] {
+        let first = build(text);
+        let text = written(|out| ok(first.issue_datetime(out)));
+        assert_eq!(text, read);
+        for data in [first, build(&text)] {
+            assert_eq!(written(|out| ok(data.issue_date(out))), date);
+            assert_eq!(written(|out| ok(data.issue_time(out))), time);
+        }
+    }
+    let other = builder().set_issue_datetime(b"2026-03-01T00:30:00+02:00");
+    assert!(other.is_err());
+}
+
+#[test]
+fn a_line_without_vat_refuses_a_vat_amount_but_a_read_one_can_be_added() {
+    use fatoora_ffi::invoice::ffi::{InvoiceLineItem, LineItemBuilder};
+    let mut line = LineItemBuilder::new();
+    ok(line.set_item_name(b"Item"));
+    ok(line.set_invoiced_quantity(b"1"));
+    ok(line.set_item_net_price(b"100"));
+    ok(line.set_vat_category(VatCategory::Zero));
+    ok(line.set_vat_rate(b"0"));
+    ok(line.set_line_vat_amount(b"5"));
+    let error = line.build().err().unwrap();
+    let details: serde_json::Value =
+        serde_json::from_str(&written(|out| error.details_json(out))).unwrap();
+    let issue = serde_json::json!({
+        "field": "line_item_vat_amount", "kind": "mismatch", "line_item_index": null,
+        "supplied": "5", "expected": "0",
+    });
+    assert_eq!(details["issues"], serde_json::json!([issue]));
+
+    let item = ok(InvoiceLineItem::new(
+        b"Item",
+        b"1",
+        b"PCE",
+        b"100",
+        b"0",
+        VatCategory::Zero,
+    ));
+    let mut json: serde_json::Value =
+        serde_json::from_str(&written(|out| ok(item.to_json(out)))).unwrap();
+    json["vat_amount"] = "5".into();
+    // The copies of C#, Kotlin, Java and Dart come back through this JSON.
+    let stored = ok(InvoiceLineItem::from_json(json.to_string().as_bytes()));
+    let mut b = builder();
+    ok(b.add_item(&stored));
+    let xml = written(|out| ok(ok(b.build()).xml(out)));
+    let read = ok(FinalizedInvoice::from_xml(xml.as_bytes()));
+    let item = ok(ok(read.data()).line_item(0));
+    let mut b = builder();
+    ok(b.add_item(&item));
+    let copy = ok(b.build());
+    let item = ok(ok(copy.data()).line_item(0));
+    assert_eq!(written(|out| ok(item.vat_amount(out))), "5");
+    assert_eq!(written(|out| ok(ok(copy.totals()).tax_amount(out))), "0");
+}
+
+#[test]
+fn a_prepayment_line_with_wrong_vat_loads_but_is_refused_in_a_new_invoice() {
+    use fatoora_ffi::invoice::ffi::{
+        InvoiceLineItem, OriginalInvoiceRef, TaxExemption, VatBreakdown,
+    };
+    let none = ok(TaxExemption::new(None, None));
+    let reference = ok(OriginalInvoiceRef::new(b"PRE-1001", None, None, None, None));
+    let paid = |tax: &[u8]| {
+        ok(VatBreakdown::new(
+            VatCategory::Standard,
+            b"15",
+            b"50",
+            tax,
+            &none,
+        ))
+    };
+    let build = |line: &InvoiceLineItem| {
+        let mut b = builder();
+        ok(b.add_line_item(b"Item", b"1", b"PCE", b"100", b"15", VatCategory::Standard));
+        ok(b.add_item(line));
+        b.build()
+    };
+    let refused = |line: &InvoiceLineItem| {
+        let error = build(line).err().unwrap();
+        let details: serde_json::Value =
+            serde_json::from_str(&written(|out| error.details_json(out))).unwrap();
+        let issue = serde_json::json!({
+            "field": "vat_breakdown_tax_amount", "kind": "mismatch", "line_item_index": 1,
+            "supplied": "1", "expected": "7.5",
+        });
+        assert_eq!(details["issues"], serde_json::json!([issue]));
+    };
+    let line = |tax| {
+        ok(InvoiceLineItem::prepayment(
+            b"Advance",
+            &reference,
+            &paid(tax),
+        ))
+    };
+    refused(&line(b"1"));
+
+    let mut xml = written(|out| ok(ok(build(&line(b"7.5"))).xml(out)));
+    for (before, after) in [(">7.50<", ">1.00<"), (">57.50<", ">51.00<")] {
+        assert!(xml.contains(before));
+        xml = xml.replacen(before, after, 1);
+    }
+    let payable = |value| format!("<cbc:PayableAmount currencyID=\"SAR\">{value}<");
+    xml = xml.replace(&payable("57.50"), &payable("64.00"));
+    let read = ok(FinalizedInvoice::from_xml(xml.as_bytes()));
+    let line = ok(ok(read.data()).line_item(1));
+    refused(&line);
+    // The copies of C#, Kotlin, Java and Dart come back through this JSON.
+    let json = written(|out| ok(line.to_json(out)));
+    let stored = ok(InvoiceLineItem::from_json(json.as_bytes()));
+    refused(&stored);
 }

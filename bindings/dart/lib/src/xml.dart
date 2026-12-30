@@ -2,8 +2,19 @@ part of 'facade.dart';
 
 /// Operations on invoice XML text.
 abstract final class Xml {
-  /// The invoice hash (Base64 SHA-256), as the official ZATCA SDK computes it.
-  static String hash(String xml) => _native(() => raw.Xml.hash(_text(xml)));
+  /// Calculates the invoice hash of [xml], signed or not, in Base64.
+  ///
+  /// The next invoice needs it as its previous invoice hash. It is not a
+  /// checksum of the text: the signature and the QR code are left out. This does
+  /// not check the signature or the hash inside the invoice;
+  /// [SignedInvoice.fromXml] does.
+  static String computeInvoiceHash(String xml) =>
+      _native(() => raw.Xml.computeInvoiceHash(_text(xml)));
+
+  // COMPAT(1.0): callers of 0.8 use `Xml.hash`; remove it.
+  /// The former name of [computeInvoiceHash].
+  @Deprecated('Renamed to computeInvoiceHash')
+  static String hash(String xml) => computeInvoiceHash(xml);
 
   /// Checks [xml] against the UBL schema.
   ///
@@ -54,6 +65,26 @@ abstract final class Xml {
     Certificate certificate,
   ) => PendingXmlSignature._(
     _native(() => raw.Xml.beginSigning(_text(xml), certificate._raw)),
+  );
+
+  /// [beginSigning] at a time that you give instead of the time of the system clock,
+  /// for an application that decides with another clock, such as its database, and for
+  /// tests.
+  ///
+  /// The certificate must be valid at [signingTime], and it is the signing time in the
+  /// invoice, which states it in UTC and whole seconds.
+  static PendingXmlSignature beginSigningAt(
+    String xml,
+    Certificate certificate,
+    DateTime signingTime,
+  ) => PendingXmlSignature._(
+    _native(
+      () => raw.Xml.beginSigningAt(
+        _text(xml),
+        certificate._raw,
+        _timestamp(signingTime),
+      ),
+    ),
   );
 }
 

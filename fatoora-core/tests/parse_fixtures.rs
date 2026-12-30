@@ -1,16 +1,14 @@
-use fatoora_core::invoice::xml::parse::{parse_finalized_invoice_xml, parse_signed_invoice_xml};
+use fatoora_core::invoice::{FinalizedInvoice, SignedInvoice};
 use std::path::{Path, PathBuf};
 
+/// The invoices of one folder. A folder that is missing or has none fails the test.
 fn collect_xml_files(dir: &Path) -> Vec<PathBuf> {
-    let mut files = Vec::new();
-    if let Ok(read_dir) = std::fs::read_dir(dir) {
-        for entry in read_dir.flatten() {
-            let path = entry.path();
-            if path.extension().is_some_and(|ext| ext == "xml") {
-                files.push(path);
-            }
-        }
-    }
+    let entries = std::fs::read_dir(dir).unwrap_or_else(|e| panic!("{}: {e}", dir.display()));
+    let mut files: Vec<_> = entries
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "xml"))
+        .collect();
+    assert!(!files.is_empty(), "no fixtures in {}", dir.display());
     files.sort();
     files
 }
@@ -30,11 +28,9 @@ fn parse_standard_and_simplified_invoices() {
         .chain(collect_xml_files(&simplified))
         .collect::<Vec<_>>();
 
-    assert!(!files.is_empty(), "no invoice fixtures found");
-
     for file in files {
         let xml = read_xml(&file);
-        let invoice = parse_finalized_invoice_xml(&xml)
+        let invoice = FinalizedInvoice::from_xml(&xml)
             .unwrap_or_else(|e| panic!("failed to parse {:?}: {e:?}", file));
         assert_roundtrip(&xml, &invoice, &file);
     }
@@ -55,11 +51,9 @@ fn parse_credit_debit_invoices() {
         .chain(collect_xml_files(&simplified_debit))
         .collect::<Vec<_>>();
 
-    assert!(!files.is_empty(), "no credit/debit fixtures found");
-
     for file in files {
         let xml = read_xml(&file);
-        let invoice = parse_finalized_invoice_xml(&xml)
+        let invoice = FinalizedInvoice::from_xml(&xml)
             .unwrap_or_else(|e| panic!("failed to parse {:?}: {e:?}", file));
         assert_roundtrip(&xml, &invoice, &file);
         match invoice.data().invoice_type() {
@@ -74,7 +68,7 @@ fn parse_credit_debit_invoices() {
 
 fn assert_roundtrip(xml: &str, invoice: &fatoora_core::invoice::FinalizedInvoice, file: &Path) {
     let generated = invoice.to_xml().unwrap();
-    let parsed = parse_finalized_invoice_xml(&generated).unwrap();
+    let parsed = FinalizedInvoice::from_xml(&generated).unwrap();
     assert_eq!(&parsed, invoice);
     fatoora_core::invoice::validation::Validator::new()
         .validate_xml(&generated)
@@ -83,17 +77,19 @@ fn assert_roundtrip(xml: &str, invoice: &fatoora_core::invoice::FinalizedInvoice
     {
         // Historical sample embeds BT-111 (SAR) rather than BT-110 (USD).
         // Strict import rejects this; SDK-compatible standard validation skips QR.
-        let error = parse_signed_invoice_xml(xml).unwrap_err();
+        let error = SignedInvoice::from_xml(xml).unwrap_err();
         assert!(error.to_string().contains("QR_VAT"), "{error}");
         return;
     }
-    let signed =
-        parse_signed_invoice_xml(xml).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
+    let signed = SignedInvoice::from_xml(xml).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
     assert_eq!(signed.xml(), xml);
     assert_ne!(signed.xml(), generated);
-    let hash = fatoora_core::invoice::hash_xml(xml).unwrap();
-    assert_eq!(signed.hash().unwrap(), hash);
-    assert_eq!(hash, fatoora_core::invoice::hash_xml(signed.xml()).unwrap());
+    let hash = fatoora_core::invoice::compute_invoice_hash(xml).unwrap();
+    assert_eq!(signed.compute_invoice_hash().unwrap(), hash);
+    assert_eq!(
+        hash,
+        fatoora_core::invoice::compute_invoice_hash(signed.xml()).unwrap()
+    );
 }
 
 #[test]
@@ -107,7 +103,7 @@ fn regenerated_compliant_fixtures_retain_business_rule_compliance() {
         for kind in ["Invoice", "Credit", "Debit"] {
             for file in collect_xml_files(&root.join(family).join(kind)) {
                 let source = read_xml(&file);
-                let invoice = parse_finalized_invoice_xml(&source).unwrap();
+                let invoice = FinalizedInvoice::from_xml(&source).unwrap();
                 let options = ZatcaValidationOptions {
                     evaluated_at: Some("2026-10-18T12:00:00Z".parse().unwrap()),
                     previous_invoice_hash: Some(invoice.data().previous_invoice_hash().clone()),

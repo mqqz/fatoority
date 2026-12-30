@@ -1,11 +1,19 @@
 //! Explicit binding schema: independent of Rust enum names and backend formats.
 use super::{Diagnostic, DiagnosticSeverity, Error};
-use crate::api::ZatcaError;
+use crate::api::{
+    ClearedInvoiceProblem, ClientConfigProblem, ClientStateProblem, RenewalResponseProblem,
+    ZatcaError,
+};
+use crate::certificate::BinarySecurityTokenProblem;
 use crate::csr::CsrError;
 use crate::invoice::sign::SigningError;
-use crate::invoice::validation::{XmlValidationError, ZatcaValidationError};
+use crate::invoice::validation::{
+    IssuanceValidationError, XmlValidationError, ZatcaValidationError,
+};
 use crate::invoice::xml::{InvoiceXmlError, parse::ParseError};
-use crate::invoice::{InvoiceError, InvoiceField, QrCodeError, ValidationKind};
+use crate::invoice::{
+    InvoiceError, InvoiceField, QrCodeError, SubmissionJsonProblem, ValidationKind,
+};
 use serde_json::{Value, json};
 
 impl Error {
@@ -30,6 +38,7 @@ impl Error {
             Self::Parse(error) => error.details(),
             Self::XmlValidation(error) => error.details(),
             Self::ZatcaValidation(error) => error.details(),
+            Self::IssuanceValidation(error) => error.details(),
             Self::Api(error) => error.details(),
         };
         details.to_string()
@@ -90,12 +99,26 @@ impl ZatcaValidationError {
     }
 }
 
+impl IssuanceValidationError {
+    fn details(&self) -> Value {
+        match self {
+            Self::Invalid(report) => json!({
+                "type": "issuance_validation",
+                "findings": self.findings().collect::<Vec<_>>(),
+                "report": report,
+            }),
+            Self::Execution { source, .. } => source.details(),
+        }
+    }
+}
+
 impl InvoiceXmlError {
     fn details(&self) -> Value {
         match self {
             Self::Serialize { source } => {
                 diagnostics("xml_serialize", std::slice::from_ref(source))
             }
+            Self::TooLarge { limit } => too_large(*limit, &self.to_string()),
         }
     }
 }
@@ -106,6 +129,13 @@ impl crate::certificate::CertificateError {
             Self::Invalid(source) => diagnostics("certificate", std::slice::from_ref(source)),
             Self::UnsupportedKey(source) => {
                 diagnostics("unsupported_key", std::slice::from_ref(source))
+            }
+            Self::BinarySecurityToken(problem) => {
+                let reason = match problem {
+                    BinarySecurityTokenProblem::InvalidBase64 => "invalid_base64",
+                    BinarySecurityTokenProblem::InvalidNestedBase64 => "invalid_nested_base64",
+                };
+                json!({"type": "binary_security_token", "reason": reason})
             }
         }
     }
@@ -119,6 +149,7 @@ impl SigningError {
             Self::InvalidInput(source) => {
                 diagnostics("signing_input", std::slice::from_ref(source))
             }
+            Self::TooLarge { limit } => too_large(*limit, &self.to_string()),
             Self::Serialize(error) => error.details(),
             Self::Invoice(error) => error.details(),
             Self::Qr(error) => error.details(),
@@ -126,10 +157,20 @@ impl SigningError {
     }
 }
 
+fn too_large(limit: crate::invoice::xml::XmlLimit, message: &str) -> Value {
+    json!({
+        "type": "invoice_too_large",
+        "limit": limit.as_str(),
+        "max": limit.max(),
+        "diagnostics": [{"message": message}],
+    })
+}
+
 impl ParseError {
     fn details(&self) -> Value {
         match self {
             Self::Qr(error) => error.details(),
+            Self::Integrity(finding) => json!({"type": "invoice_integrity", "findings": [finding]}),
             Self::Invoice(error) => error.details(),
             Self::Decimal(error) => decimal_details(error),
             Self::Io { path, source } => {
@@ -141,6 +182,15 @@ impl ParseError {
             }
             Self::XmlParse(message) => message_details("xml_parse", message),
             Self::XPath(message) => message_details("xpath", message),
+            Self::SubmissionJson(problem) => {
+                let reason = match problem {
+                    SubmissionJsonProblem::Malformed => "malformed",
+                    SubmissionJsonProblem::InvalidInvoiceEncoding => "invalid_invoice_encoding",
+                    SubmissionJsonProblem::UuidMismatch => "uuid_mismatch",
+                    SubmissionJsonProblem::InvoiceHashMismatch => "invoice_hash_mismatch",
+                };
+                json!({"type": "submission_json", "reason": reason})
+            }
         }
     }
 }
@@ -159,6 +209,9 @@ impl CsrError {
             }
             Self::DerEncode { context, source } => {
                 json!({"type": "der_encode", "context": context, "diagnostics": [diagnostic_json(source)]})
+            }
+            Self::Decode(source) => {
+                json!({"type": "csr_decode", "diagnostics": [diagnostic_json(source)]})
             }
             Self::AddExtension { which, message } => {
                 json!({"type": "csr_extension", "extension": which, "diagnostics": [{"message": message}]})
@@ -197,17 +250,42 @@ impl QrCodeError {
 impl ZatcaError {
     fn details(&self) -> Value {
         let mut details = self.base_details();
+        // One list of names, for Rust and for the bindings.
+        debug_assert_eq!(details["type"], self.code());
+        details["type"] = self.code().into();
         details["transient"] = Value::Bool(self.is_transient());
+        details["unsent"] = Value::Bool(self.is_unsent());
+        details["resend_to_confirm"] = Value::Bool(self.should_resend_to_confirm());
+        if let Some(wait) = self.retry_after() {
+            details["retry_after_seconds"] = wait.as_secs().into();
+        }
+        if let Some(outcome) = self.outcome() {
+            details["outcome"] = match outcome {
+                crate::api::InvoiceOutcome::Accepted => "accepted",
+                crate::api::InvoiceOutcome::Rejected => "rejected",
+                crate::api::InvoiceOutcome::Duplicate => "duplicate",
+                crate::api::InvoiceOutcome::Unknown => "unknown",
+            }
+            .into();
+        }
         details
     }
 
     fn base_details(&self) -> Value {
         match self {
-            Self::Response(response) => {
-                json!({"type": "api_response", "http_status": response.http_status(), "body": response.body(), "response": serde_json::from_str::<Value>(response.body()).ok()})
+            Self::Response(response) | Self::ClearanceDisabled(response) => {
+                let kind = match self {
+                    Self::ClearanceDisabled(_) => "api_clearance_disabled",
+                    _ => "api_response",
+                };
+                let body = crate::api::redacted_text(response.body());
+                json!({"type": kind, "http_status": response.http_status(), "body": body, "response": serde_json::from_str::<Value>(&body).ok()})
             }
             Self::ResponseDecode { response, message } => {
-                json!({"type": "api_response_decode", "http_status": response.http_status(), "body": response.body(), "message": message})
+                json!({"type": "api_response_decode", "http_status": response.http_status(), "body": crate::api::redacted_text(response.body()), "message": message})
+            }
+            Self::ResponseEncoding(response) => {
+                json!({"type": "api_response_encoding", "http_status": response.http_status()})
             }
             Self::ResponseRead {
                 http_status,
@@ -215,26 +293,96 @@ impl ZatcaError {
             } => {
                 json!({"type": "api_response_read", "http_status": http_status, "message": message})
             }
-            Self::NotAccepted(response) => {
-                json!({"type": "api_not_accepted", "http_status": response.http_status(), "outcome": match response.outcome() { crate::api::InvoiceOutcome::Accepted => "accepted", crate::api::InvoiceOutcome::Rejected => "rejected", crate::api::InvoiceOutcome::Unknown => "unknown", crate::api::InvoiceOutcome::Duplicate => "duplicate" }, "response": response})
+            Self::ResponseTooLarge { http_status, limit } => {
+                json!({"type": "api_response_too_large", "http_status": http_status, "limit": limit})
             }
-            Self::ClearedInvoice {
+            Self::CredentialsResponseLost {
                 http_status,
                 message,
             } => {
-                json!({"type": "api_cleared_invoice", "http_status": http_status, "message": message})
+                json!({"type": "api_credentials_response_lost", "http_status": http_status, "message": message})
             }
-            Self::Unauthorized(response) => json!({"type": "api_unauthorized", "response": {
-                "timestamp": response.timestamp(), "status": response.status(), "error": response.error(), "message": response.message()
-            }}),
-            Self::ServerError(response) => json!({"type": "api_server", "response": {
-                "category": response.category(), "code": response.code(), "message": response.message()
-            }}),
-            Self::NetworkError(message) => message_details("network", message),
+            Self::NotAccepted(response) => {
+                let mut body = json!(response);
+                crate::api::redact(&mut body);
+                json!({"type": "api_not_accepted", "http_status": response.http_status(), "response": body})
+            }
+            Self::ClearedInvoice {
+                http_status,
+                problem,
+            } => {
+                let (reason, field) = match problem {
+                    ClearedInvoiceProblem::NotClearance => ("not_clearance", None),
+                    ClearedInvoiceProblem::UnreadableResponse => ("unreadable_response", None),
+                    ClearedInvoiceProblem::InvalidBase64 => ("invalid_base64", None),
+                    ClearedInvoiceProblem::InvalidText => ("invalid_text", None),
+                    ClearedInvoiceProblem::InvalidXml => ("invalid_xml", None),
+                    ClearedInvoiceProblem::FieldMismatch(field) => {
+                        ("field_mismatch", Some(field_name(*field)))
+                    }
+                    ClearedInvoiceProblem::InvoiceHashMismatch => ("invoice_hash_mismatch", None),
+                    ClearedInvoiceProblem::MissingSignature => ("missing_signature", None),
+                    ClearedInvoiceProblem::InvalidSignature => ("invalid_signature", None),
+                    ClearedInvoiceProblem::UnsupportedSignature => ("unsupported_signature", None),
+                    ClearedInvoiceProblem::MissingQrCode => ("missing_qr_code", None),
+                    ClearedInvoiceProblem::InvalidQrCode => ("invalid_qr_code", None),
+                };
+                json!({"type": "api_cleared_invoice", "http_status": http_status, "reason": reason, "field": field, "message": problem.to_string()})
+            }
+            Self::Unauthorized(response) => {
+                json!({"type": "api_unauthorized", "http_status": self.http_status(), "response": {
+                    "timestamp": response.timestamp(), "status": response.status(), "error": response.error(), "message": response.message()
+                }})
+            }
+            Self::ServerError(response) => {
+                json!({"type": "api_server", "http_status": self.http_status(), "response": {
+                    "category": response.category(), "code": response.code(), "message": response.message()
+                }})
+            }
+            Self::ConnectFailed(message) | Self::NetworkError(message) => {
+                message_details("network", message)
+            }
             Self::InvalidResponse(message) => message_details("invalid_response", message),
+            Self::RenewalResponse {
+                http_status,
+                problem,
+            } => {
+                let (reason, field) = match problem {
+                    RenewalResponseProblem::MalformedBody => ("malformed_body", None),
+                    RenewalResponseProblem::InvalidField(field) => ("invalid_field", Some(field)),
+                    RenewalResponseProblem::UnexpectedDisposition => {
+                        ("unexpected_disposition", None)
+                    }
+                };
+                json!({"type": "api_renewal_response", "http_status": http_status, "reason": reason, "field": field})
+            }
             Self::Http(message) => message_details("http", message),
-            Self::ClientState(message) => message_details("client_state", message),
-            Self::InvalidTimeout => json!({"type": "invalid_timeout"}),
+            Self::ClientState(problem) => {
+                let reason = match problem {
+                    ClientStateProblem::EnvironmentMismatch => "environment_mismatch",
+                    ClientStateProblem::EndpointMismatch => "endpoint_mismatch",
+                    ClientStateProblem::MissingRequestId => "missing_request_id",
+                    ClientStateProblem::InvoiceNotSimplified => "invoice_not_simplified",
+                    ClientStateProblem::InvoiceNotStandard => "invoice_not_standard",
+                    ClientStateProblem::UnsupportedLanguage => "unsupported_language",
+                };
+                let mut details = message_details("client_state", &problem.to_string());
+                details["reason"] = reason.into();
+                details
+            }
+            Self::ClientConfig(problem) => {
+                let reason = match problem {
+                    ClientConfigProblem::InvalidTimeout => "invalid_timeout",
+                    ClientConfigProblem::InvalidConnectTimeout => "invalid_connect_timeout",
+                    ClientConfigProblem::InvalidMaxResponseBytes => "invalid_max_response_bytes",
+                    ClientConfigProblem::InvalidEndpoint => "invalid_endpoint",
+                    ClientConfigProblem::InsecureEndpoint => "insecure_endpoint",
+                    ClientConfigProblem::InvalidProxy => "invalid_proxy",
+                    ClientConfigProblem::EndpointVariable => "endpoint_variable",
+                    ClientConfigProblem::SandboxOnly => "sandbox_only",
+                };
+                json!({"type": "client_config", "reason": reason})
+            }
         }
     }
 }
@@ -276,17 +424,42 @@ fn field_name(value: InvoiceField) -> &'static str {
         InvoiceField::LineItems => "line_items",
         InvoiceField::PaymentMeansCode => "payment_means_code",
         InvoiceField::PaymentInstruction => "payment_instruction",
+        InvoiceField::PaymentAccount => "payment_account",
+        InvoiceField::Note => "note",
         InvoiceField::OriginalInvoiceId => "original_invoice_id",
+        InvoiceField::PurchaseOrderId => "purchase_order_id",
+        InvoiceField::ContractId => "contract_id",
+        InvoiceField::SellerIdentifier => "seller_identifier",
+        InvoiceField::BuyerIdentifier => "buyer_identifier",
         InvoiceField::VatCategory => "vat_category",
+        InvoiceField::TaxExemption => "tax_exemption",
+        InvoiceField::VatBreakdownRate => "vat_breakdown_rate",
+        InvoiceField::VatBreakdownTaxableAmount => "vat_breakdown_taxable_amount",
+        InvoiceField::VatBreakdownTaxAmount => "vat_breakdown_tax_amount",
+        InvoiceField::TaxCurrencyAmount => "tax_currency_amount",
+        InvoiceField::PrepaidAmount => "prepaid_amount",
+        InvoiceField::PayableRoundingAmount => "payable_rounding_amount",
         InvoiceField::LineItemDocumentReferenceId => "line_item_document_reference_id",
         InvoiceField::LineItemId => "line_item_id",
         InvoiceField::LineItemDescription => "line_item_description",
+        InvoiceField::LineItemSellerIdentifier => "line_item_seller_identifier",
+        InvoiceField::LineItemBuyerIdentifier => "line_item_buyer_identifier",
+        InvoiceField::LineItemStandardIdentifier => "line_item_standard_identifier",
         InvoiceField::LineItemUnitCode => "line_item_unit_code",
         InvoiceField::LineItemQuantity => "line_item_quantity",
         InvoiceField::LineItemUnitPrice => "line_item_unit_price",
+        InvoiceField::LineItemGrossPrice => "line_item_gross_price",
+        InvoiceField::LineItemPriceDiscount => "line_item_price_discount",
+        InvoiceField::LineItemPriceBaseQuantity => "line_item_price_base_quantity",
+        InvoiceField::LineItemPriceBaseQuantityUnitCode => {
+            "line_item_price_base_quantity_unit_code"
+        }
+        InvoiceField::LineItemAllowance => "line_item_allowance",
+        InvoiceField::LineItemCharge => "line_item_charge",
         InvoiceField::LineItemTotalAmount => "line_item_total_amount",
         InvoiceField::LineItemVatRate => "line_item_vat_rate",
         InvoiceField::LineItemVatAmount => "line_item_vat_amount",
+        InvoiceField::LineItemGrossAmount => "line_item_gross_amount",
         InvoiceField::InvoiceLevelDiscount => "invoice_level_discount",
         InvoiceField::InvoiceLevelCharge => "invoice_level_charge",
     }
@@ -345,8 +518,7 @@ mod tests {
         let report = ZatcaValidationReport {
             schema_version: 1,
             profile: "zatca-sdk-238-R3.4.8".to_owned(),
-            evaluated_at: chrono::DateTime::parse_from_rfc3339("2026-09-23T12:00:00+03:00")
-                .unwrap(),
+            evaluated_at: "2026-09-23T12:00:00+03:00".parse().unwrap(),
             stages,
         };
         let message = "خطأ\u{0}\n\"invalid numeric operand\"";
@@ -383,8 +555,7 @@ mod tests {
             report: Box::new(ZatcaValidationReport {
                 schema_version: 1,
                 profile: "zatca-sdk-238-R3.4.8".to_owned(),
-                evaluated_at: chrono::DateTime::parse_from_rfc3339("2026-09-23T12:00:00+03:00")
-                    .unwrap(),
+                evaluated_at: "2026-09-23T12:00:00+03:00".parse().unwrap(),
                 stages: Vec::new(),
             }),
         });

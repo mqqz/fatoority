@@ -38,7 +38,6 @@ builder.set_previous_invoice_hash("hash")
 builder.set_invoice_counter(1)
 builder.set_currency("SAR")
 builder.add_payment_means(PaymentMeans("10"))
-builder.set_vat_category(VatCategory.STANDARD)
 builder.set_seller(name="Seller", vat_id="399999999900003", country_code="SA", city="Riyadh",
                    street="King Fahd", building_number="1234", postal_code="12222")
 builder.add_line_item("Item", 3, "PCE", "0.3333", 15, VatCategory.STANDARD)

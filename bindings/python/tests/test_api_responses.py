@@ -1,18 +1,25 @@
 """Exercise the public Python API through the shared library and a loopback gateway."""
 import base64
-from datetime import timedelta
 from contextlib import contextmanager
+from datetime import timedelta
+from functools import partial
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
 from threading import Thread
 import time
 
+import fatoora
 import pytest
-from fatoora import (ClearanceMode, ClearanceStatus, InvoiceOutcome, MessageType, ProductionCsid,
+from fatoora import (ClearanceStatus, InvoiceOutcome, MessageType, ProductionCsid,
                      ReportingStatus, SignedInvoice, ValidationStatus, ZatcaClient)
 from fatoora.config import Config, Environment
 from fatoora.errors import ApiError, NetworkError, ParseError, UnauthorizedError
+
+
+class Gateway:
+    """The address of the running test gateway, for ``endpoint=``."""
+    endpoint = None
 
 
 @contextmanager
@@ -34,7 +41,7 @@ def gateway(monkeypatch, status, body, delay=0.0, headers=None):
     server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     thread = Thread(target=server.serve_forever, daemon=True)
     thread.start()
-    monkeypatch.setenv("FATOORA_ZATCA_BASE_URL", f"http://127.0.0.1:{server.server_port}")
+    monkeypatch.setattr(Gateway, "endpoint", f"http://127.0.0.1:{server.server_port}")
     try:
         yield
     finally:
@@ -43,14 +50,12 @@ def gateway(monkeypatch, status, body, delay=0.0, headers=None):
         thread.join()
 
 
-def report(clearance_options=None, **client_options):
+def report(**client_options):
     fixture = Path(__file__).resolve().parents[3] / "fatoora-core/tests/fixtures/invoices/sample-simplified-invoice.xml"
-    if clearance_options is None:
-        clearance_options = {"clearance": ClearanceMode.DISABLED}
     with SignedInvoice.from_xml(fixture.read_text()) as invoice, \
          ProductionCsid(Environment.NON_PRODUCTION, token="test-token", secret="test-secret") as credentials, \
-         ZatcaClient(Config(Environment.NON_PRODUCTION), **client_options) as client:
-        return client.report_simplified_invoice(invoice, credentials, accept_language="en", **clearance_options)
+         ZatcaClient(Config(Environment.NON_PRODUCTION), endpoint=Gateway.endpoint, **client_options) as client:
+        return client.report_simplified_invoice(invoice, credentials, accept_language="en")
 
 
 @pytest.mark.parametrize("status", [400, 401, 429, 503])
@@ -61,6 +66,8 @@ def test_http_error_details_survive_native_boundary(monkeypatch, status):
     details = caught.value.details
     assert details["http_status"] == status
     assert details["transient"] == (status >= 429)
+    # A rejection with HTTP 400 has the outcome of one with HTTP 200.
+    assert caught.value.outcome == (InvoiceOutcome.REJECTED if status == 400 else None)
     assert details["body"] == body
     assert details["response"]["futureField"] == "preserved"
     assert details["response"]["validationResults"]["errorMessages"][0]["code"] == "BR-KSA-37"
@@ -123,15 +130,6 @@ def test_response_statuses_are_string_enums(monkeypatch):
         assert response.validation_results.status is None
 
 
-@pytest.mark.parametrize("mode,header", [(ClearanceMode.DISABLED, "0"), (ClearanceMode.ENABLED, "1")])
-def test_clearance_mode_sets_the_header(monkeypatch, mode, header):
-    seen = {}
-    body = '{"validationResults":{"status":"PASS"},"reportingStatus":"REPORTED"}'
-    with gateway(monkeypatch, 200, body, headers=seen), report(clearance_options={"clearance": mode}):
-        pass
-    assert seen["clearance-status"] == header
-
-
 @pytest.mark.parametrize("value", [None, "", "%%%", "/w==", "AA=="])
 def test_cleared_invoice_missing_and_invalid(monkeypatch, value):
     body = json.dumps({"validationResults": {}, "reportingStatus": "REPORTED", "clearedInvoice": value})
@@ -183,6 +181,7 @@ def test_api_example_checks_acceptance_against_local_gateway(monkeypatch):
     body = '{"validationResults":{"status":"PASS"},"reportingStatus":"REPORTED"}'
     example = Path(__file__).resolve().parents[1] / "examples/api.py"
     with gateway(monkeypatch, 200, body):
+        monkeypatch.setattr(fatoora, "ZatcaClient", partial(ZatcaClient, endpoint=Gateway.endpoint))
         namespace = runpy.run_path(str(example), run_name="__main__")
         namespace["response"].close()
         namespace["client"].close()
@@ -200,12 +199,11 @@ def test_http_releases_gil_and_retains_locked_arguments():
     script = textwrap.dedent(r'''
         import base64
         import json
-        import os
         from pathlib import Path
         import sys
         from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
         from threading import Event, Thread
-        from fatoora import ClearanceMode, ProductionCsid, ZatcaClient, SignedInvoice
+        from fatoora import ProductionCsid, ZatcaClient, SignedInvoice
         from fatoora.config import Config, Environment
         from fatoora.errors import InvalidInputError
 
@@ -230,14 +228,13 @@ def test_http_releases_gil_and_retains_locked_arguments():
         server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         server_thread = Thread(target=server.serve_forever, daemon=True)
         server_thread.start()
-        os.environ["FATOORA_ZATCA_BASE_URL"] = f"http://127.0.0.1:{server.server_port}"
         xml = Path(sys.argv[1]).read_text()
         invoice = SignedInvoice.from_xml(xml)
         credentials = ProductionCsid(Environment.NON_PRODUCTION, token="test-token", secret="test-secret")
-        client = ZatcaClient(Config(Environment.NON_PRODUCTION))
+        client = ZatcaClient(Config(Environment.NON_PRODUCTION), endpoint=f"http://127.0.0.1:{server.server_port}")
         def request():
             try:
-                responses.append(client.report_simplified_invoice(invoice, credentials, clearance=ClearanceMode.DISABLED, accept_language="en"))
+                responses.append(client.report_simplified_invoice(invoice, credentials, accept_language="en"))
             except BaseException as exc:
                 failures.append(repr(exc))
         request_thread = Thread(target=request, daemon=True)
@@ -309,3 +306,76 @@ def test_generous_timeout_still_succeeds(monkeypatch):
     body = json.dumps({"validationResults": {"status": "PASS"}, "reportingStatus": "REPORTED"})
     with gateway(monkeypatch, 200, body), report(timeout=timedelta(seconds=30)) as response:
         assert response.outcome == InvoiceOutcome.ACCEPTED
+
+
+@contextmanager
+def raw_gateway(monkeypatch, *parts):
+    """A gateway that writes ``parts`` as they are, then closes the connection."""
+    class Handler(BaseHTTPRequestHandler):
+        def do_POST(self):
+            self.rfile.read(int(self.headers["Content-Length"]))
+            try:
+                for part in parts:
+                    self.wfile.write(part)
+            except ConnectionError:
+                pass  # The client stopped reading.
+            self.close_connection = True
+        do_PATCH = do_POST
+        def log_message(self, *args):
+            pass
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    monkeypatch.setattr(Gateway, "endpoint", f"http://127.0.0.1:{server.server_port}")
+    try:
+        yield
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join()
+
+
+CHUNK = b"400\r\n" + b"x" * 1024 + b"\r\n"
+OVERSIZED = {
+    "announced": (b"HTTP/1.1 200 OK\r\nContent-Length: 5000\r\n\r\n",),
+    "chunked": (b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n", *[CHUNK] * 1000),
+    "unannounced": (b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n", *[b"x" * 1024] * 1000),
+}
+
+
+@pytest.mark.parametrize("kind", OVERSIZED)
+def test_oversized_response_is_a_network_error(monkeypatch, kind):
+    with raw_gateway(monkeypatch, *OVERSIZED[kind]), pytest.raises(NetworkError) as caught:
+        report(max_response_bytes=2000)
+    assert caught.value.details == {"type": "api_response_too_large", "http_status": 200, "limit": 2000,
+                                    "transient": False, "unsent": False, "resend_to_confirm": True}
+
+
+def test_retired_endpoint_variable_is_an_error(monkeypatch):
+    # The library reads the environment of the process, so give it a process of its own.
+    import subprocess
+    import sys
+    script = """if True:
+        from fatoora import Config, Environment, InvalidInputError, ZatcaClient
+        config = Config(Environment.PRODUCTION)
+        try:
+            ZatcaClient(config)
+        except InvalidInputError as error:
+            assert error.details == {"type": "client_config", "reason": "endpoint_variable", "transient": False, "unsent": True,
+                                     "resend_to_confirm": False}
+        else:
+            raise AssertionError("the variable was ignored or followed")
+        ZatcaClient(config, endpoint="https://gateway.example").close()
+    """
+    monkeypatch.setenv("FATOORA_ZATCA_BASE_URL", "http://127.0.0.1:9")
+    subprocess.run([sys.executable, "-c", script], check=True, timeout=60)
+
+
+def test_proxy_receives_the_request(monkeypatch):
+    body = '{"validationResults":{"status":"PASS"},"reportingStatus":"REPORTED"}'
+    with gateway(monkeypatch, 200, body):
+        proxy = Gateway.endpoint
+        monkeypatch.setattr(Gateway, "endpoint", "http://gateway.invalid")
+        report(proxy=proxy).close()
+        with pytest.raises(NetworkError):
+            report(proxy=False)

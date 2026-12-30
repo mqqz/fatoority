@@ -16,6 +16,7 @@
 #include "Adjustment.hpp"
 #include "AllowanceCharge.hpp"
 #include "BindingError.hpp"
+#include "ChainPosition.hpp"
 #include "FinalizedInvoice.hpp"
 #include "InvoiceLineItem.hpp"
 #include "InvoiceSubType.hpp"
@@ -111,6 +112,9 @@ namespace capi {
 
     typedef struct fatoora_InvoiceBuilder_set_invoice_counter_result {union { fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_InvoiceBuilder_set_invoice_counter_result;
     fatoora_InvoiceBuilder_set_invoice_counter_result fatoora_InvoiceBuilder_set_invoice_counter(fatoora::capi::InvoiceBuilder* self, uint64_t value);
+
+    typedef struct fatoora_InvoiceBuilder_set_chain_position_result {union { fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_InvoiceBuilder_set_chain_position_result;
+    fatoora_InvoiceBuilder_set_chain_position_result fatoora_InvoiceBuilder_set_chain_position(fatoora::capi::InvoiceBuilder* self, const fatoora::capi::ChainPosition* value);
 
     typedef struct fatoora_InvoiceBuilder_set_vat_category_result {union { fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_InvoiceBuilder_set_vat_category_result;
     fatoora_InvoiceBuilder_set_vat_category_result fatoora_InvoiceBuilder_set_vat_category(fatoora::capi::InvoiceBuilder* self, fatoora::capi::VatCategory value);
@@ -317,6 +321,12 @@ inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> 
 inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> fatoora::InvoiceBuilder::set_invoice_counter(uint64_t value) {
     auto result = fatoora::capi::fatoora_InvoiceBuilder_set_invoice_counter(this->AsFFI(),
         value);
+    return result.is_ok ? diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::monostate>()) : diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
+}
+
+inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> fatoora::InvoiceBuilder::set_chain_position(const fatoora::ChainPosition& value) {
+    auto result = fatoora::capi::fatoora_InvoiceBuilder_set_chain_position(this->AsFFI(),
+        value.AsFFI());
     return result.is_ok ? diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::monostate>()) : diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
 }
 

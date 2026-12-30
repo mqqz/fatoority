@@ -1,6 +1,7 @@
 #include "diplomat_nanobind_common.hpp"
 
 
+#include "HttpResponse.hpp"
 #include "InvoiceRequest.hpp"
 
 namespace _native {
@@ -14,8 +15,11 @@ void add_InvoiceRequest_binding(nb::module_ mod) {
     opaque
         .def("body", std::move(maybe_op_unwrap(&_native::InvoiceRequest::body)))
         .def("decode", std::move(maybe_op_unwrap(&_native::InvoiceRequest::decode)), "status"_a, "body"_a)
+        .def("decode_response", std::move(maybe_op_unwrap(&_native::InvoiceRequest::decode_response)), "response"_a, "Decode a response from `ZatcaClient.send`. A body that is not complete is a network\nerror, unless the status says enough.")
+        .def("endpoint", std::move(maybe_op_unwrap(&_native::InvoiceRequest::endpoint)), "For `ZatcaClient::ensure_endpoint`.")
         .def("headers_json", std::move(maybe_op_unwrap(&_native::InvoiceRequest::headers_json)))
         .def("method", std::move(maybe_op_unwrap(&_native::InvoiceRequest::method)))
+        .def("operation", std::move(maybe_op_unwrap(&_native::InvoiceRequest::operation)), "The operation of this request. Store it with the response to decode that later\nwith `ValidationResponse`.")
         .def("url", std::move(maybe_op_unwrap(&_native::InvoiceRequest::url)));
 }
 

@@ -1,0 +1,8 @@
+{
+  "head": "a57c289ef734ef9e192c8d61cfddc9c47b7dff4a",
+  "platform": "Linux-6.18.67_1-x86_64-with-glibc2.41",
+  "dotnet_sdk": "8.0.428",
+  "rustc": "rustc 1.101.0 (4fe83d837 2026-12-22)",
+  "official_dll_sha256": "4419d25ae6154ab73bbc34d7915821be5bd991d977d0f8cc629641e80382fc95",
+  "native_sha256": "a86664f9a8bc7c5fdcec95a2cae4cbca97c6998d526bade12b5265e119300d27"
+}

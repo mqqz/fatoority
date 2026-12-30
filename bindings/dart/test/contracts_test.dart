@@ -40,6 +40,21 @@ Matcher throwsUsed(String type, String how) => throwsA(
   ),
 );
 
+Future<void> _checkBeforeIssuing(
+  String xml,
+  int previousCounter,
+  String previousHash,
+) => Isolate.run(() {
+  final invoice = SignedInvoice.fromXml(xml);
+  final position = ChainPosition.after(previousCounter, previousHash);
+  invoice.validateForIssuance(position).dispose();
+  invoice.dispose();
+});
+
+/// An answer that the application stored: its status and its whole body.
+ZatcaHttpResponse answered(int status, List<int> body) =>
+    ZatcaHttpResponse(status: status, headers: const {}, body: body);
+
 void main() {
   group('text', () {
     test('keeps Arabic, empty and missing values apart', () {
@@ -69,6 +84,38 @@ void main() {
         throwsNative<InvalidInputException>('NUL'),
       );
     });
+  });
+
+  test('a response and its exception agree on sending the invoice again', () {
+    const unclear = '{"validationResults":{}}';
+    for (final (operation, status, body, expected) in [
+      (
+        InvoiceOperation.reporting,
+        200,
+        '{"validationResults":{"status":"PASS"},"reportingStatus":"REPORTED"}',
+        false,
+      ),
+      (InvoiceOperation.reporting, 200, unclear, true),
+      (InvoiceOperation.clearance, 200, unclear, true),
+      (InvoiceOperation.compliance, 200, unclear, false),
+      (InvoiceOperation.reporting, 200, '<html>', true),
+      (InvoiceOperation.reporting, 503, '', true),
+      (InvoiceOperation.reporting, 400, '', false),
+      (InvoiceOperation.standardReporting, 409, '', false),
+    ]) {
+      final reason = '$operation $status $body';
+      try {
+        final response = ValidationResponse.decodeResponse(
+          operation,
+          answered(status, utf8.encode(body)),
+        );
+        expect(response.shouldResendToConfirm, expected, reason: reason);
+        response.ensureAccepted();
+        expect(expected, isFalse, reason: reason);
+      } on FatooraException catch (error) {
+        expect(error.shouldResendToConfirm, expected, reason: reason);
+      }
+    }
   });
 
   group('errors', () {
@@ -113,6 +160,8 @@ void main() {
       expect(item.unitPrice, d('10.5'));
       expect(item.totalAmount, d('21'));
       expect(item.vatAmount, d('3.15'));
+      // Issue 201: the amount with VAT, as the XML states it.
+      expect(item.grossAmount, d('24.15'));
       expect(item.hasVatRate, isTrue);
       const precise = '1234.567890123456789';
       expect(lineItem(quantity: precise).quantity.toString(), precise);
@@ -190,7 +239,7 @@ void main() {
           )
           ..setId('INV-1')
           ..setUuid('8e6000cf-1a98-4174-b3e7-b5d5954bc10d')
-          // Riyadh wall-clock time; stored in UTC.
+          // Written in Riyadh time, whatever the offset of the value.
           ..setIssueDateTime(DateTime.parse('2024-03-01T02:30:15.999+03:00'))
           ..setCurrency('SAR')
           ..setPreviousInvoiceHash(previousInvoiceHash)
@@ -204,7 +253,6 @@ void main() {
             otherId: '1010010000',
             scheme: 'CRN',
           )
-          ..setVatCategory(VatCategory.standard)
           ..addNote('First', language: 'en')
           ..addNote('ثانية', language: 'ar')
           ..addItem(lineItem())
@@ -214,6 +262,187 @@ void main() {
             d('15'),
           );
 
+    test('prepayment lines are added up and a given total is checked', () {
+      final original = OriginalInvoiceRef(
+        'PRE-1001',
+        issueDate: '2026-10-25',
+        issueTime: '09:00:00',
+      );
+      VatBreakdown paid(VatCategory category, String rate, String tax) =>
+          VatBreakdown(
+            category: category,
+            rate: d(rate),
+            taxableAmount: d('5'),
+            taxAmount: d(tax),
+          );
+      final standard = paid(VatCategory.standard, '15', '0.75');
+      final mixed = InvoiceLineItem.prepayment(
+        'First advance',
+        original,
+        standard,
+      ).withTaxSubtotal(paid(VatCategory.zero, '0', '0'));
+      final second = InvoiceLineItem.prepayment(
+        'Second advance',
+        original,
+        standard,
+      );
+      expect(second.documentReferences.single.documentTypeCode, '386');
+      InvoiceBuilder invoice() => builder()
+        ..addItem(mixed)
+        ..addItem(second);
+      final totals = invoice().build().totals;
+      expect(totals.prepaidAmount, d('16.5'));
+      expect(totals.payableAmount, totals.taxInclusive - d('16.5'));
+      final stated = invoice()..setPrepaidAmount(d('16.5'));
+      expect(stated.build().totals.payableAmount, totals.payableAmount);
+      for (final wrong in ['0', '16.49']) {
+        expect(
+          (invoice()..setPrepaidAmount(d(wrong))).build,
+          throwsNative<ValidationException>('PrepaidAmount'),
+        );
+      }
+    });
+
+    test('a chain position holds the counter and the previous hash', () {
+      final signer = InvoiceSigner.fromDer(
+        certDer: certificateDer,
+        keyDer: privateKeyDer,
+      );
+      final signed = SignedInvoice.fromXml(signer.signXml(standardXml));
+      final counter = signed.data.invoiceCounter;
+      final first = ChainPosition.first();
+      expect(first.invoiceCounter, 1);
+      expect(first.previousInvoiceHash, signed.data.previousInvoiceHash);
+      final next = ChainPosition.afterInvoice(signed);
+      expect(next.invoiceCounter, counter + 1);
+      expect(next.previousInvoiceHash, signed.invoiceHash);
+      final stored = ChainPosition.after(counter, signed.invoiceHash);
+      expect(stored.invoiceCounter, next.invoiceCounter);
+      expect(
+        () => signed.ensureChainPosition(first),
+        throwsNative<ValidationException>('InvoiceCounter'),
+      );
+      expect(
+        () => ChainPosition.after(0, signed.invoiceHash),
+        throwsNative<ValidationException>(),
+      );
+      expect(
+        () => ChainPosition.after(1, first.previousInvoiceHash),
+        throwsNative<ValidationException>(),
+      );
+      expect(
+        () => ChainPosition.after(-1, signed.invoiceHash),
+        throwsRangeError,
+      );
+      final beyondDart = ChainPosition.after(
+        0x7FFFFFFFFFFFFFFF,
+        signed.invoiceHash,
+      );
+      expect(() => beyondDart.invoiceCounter, throwsStateError);
+
+      final other = builder()..setChainPosition(next);
+      expect(other.build, throwsNative<ValidationException>('Mismatch'));
+      final same =
+          (builder()
+                ..setInvoiceCounter(next.invoiceCounter)
+                ..setPreviousInvoiceHash(next.previousInvoiceHash)
+                ..setChainPosition(next))
+              .build();
+      same.ensureChainPosition(next);
+      same.dispose();
+      signed.dispose();
+      signer.dispose();
+    });
+
+    test('validation for issuance gives evidence or every finding', () async {
+      final signed = SignedInvoice.fromXml(issuedXml);
+      final first = ChainPosition.first();
+      final time = DateTime.utc(2026, 9, 23, 9);
+      final validated = signed.validateForIssuance(first, evaluatedAt: time);
+      final invoice = validated.invoice();
+      expect(invoice.xml, issuedXml);
+      final report = validated.report;
+      expect(report.outcome, IssuanceOutcome.passed);
+      expect(report.profileReport.isValid, isTrue);
+      expect(report.profileReport.evaluatedAt, time);
+      expect(report.toJson()['outcome'], 'passed');
+      expect(report.toJson()['profile_report'], report.profileReport.toJson());
+      // The certificate ends half a second before.
+      expect(
+        () => signed.validateForIssuance(
+          first,
+          evaluatedAt: DateTime.utc(2029, 1, 9, 9, 19, 30, 500),
+        ),
+        throwsA(isA<IssuanceValidationException>()),
+      );
+      expect(validated.warnings, isNotEmpty);
+      expect(validated.warnings.map((warning) => warning.severity).toSet(), {
+        Severity.warning,
+      });
+      validated.dispose();
+      invoice.dispose();
+      final now = signed.validateForIssuance(first);
+      expect(
+        now.report.profileReport.evaluatedAt.difference(DateTime.now()).abs(),
+        lessThan(const Duration(minutes: 1)),
+      );
+      now.dispose();
+
+      final next = ChainPosition.afterInvoice(signed);
+      final refused = throwsA(
+        isA<IssuanceValidationException>()
+            .having((e) => e, 'base class', isA<ValidationException>())
+            .having((e) => '$e', 'text', startsWith('IssuanceValidation'))
+            .having((e) => e.details['type'], 'type', 'issuance_validation')
+            .having(
+              (e) => e.report.outcome,
+              'outcome',
+              IssuanceOutcome.rejected,
+            )
+            .having((e) => e.report.toJson()['outcome'], 'stored', 'rejected')
+            .having(
+              (e) => (e.details['report'] as Map)['outcome'],
+              'outcome in the details',
+              'rejected',
+            )
+            .having(
+              (e) => e.report.additionalFindings.map((f) => f.code),
+              'additional findings',
+              ['ICV_MISMATCH'],
+            )
+            .having(
+              (e) => [
+                for (final finding in e.findings)
+                  if (finding.severity == Severity.error) finding.code,
+              ],
+              'errors',
+              ['PIH_MISMATCH', 'ICV_MISMATCH'],
+            ),
+      );
+      expect(
+        () => signed.validateForIssuance(next, evaluatedAt: time),
+        refused,
+      );
+      // As the documentation shows it for a user interface.
+      await expectLater(
+        _checkBeforeIssuing(signed.xml, 1, signed.invoiceHash),
+        refused,
+      );
+      signed.dispose();
+      expect(() => signed.validateForIssuance(first), throwsStateError);
+    });
+
+    test('issued after midnight in Riyadh is not in the future', () {
+      final xml = builder().build().xml;
+      bool future(DateTime evaluatedAt) =>
+          Xml.validateZatca(xml, evaluatedAt: evaluatedAt).stages
+              .expand((stage) => stage.findings)
+              .any((finding) => finding.code == 'BR-KSA-04');
+      // The invoice is from 02:30 on 1 March in Riyadh.
+      expect(future(DateTime.utc(2024, 2, 29, 23, 31)), isFalse);
+      expect(future(DateTime.utc(2024, 2, 29, 20, 59)), isTrue);
+    });
+
     test('builds and reads back as plain data', () {
       final invoice = builder().build();
       final data = invoice.data;
@@ -221,7 +450,8 @@ void main() {
       invoice.dispose();
       expect(data.id, 'INV-1');
       expect(data.issueDateTime, DateTime.utc(2024, 2, 29, 23, 30, 15));
-      expect(data.issueDate, '2024-02-29');
+      expect(data.issueDate, '2024-03-01');
+      expect(data.issueTime, '02:30:15');
       expect(data.invoiceCounter, 7);
       expect(data.flags, {InvoiceFlag.thirdParty, InvoiceFlag.selfBilled});
       expect(data.seller.name, 'Seller');
@@ -331,7 +561,6 @@ void main() {
         ..setCurrency(data.currency)
         ..setPreviousInvoiceHash(data.previousInvoiceHash)
         ..setInvoiceCounter(data.invoiceCounter)
-        ..setVatCategory(data.vatCategory)
         ..setSeller(
           name: data.seller.name,
           vatId: data.seller.vatId!,
@@ -349,17 +578,72 @@ void main() {
   });
 
   group('signing', () {
+    test('signing at a time uses that time', () {
+      // Issue 164: the caller gives the time, so two signings are the same.
+      final signer = newSigner();
+      final at = DateTime.utc(2026, 12, 23, 9);
+      final signed = signer.signXmlAt(invoiceXml, at);
+      expect(signed, contains('2026-12-23T09:00:00'));
+      expect(signer.signXmlAt(invoiceXml, at.toLocal()), signed);
+      expect(
+        signer.signXmlAt(invoiceXml, at.add(const Duration(seconds: 1))),
+        isNot(signed),
+      );
+      final invoice = FinalizedInvoice.fromXml(invoiceXml);
+      final certificate = signer.certificate();
+      final prehash = invoice.beginSigningAt(certificate, at).prehash;
+      expect(Xml.beginSigningAt(invoice.xml, certificate, at).prehash, prehash);
+      expect(signer.signAt(invoice, at).signingTime, '2026-12-23T09:00:00');
+      // It used up the invoice, like sign.
+      expect(() => signer.signAt(invoice, at), throwsStateError);
+      // The invoice states whole seconds, but the certificate is checked at the exact time.
+      expect(
+        signer.signXmlAt(
+          invoiceXml,
+          at.add(const Duration(microseconds: 999999)),
+        ),
+        signed,
+      );
+      final end = DateTime.utc(2029, 1, 9, 9, 19, 30);
+      final late = end.add(const Duration(microseconds: 1));
+      expect(
+        signer.signXmlAt(invoiceXml, end),
+        contains('2029-01-09T09:19:30'),
+      );
+      for (final sign in [
+        () => signer.signXmlAt(invoiceXml, late),
+        () => signer.signAt(FinalizedInvoice.fromXml(invoiceXml), late),
+        () => FinalizedInvoice.fromXml(
+          invoiceXml,
+        ).beginSigningAt(certificate, late),
+        () => Xml.beginSigningAt(invoiceXml, certificate, late),
+      ]) {
+        expect(sign, throwsA(isA<InvalidInputException>()));
+      }
+      // The certificate is not valid then.
+      expect(
+        () => signer.signXmlAt(invoiceXml, DateTime.utc(1999)),
+        throwsA(isA<FatooraException>()),
+      );
+    });
+
     test('a signed invoice cannot be signed again', () {
       final invoice = FinalizedInvoice.fromXml(invoiceXml);
       final signer = newSigner();
       final released = newSigner()..dispose();
       // The signer failed before it used the invoice.
       expect(() => released.sign(invoice), throwsStateError);
+      final before = DateTime.now().toUtc();
       final signed = signer.sign(invoice);
-      expect(signed.hash, signed.signedHash);
+      expect(signed.computeInvoiceHash(), signed.invoiceHash);
       // The XML states 12:30 without a time zone, which means Saudi time.
-      expect(signed.signingTime, '2024-01-01T12:30:00');
       expect(signed.data.issueDateTime, DateTime.utc(2024, 1, 1, 9, 30));
+      // The time of signing in UTC, and not the issue time.
+      final signingTime = DateTime.parse('${signed.signingTime}Z');
+      expect(
+        signingTime.difference(before).abs(),
+        lessThan(const Duration(minutes: 5)),
+      );
       expect(
         signed.serialNumber,
         Certificate.fromDer(certificateDer).serialNumber,
@@ -372,9 +656,61 @@ void main() {
       invoice.dispose();
     });
 
+    test('the submission JSON restores the exact invoice', () {
+      final stored = jsonDecode(storedSubmission) as Map<String, dynamic>;
+      final signed = SignedInvoice.fromSubmissionJson(storedSubmission);
+      expect(
+        signed.xml,
+        utf8.decode(base64Decode(stored['invoice'] as String)),
+      );
+      expect(signed.invoiceHash, stored['invoiceHash']);
+      final json = signed.toSubmissionJson();
+      expect(jsonDecode(json), stored);
+      expect(SignedInvoice.fromXml(signed.xml).toSubmissionJson(), json);
+      expect(
+        () => SignedInvoice.fromSubmissionJson(
+          jsonEncode({...stored, 'uuid': 'other'}),
+        ),
+        throwsA(
+          isA<InvalidInputException>().having((e) => e.details, 'details', {
+            'type': 'submission_json',
+            'reason': 'uuid_mismatch',
+          }),
+        ),
+      );
+    });
+
+    test('stored and computed invoice hashes agree', () {
+      final unsignedHash = Xml.computeInvoiceHash(invoiceXml);
+      final finalized = FinalizedInvoice.fromXml(invoiceXml);
+      expect(
+        finalized.computeInvoiceHash(),
+        Xml.computeInvoiceHash(finalized.xml),
+      );
+      finalized.dispose();
+      final xml = newSigner().signXml(invoiceXml);
+      final signed = SignedInvoice.fromXml(xml);
+      // Signing does not change the hash.
+      expect(signed.invoiceHash, unsignedHash);
+      expect(signed.computeInvoiceHash(), unsignedHash);
+      expect(Xml.computeInvoiceHash(xml), unsignedHash);
+      // Computing does not verify the stored hash; reading does.
+      final changed = xml.replaceAll(signed.data.id, 'CHANGED');
+      expect(Xml.computeInvoiceHash(changed), isNot(unsignedHash));
+      expect(
+        () => SignedInvoice.fromXml(changed),
+        throwsA(isA<FatooraException>()),
+      );
+      // The former names keep working. Dart 3.10 also reports them here.
+      // ignore: deprecated_member_use_from_same_package
+      expect([signed.hash, signed.signedHash], [unsignedHash, unsignedHash]);
+      // ignore: deprecated_member_use_from_same_package
+      expect(Xml.hash(xml), unsignedHash);
+    });
+
     test('matches the official SDK hash', () {
       expect(
-        Xml.hash(invoiceXml),
+        Xml.computeInvoiceHash(invoiceXml),
         'aqY8frWKpauDQqXCsdne5hYwMQCo1DUUNKLfSAtT2mg=',
       );
     });
@@ -404,9 +740,14 @@ void main() {
       // The pending signatures own everything they need.
       invoice.dispose();
       certificate.dispose();
-      expect(pending.finishDer(signature).xml, software.xml);
+      // Two signings differ only in the time. The QR code has the hash,
+      // signature and key.
+      expect(pending.finishDer(signature).qrCode, software.qrCode);
       expect(pendingXml.prehash, pending.prehash);
-      expect(pendingXml.finishDer(signature), software.xml);
+      expect(
+        SignedInvoice.fromXml(pendingXml.finishDer(signature)).qrCode,
+        software.qrCode,
+      );
       expect(
         () => pendingXml.finishDer(signature),
         throwsUsed('PendingXmlSignature', 'finished'),
@@ -415,6 +756,56 @@ void main() {
       pending.dispose();
       expect(prehash, hasLength(32));
       expect(prehash, pendingXml.prehash);
+    });
+
+    test('credentials give the certificate of their token', () {
+      const environment = Environment.nonProduction;
+      for (final certificate in [
+        ComplianceCsid(
+          environment: environment,
+          binarySecurityToken: securityToken,
+          secret: 'secret',
+        ).certificate(),
+        ProductionCsid(
+          environment: environment,
+          binarySecurityToken: securityToken,
+          secret: 'secret',
+        ).certificate(),
+        Certificate.fromBinarySecurityToken(securityToken),
+      ]) {
+        expect(certificate.toDer(), certificateDer);
+      }
+      expect(
+        ProductionCsid(
+          environment: environment,
+          binarySecurityToken: 'opaque',
+          secret: 'secret',
+        ).certificate,
+        throwsA(
+          isA<InvalidInputException>()
+              .having((e) => e.details['reason'], 'reason', 'invalid_base64')
+              .having((e) => e.message, 'message', isNot(contains('opaque'))),
+        ),
+      );
+    });
+
+    test('a certificate gives a public key that outlives it', () {
+      final certificate = Certificate.fromDer(certificateDer);
+      final key = certificate.publicKey();
+      certificate.dispose();
+      expect(key.toSec1(), uncompressedPublicKey());
+      for (final readBack in [
+        PublicKey.fromSpkiDer(key.toSpkiDer()),
+        PublicKey.fromSpkiPem(key.toSpkiPem()),
+        PublicKey.fromSec1(key.toSec1()),
+      ]) {
+        expect(readBack.toSpkiDer(), key.toSpkiDer());
+      }
+      expect(signedInvoice().publicKey, base64.encode(key.toSpkiDer()));
+      expect(
+        Certificate.fromPem(p256CertificatePem).publicKey,
+        throwsNative<InvalidInputException>('secp256k1'),
+      );
     });
 
     test('a failed finish consumes the pending signature', () {
@@ -438,7 +829,33 @@ void main() {
         Environment.nonProduction,
       );
       expect(Csr.fromDer(csr.toDer()).subject, csr.subject);
+      expect(Csr.fromPem(csr.toPem()).toDer(), csr.toDer());
+      expect(
+        () => Csr.fromPem('no PEM'),
+        throwsNative<InvalidInputException>(),
+      );
       expect(csr.toPem(), contains('CERTIFICATE REQUEST'));
+      // A saved request and a saved key show that they belong together.
+      final key = SigningKey.generate();
+      final request = properties.build(key, Environment.nonProduction);
+      final saved = Csr.fromPem(request.toPem());
+      saved.verify();
+      expect(
+        saved.publicKey().toSpkiDer(),
+        SigningKey.fromPem(key.toPem()).publicKey().toSpkiDer(),
+      );
+      expect(
+        saved.publicKey().toSpkiDer(),
+        isNot(SigningKey.generate().publicKey().toSpkiDer()),
+      );
+      // One changed letter of the organization: it is read, and does not verify.
+      final der = request.toDer();
+      final at = latin1.decode(der).indexOf('Maximum');
+      expect(at, greaterThan(0));
+      der[at + 1] = 'i'.codeUnitAt(0);
+      final changed = Csr.fromDer(der);
+      expect(changed.publicKey().toSpkiDer(), key.publicKey().toSpkiDer());
+      expect(changed.verify, throwsNative<InvalidInputException>());
       expect(csr.extensionValuesDer, isNotEmpty);
       final pending = properties.beginSigning(
         PublicKey.fromSec1(uncompressedPublicKey()),
@@ -590,8 +1007,8 @@ void main() {
       }
     }
 
-    // The resident size covers the whole process, and other test files run in it
-    // at the same time. Their work moves a batch or two; a leak grows them all.
+    // The resident size covers the whole process, so dart_test.yaml runs the test
+    // files one at a time. Collections move a batch or two; a leak grows them all.
     work(500);
     final growth = <double>[];
     for (var batch = 0; batch < 5; batch++) {

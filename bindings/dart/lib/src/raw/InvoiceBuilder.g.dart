@@ -43,7 +43,10 @@ final class InvoiceBuilder implements ffi.Finalizable {
 
   static final _finalizer = ffi.NativeFinalizer(ffi.Native.addressOf(_internal_fatoora_InvoiceBuilder_destroy));
 
+  /// Add another identifier to the seller that is set.
   ///
+  /// It belongs to that seller: setting the seller again replaces it too.
+  /// Fails if no seller is set yet.
   ///
   /// Throws [BindingError] on failure.
   void addSellerIdentifier(String value, [String? scheme]) {
@@ -55,7 +58,10 @@ final class InvoiceBuilder implements ffi.Finalizable {
     }
   }
 
+  /// Add another identifier to the buyer that is set.
   ///
+  /// It belongs to that buyer: setting the buyer again replaces it too.
+  /// Fails if no buyer is set yet.
   ///
   /// Throws [BindingError] on failure.
   void addBuyerIdentifier(String value, [String? scheme]) {
@@ -148,7 +154,12 @@ final class InvoiceBuilder implements ffi.Finalizable {
     return InvoiceBuilder._fromFfi(result.union.ok, []);
   }
 
-  ///
+  /// Sets the reason for a credit or debit note: the first note of every payment means,
+  /// as ZATCA wants a note on each one (BR-KSA-17). In other invoices it only goes on the
+  /// first payment means. The payment means can be added before or after this call, and
+  /// their own notes follow. If a payment means already starts with the same text, it is
+  /// not repeated there. Replaces the note of an earlier call and the reason given to the
+  /// constructor, but no note of a payment means.
   ///
   /// Throws [BindingError] on failure.
   void setPaymentInstruction(String instruction) {
@@ -160,7 +171,9 @@ final class InvoiceBuilder implements ffi.Finalizable {
     }
   }
 
-  ///
+  /// Sets the prepaid amount, which reduces the amount to pay. Not needed with prepayment
+  /// lines: building adds up what they state. An amount that is set, also zero, must be
+  /// equal to that sum.
   ///
   /// Throws [BindingError] on failure.
   void setPrepaidAmount(String amount) {
@@ -311,7 +324,10 @@ final class InvoiceBuilder implements ffi.Finalizable {
     }
   }
 
-  ///
+  /// Sets the issue time: `YYYY-MM-DDTHH:MM:SS` in Riyadh time, or with a final `Z` in
+  /// UTC. The invoice states the same clock. Between 00:00 and 03:00 in Riyadh, the UTC
+  /// date is the day before, which can be in another tax period. Riyadh time can also end
+  /// with `+03:00`; another offset is an error.
   ///
   /// Throws [BindingError] on failure.
   void setIssueDatetime(String value) {
@@ -335,7 +351,8 @@ final class InvoiceBuilder implements ffi.Finalizable {
     }
   }
 
-  ///
+  /// Sets the hash of the invoice issued before this one, in Base64. It is not a checksum
+  /// of the previous XML file, and the builder does not check it.
   ///
   /// Throws [BindingError] on failure.
   void setPreviousInvoiceHash(String value) {
@@ -357,7 +374,19 @@ final class InvoiceBuilder implements ffi.Finalizable {
     }
   }
 
+  /// Set the invoice counter and the previous invoice hash together.
   ///
+  /// Building fails if either was also set on its own to another value.
+  ///
+  /// Throws [BindingError] on failure.
+  void setChainPosition(ChainPosition value) {
+    final result = _fatoora_InvoiceBuilder_set_chain_position(_ffi, value._ffi);
+    if (!result.isOk) {
+      throw BindingError._fromFfi(result.union.err, []);
+    }
+  }
+
+  /// Does nothing: every line has its own VAT category.
   ///
   /// Throws [BindingError] on failure.
   void setVatCategory(VatCategory value) {
@@ -593,6 +622,12 @@ external _ResultVoidOpaque _fatoora_InvoiceBuilder_set_previous_invoice_hash(ffi
 @ffi.Native<_ResultVoidOpaque Function(ffi.Pointer<ffi.Opaque>, ffi.Uint64)>(isLeaf: false, symbol: 'fatoora_InvoiceBuilder_set_invoice_counter')
 // ignore: non_constant_identifier_names
 external _ResultVoidOpaque _fatoora_InvoiceBuilder_set_invoice_counter(ffi.Pointer<ffi.Opaque> self, int value);
+
+// ignore: experimental_member_use
+@meta.RecordUse()
+@ffi.Native<_ResultVoidOpaque Function(ffi.Pointer<ffi.Opaque>, ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_InvoiceBuilder_set_chain_position')
+// ignore: non_constant_identifier_names
+external _ResultVoidOpaque _fatoora_InvoiceBuilder_set_chain_position(ffi.Pointer<ffi.Opaque> self, ffi.Pointer<ffi.Opaque> value);
 
 // ignore: experimental_member_use
 @meta.RecordUse()

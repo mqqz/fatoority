@@ -28,7 +28,7 @@ String runProof({
 
   try {
     _check(
-      timed('hash', () => Xml.hash(invoiceXml)) ==
+      timed('hash', () => Xml.computeInvoiceHash(invoiceXml)) ==
           'aqY8frWKpauDQqXCsdne5hYwMQCo1DUUNKLfSAtT2mg=',
       'invoice hash matches the official SDK',
     );
@@ -45,15 +45,17 @@ String runProof({
       certDer: certificateDer,
       keyDer: privateKeyDer,
     );
+    // The XML states the second of signing, so both signatures use the same time.
+    final signingTime = DateTime.utc(2026, 12, 23, 9);
     final signed = timed(
       'sign',
-      () => signer.sign(FinalizedInvoice.fromXml(invoiceXml)),
+      () => signer.signAt(FinalizedInvoice.fromXml(invoiceXml), signingTime),
     );
     _check(signed.qrCode.isNotEmpty, 'QR code');
 
     final pending = FinalizedInvoice.fromXml(
       invoiceXml,
-    ).beginSigning(Certificate.fromDer(certificateDer));
+    ).beginSigningAt(Certificate.fromDer(certificateDer), signingTime);
     _check(pending.prehash.length == 32, 'prehash length');
     final external = pending.finishDer(base64.decode(signed.signature));
     _check(external.xml == signed.xml, 'external signing matches software');

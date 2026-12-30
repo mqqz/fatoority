@@ -9,6 +9,12 @@ namespace Fatoora.Raw;
 internal partial struct Adjustment
 {
 
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_Adjustment_to_json", CallingConvention = CallingConvention.Cdecl)]
+    internal static unsafe extern DiplomatResultVoidBindingError ToJson(Adjustment* handle, DiplomatWrite* writeable);
+
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_Adjustment_from_json", CallingConvention = CallingConvention.Cdecl)]
+    internal static unsafe extern DiplomatResultAdjustmentBindingError FromJson(DiplomatSliceU8 json);
+
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_Adjustment_amount", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatResultAdjustmentBindingError Amount(DiplomatSliceU8 value);
 

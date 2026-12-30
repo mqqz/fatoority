@@ -499,6 +499,7 @@ public partial class LineItemBuilder: IDisposable
     /// <exception cref="FatooraException"></exception>
     public void SetVatCategory(VatCategory value)
     {
+        if (!Enum.IsDefined(value)) throw new ArgumentOutOfRangeException(nameof(value));
         unsafe
         {
             BorrowLease<Raw.LineItemBuilder>? selfLease = null;
@@ -546,6 +547,18 @@ public partial class LineItemBuilder: IDisposable
         }
     }
 
+    /// <summary>
+    /// Like the other <c>SetExemption</c>, for a copy of <see cref="TaxExemption"/>,
+    /// such as an item of a list.
+    /// </summary>
+    /// <exception cref="FatooraException"></exception>
+    public void SetExemption(TaxExemptionData value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        using var valueObject = value.ToNative();
+        SetExemption(valueObject);
+    }
+
     /// <exception cref="FatooraException"></exception>
     public void AddAllowance(Adjustment value)
     {
@@ -571,6 +584,18 @@ public partial class LineItemBuilder: IDisposable
                 valueLease?.Release();
             }
         }
+    }
+
+    /// <summary>
+    /// Like the other <c>AddAllowance</c>, for a copy of <see cref="Adjustment"/>,
+    /// such as an item of a list.
+    /// </summary>
+    /// <exception cref="FatooraException"></exception>
+    public void AddAllowance(AdjustmentData value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        using var valueObject = value.ToNative();
+        AddAllowance(valueObject);
     }
 
     /// <exception cref="FatooraException"></exception>
@@ -600,6 +625,18 @@ public partial class LineItemBuilder: IDisposable
         }
     }
 
+    /// <summary>
+    /// Like the other <c>AddCharge</c>, for a copy of <see cref="Adjustment"/>,
+    /// such as an item of a list.
+    /// </summary>
+    /// <exception cref="FatooraException"></exception>
+    public void AddCharge(AdjustmentData value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        using var valueObject = value.ToNative();
+        AddCharge(valueObject);
+    }
+
     /// <exception cref="FatooraException"></exception>
     public void AddDocumentReference(OriginalInvoiceRef value)
     {
@@ -625,6 +662,18 @@ public partial class LineItemBuilder: IDisposable
                 valueLease?.Release();
             }
         }
+    }
+
+    /// <summary>
+    /// Like the other <c>AddDocumentReference</c>, for a copy of <see cref="OriginalInvoiceRef"/>,
+    /// such as an item of a list.
+    /// </summary>
+    /// <exception cref="FatooraException"></exception>
+    public void AddDocumentReference(OriginalInvoiceRefData value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        using var valueObject = value.ToNative();
+        AddDocumentReference(valueObject);
     }
 
     /// <exception cref="FatooraException"></exception>
@@ -654,8 +703,20 @@ public partial class LineItemBuilder: IDisposable
         }
     }
 
+    /// <summary>
+    /// Like the other <c>AddTaxSubtotal</c>, for a copy of <see cref="VatBreakdown"/>,
+    /// such as an item of a list.
+    /// </summary>
     /// <exception cref="FatooraException"></exception>
-    public void SetItemSellerIdentifier(string value, string? scheme)
+    public void AddTaxSubtotal(VatBreakdownData value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        using var valueObject = value.ToNative();
+        AddTaxSubtotal(valueObject);
+    }
+
+    /// <exception cref="FatooraException"></exception>
+    public void SetItemSellerIdentifier(string value, string? scheme = null)
     {
         unsafe
         {
@@ -685,7 +746,7 @@ public partial class LineItemBuilder: IDisposable
     }
 
     /// <exception cref="FatooraException"></exception>
-    public void SetItemBuyerIdentifier(string value, string? scheme)
+    public void SetItemBuyerIdentifier(string value, string? scheme = null)
     {
         unsafe
         {
@@ -715,7 +776,7 @@ public partial class LineItemBuilder: IDisposable
     }
 
     /// <exception cref="FatooraException"></exception>
-    public void SetItemStandardIdentifier(string value, string? scheme)
+    public void SetItemStandardIdentifier(string value, string? scheme = null)
     {
         unsafe
         {

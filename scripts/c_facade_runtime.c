@@ -3,6 +3,15 @@ struct FatooraError {
     FatooraStatus code;
     char *message;
     char *details;
+    uint16_t http_status;
+    bool is_transient;
+    bool is_unsent;
+    bool should_resend_to_confirm;
+    bool is_clearance_disabled;
+    bool has_retry_after;
+    uint32_t retry_after_seconds;
+    bool has_outcome;
+    FatooraInvoiceOutcome outcome;
 };
 
 void fatoora_string_free(char *value) { free(value); }
@@ -20,6 +29,30 @@ const char *fatoora_error_message(const FatooraError *error) {
 }
 const char *fatoora_error_details_json(const FatooraError *error) {
     return error && error->details ? error->details : "{}";
+}
+uint16_t fatoora_error_http_status(const FatooraError *error) {
+    return error ? error->http_status : 0;
+}
+bool fatoora_error_is_transient(const FatooraError *error) {
+    return error && error->is_transient;
+}
+bool fatoora_error_is_unsent(const FatooraError *error) {
+    return error && error->is_unsent;
+}
+bool fatoora_error_should_resend_to_confirm(const FatooraError *error) {
+    return error && error->should_resend_to_confirm;
+}
+bool fatoora_error_is_clearance_disabled(const FatooraError *error) {
+    return error && error->is_clearance_disabled;
+}
+bool fatoora_error_retry_after_seconds(const FatooraError *error, uint32_t *out) {
+    if (out) *out = error ? error->retry_after_seconds : 0;
+    return error && error->has_retry_after;
+}
+
+bool fatoora_error_outcome(const FatooraError *error, FatooraInvoiceOutcome *out) {
+    if (out) *out = error && error->has_outcome ? error->outcome : FATOORA_OUTCOME_UNKNOWN;
+    return error && error->has_outcome;
 }
 
 /* Allocate with the facade's C allocator, never free Rust allocations in C. */
@@ -62,6 +95,17 @@ static FatooraStatus fatoora_private_fail(FatooraStatus code, const char *messag
     }
     return code;
 }
+/* For a wrong argument of a request: nothing was sent. */
+static FatooraStatus fatoora_private_fail_unsent(FatooraStatus code, const char *message,
+                                                FatooraError **error) {
+    fatoora_private_fail(code, message, error);
+    if (error && *error) {
+        free((*error)->details);
+        (*error)->details = fatoora_private_copy("{\"type\":\"binding_error\",\"unsent\":true}");
+        (*error)->is_unsent = true;
+    }
+    return code;
+}
 static FatooraStatus fatoora_private_error(BindingError *native, FatooraError **error) {
     FatooraStatus code = fatoora_BindingError_code(native);
     if (error) {
@@ -71,6 +115,19 @@ static FatooraStatus fatoora_private_error(BindingError *native, FatooraError **
             DiplomatWrite details = fatoora_private_writer();
             fatoora_BindingError_message(native, &message);
             fatoora_BindingError_details_json(native, &details);
+            fatoora_BindingError_http_status_result status = fatoora_BindingError_http_status(native);
+            fatoora_BindingError_retry_after_seconds_result wait =
+                fatoora_BindingError_retry_after_seconds(native);
+            (*error)->http_status = status.is_ok ? status.ok : 0;
+            (*error)->is_transient = fatoora_BindingError_is_transient(native);
+            (*error)->is_unsent = fatoora_BindingError_is_unsent(native);
+            (*error)->should_resend_to_confirm = fatoora_BindingError_should_resend_to_confirm(native);
+            (*error)->is_clearance_disabled = fatoora_BindingError_is_clearance_disabled(native);
+            fatoora_BindingError_outcome_result outcome = fatoora_BindingError_outcome(native);
+            (*error)->has_outcome = outcome.is_ok;
+            (*error)->outcome = outcome.is_ok ? (FatooraInvoiceOutcome)outcome.ok : FATOORA_OUTCOME_UNKNOWN;
+            (*error)->has_retry_after = wait.is_ok;
+            (*error)->retry_after_seconds = wait.is_ok ? wait.ok : 0;
             (*error)->code = code;
             if (!message.grow_failed) (*error)->message = message.buf;
             else free(message.buf);

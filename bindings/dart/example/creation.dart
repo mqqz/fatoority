@@ -9,12 +9,9 @@ void main() {
     ..setUuid('8e6000cf-1a98-4174-b3e7-b5d5954bc10d')
     ..setIssueDateTime(DateTime.utc(2026, 10, 26, 9))
     ..setCurrency('SAR')
-    // Demonstration predecessor; use your own invoice history in production.
-    ..setPreviousInvoiceHash(
-      'NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ==',
-    )
-    ..setInvoiceCounter(1)
-    ..setVatCategory(VatCategory.standard)
+    // The device's first invoice. For the next one, use
+    // ChainPosition.after(counter, hash).
+    ..setChainPosition(ChainPosition.first())
     ..setSeller(
       name: 'Example Store',
       vatId: '399999999900003',

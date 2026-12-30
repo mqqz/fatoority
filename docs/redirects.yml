@@ -37,6 +37,7 @@ split:
   guides/migrate-0.6/: upgrading/0.6/
   guides/migrate-0.7/: upgrading/0.7/
   guides/migrate-0.8/: upgrading/0.8/
+  guides/migrate-0.9/: upgrading/0.9/
   guides/sandbox-walkthrough/: guides/sandbox-walkthrough/
   guides/invoice-creation/: guides/invoice-creation/
   guides/invoice-recipes/: guides/invoice-recipes/

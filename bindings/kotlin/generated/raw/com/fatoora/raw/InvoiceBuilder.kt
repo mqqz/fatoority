@@ -31,9 +31,11 @@ internal interface InvoiceBuilderLib: Library {
     fun fatoora_InvoiceBuilder_set_id(handle: Pointer, value: Slice): ResultUnitPointer
     fun fatoora_InvoiceBuilder_set_uuid(handle: Pointer, value: Slice): ResultUnitPointer
     fun fatoora_InvoiceBuilder_set_issue_datetime(handle: Pointer, value: Slice): ResultUnitPointer
+    fun fatoora_InvoiceBuilder_set_issue_datetime_rfc3339(handle: Pointer, value: Slice): ResultUnitPointer
     fun fatoora_InvoiceBuilder_set_currency(handle: Pointer, value: Slice): ResultUnitPointer
     fun fatoora_InvoiceBuilder_set_previous_invoice_hash(handle: Pointer, value: Slice): ResultUnitPointer
     fun fatoora_InvoiceBuilder_set_invoice_counter(handle: Pointer, value: FFIUint64): ResultUnitPointer
+    fun fatoora_InvoiceBuilder_set_chain_position(handle: Pointer, value: Pointer): ResultUnitPointer
     fun fatoora_InvoiceBuilder_set_vat_category(handle: Pointer, value: Int): ResultUnitPointer
     fun fatoora_InvoiceBuilder_set_flags(handle: Pointer, value: FFIUint8): ResultUnitPointer
     fun fatoora_InvoiceBuilder_set_seller(handle: Pointer, name: Slice, address: Pointer, vatId: Slice, otherId: OptionSlice, scheme: OptionSlice): ResultUnitPointer
@@ -127,6 +129,12 @@ class InvoiceBuilder internal constructor (
         }
     }
 
+    /**
+     * Add another identifier to the seller that is set.
+     *
+     * It belongs to that seller: setting the seller again replaces it too.
+     * Fails if no seller is set yet.
+     */
     fun addSellerIdentifier(value: String, scheme: String?): Result<Unit> {
         val valueSliceMemory = PrimitiveArrayTools.borrowUtf8(value)
         val schemeSliceMemory = scheme?.let { PrimitiveArrayTools.borrowUtf8(it) }
@@ -148,6 +156,12 @@ class InvoiceBuilder internal constructor (
         }
     }
 
+    /**
+     * Add another identifier to the buyer that is set.
+     *
+     * It belongs to that buyer: setting the buyer again replaces it too.
+     * Fails if no buyer is set yet.
+     */
     fun addBuyerIdentifier(value: String, scheme: String?): Result<Unit> {
         val valueSliceMemory = PrimitiveArrayTools.borrowUtf8(value)
         val schemeSliceMemory = scheme?.let { PrimitiveArrayTools.borrowUtf8(it) }
@@ -287,6 +301,14 @@ class InvoiceBuilder internal constructor (
         }
     }
 
+    /**
+     * Sets the reason for a credit or debit note: the first note of every payment means,
+     * as ZATCA wants a note on each one (BR-KSA-17). In other invoices it only goes on the
+     * first payment means. The payment means can be added before or after this call, and
+     * their own notes follow. If a payment means already starts with the same text, it is
+     * not repeated there. Replaces the note of an earlier call and the reason given to the
+     * constructor, but no note of a payment means.
+     */
     fun setPaymentInstruction(instruction: String): Result<Unit> {
         val instructionSliceMemory = PrimitiveArrayTools.borrowUtf8(instruction)
 
@@ -306,6 +328,11 @@ class InvoiceBuilder internal constructor (
         }
     }
 
+    /**
+     * Sets the prepaid amount, which reduces the amount to pay. Not needed with prepayment
+     * lines: building adds up what they state. An amount that is set, also zero, must be
+     * equal to that sum.
+     */
     fun setPrepaidAmount(amount: String): Result<Unit> {
         val amountSliceMemory = PrimitiveArrayTools.borrowUtf8(amount)
 
@@ -523,10 +550,40 @@ class InvoiceBuilder internal constructor (
         }
     }
 
+    /**
+     * Sets the issue time: `YYYY-MM-DDTHH:MM:SS` in Riyadh time, or with a final `Z` in
+     * UTC. The invoice states the same clock. Between 00:00 and 03:00 in Riyadh, the UTC
+     * date is the day before, which can be in another tax period. Riyadh time can also end
+     * with `+03:00`; another offset is an error.
+     */
     fun setIssueDatetime(value: String): Result<Unit> {
         val valueSliceMemory = PrimitiveArrayTools.borrowUtf8(value)
 
         val returnVal = lib.fatoora_InvoiceBuilder_set_issue_datetime(handle, valueSliceMemory.slice);
+        try {
+            val nativeOkVal = returnVal.getNativeOk();
+            if (nativeOkVal != null) {
+                return Unit.ok()
+            } else {
+                val selfEdges: List<Any> = listOf()
+                val handle = returnVal.getNativeErr()!!
+                val returnOpaque = BindingError(handle, selfEdges, true)
+                return returnOpaque.err()
+            }
+        } finally {
+            valueSliceMemory.close()
+        }
+    }
+
+    /**
+     * `set_issue_datetime` for a time type of the language, as RFC 3339 text with any
+     * offset and fraction. The invoice states it in Riyadh time and whole seconds: a
+     * fraction of a second is dropped, not rounded.
+     */
+    fun setIssueDatetimeRfc3339(value: String): Result<Unit> {
+        val valueSliceMemory = PrimitiveArrayTools.borrowUtf8(value)
+
+        val returnVal = lib.fatoora_InvoiceBuilder_set_issue_datetime_rfc3339(handle, valueSliceMemory.slice);
         try {
             val nativeOkVal = returnVal.getNativeOk();
             if (nativeOkVal != null) {
@@ -561,6 +618,10 @@ class InvoiceBuilder internal constructor (
         }
     }
 
+    /**
+     * Sets the hash of the invoice issued before this one, in Base64. It is not a checksum
+     * of the previous XML file, and the builder does not check it.
+     */
     fun setPreviousInvoiceHash(value: String): Result<Unit> {
         val valueSliceMemory = PrimitiveArrayTools.borrowUtf8(value)
 
@@ -594,6 +655,28 @@ class InvoiceBuilder internal constructor (
         }
     }
 
+    /**
+     * Set the invoice counter and the previous invoice hash together.
+     *
+     * Building fails if either was also set on its own to another value.
+     */
+    fun setChainPosition(value: ChainPosition): Result<Unit> {
+
+        val returnVal = lib.fatoora_InvoiceBuilder_set_chain_position(handle, value.handle);
+        val nativeOkVal = returnVal.getNativeOk();
+        if (nativeOkVal != null) {
+            return Unit.ok()
+        } else {
+            val selfEdges: List<Any> = listOf()
+            val handle = returnVal.getNativeErr()!!
+            val returnOpaque = BindingError(handle, selfEdges, true)
+            return returnOpaque.err()
+        }
+    }
+
+    /**
+     * Does nothing: every line has its own VAT category.
+     */
     fun setVatCategory(value: VatCategory): Result<Unit> {
 
         val returnVal = lib.fatoora_InvoiceBuilder_set_vat_category(handle, value.toNative());

@@ -23,11 +23,35 @@ class ZatcaStageReport internal constructor(internal val raw: com.fatoora.raw.Za
             ZatcaStageStatus.valueOf(raw.status().name)
         }
 
+    /**
+     * Rules whose selected contexts were all evaluated.
+     *
+     * The items are copies: they stay valid after [close], and have nothing to close.
+     */
+    val evaluatedAssertions: List<String>
+        get() = nativeCall(listOf(this)) {
+            evaluatedAssertionsCopy ?: plainList(raw.evaluatedAssertionsLen()) { unwrap(raw.evaluatedAssertion(it)) }.also { evaluatedAssertionsCopy = it }
+        }
+    private var evaluatedAssertionsCopy: List<String>? = null
+
+    @Deprecated("Use evaluatedAssertions")
     val evaluatedAssertionsLen: java.math.BigInteger
         get() = nativeCall(listOfNotNull(this)) {
             java.math.BigInteger(raw.evaluatedAssertionsLen().toString())
         }
 
+    /**
+     * The problems found.
+     *
+     * The items are copies: they stay valid after [close], and have nothing to close.
+     */
+    val findings: List<ZatcaFindingData>
+        get() = nativeCall(listOf(this)) {
+            findingsCopy ?: plainList(raw.findingsLen()) { ZatcaFinding(unwrap(raw.finding(it))).use(::ZatcaFindingData) }.also { findingsCopy = it }
+        }
+    private var findingsCopy: List<ZatcaFindingData>? = null
+
+    @Deprecated("Use findings")
     val findingsLen: java.math.BigInteger
         get() = nativeCall(listOfNotNull(this)) {
             java.math.BigInteger(raw.findingsLen().toString())
@@ -43,10 +67,12 @@ class ZatcaStageReport internal constructor(internal val raw: com.fatoora.raw.Za
     /**
      * Assertion site at `index` whose selected contexts were all evaluated.
      */
+    @Deprecated("Use evaluatedAssertions")
     fun evaluatedAssertion(index: java.math.BigInteger): String = nativeCall(listOfNotNull(this)) {
         unwrap(raw.evaluatedAssertion(checkedCounter(index)))
     }
 
+    @Deprecated("Use findings")
     fun finding(index: java.math.BigInteger): ZatcaFinding = nativeCall(listOfNotNull(this)) {
         ZatcaFinding(unwrap(raw.finding(checkedCounter(index))))
     }

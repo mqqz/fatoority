@@ -22,8 +22,7 @@ export class CsrProperties {
 
     #internalConstructor(symbol, ptr, selfEdge) {
         if (symbol !== diplomatRuntime.internalConstructor) {
-            console.error("CsrProperties is an Opaque type. You cannot call its constructor.");
-            return;
+            throw new TypeError("CsrProperties has no public constructor; use CsrProperties.create or CsrProperties.fromStr");
         }
         this.#ptr = ptr;
         this.#selfEdge = selfEdge;
@@ -106,7 +105,7 @@ export class CsrProperties {
         const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
 
 
-        const result = wasm.fatoora_CsrProperties_build(diplomatReceive.buffer, this.ffiValue, key instanceof SigningKey ? key.ffiValue : typeError('key', 'SigningKey'), new Environment(env).ffiValue);
+        const result = wasm.fatoora_CsrProperties_build(diplomatReceive.buffer, this.ffiValue, key instanceof SigningKey ? key.ffiValue : diplomatRuntime.typeError('key', 'SigningKey'), new Environment(env).ffiValue);
 
         try {
             if (!diplomatReceive.resultFlag) {
@@ -129,7 +128,7 @@ export class CsrProperties {
         const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
 
 
-        const result = wasm.fatoora_CsrProperties_begin_signing(diplomatReceive.buffer, this.ffiValue, publicKey instanceof PublicKey ? publicKey.ffiValue : typeError('publicKey', 'PublicKey'), new Environment(env).ffiValue);
+        const result = wasm.fatoora_CsrProperties_begin_signing(diplomatReceive.buffer, this.ffiValue, publicKey instanceof PublicKey ? publicKey.ffiValue : diplomatRuntime.typeError('publicKey', 'PublicKey'), new Environment(env).ffiValue);
 
         try {
             if (!diplomatReceive.resultFlag) {

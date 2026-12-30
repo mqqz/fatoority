@@ -1,0 +1,772 @@
+RESULT aqY8frWKpauDQqXCsdne5hYwMQCo1DUUNKLfSAtT2mg=
+{"kind":"simplified","impl":"official","op":"hash","first_ms":337.104051,"iterations":457,"samples_ms":[0.472190,0.600866,0.451676,0.552174,0.441637,0.595043,0.455446],"median_ms":0.472190}
+RESULT aqY8frWKpauDQqXCsdne5hYwMQCo1DUUNKLfSAtT2mg=
+{"kind":"simplified","impl":"ours","op":"hash","first_ms":6.665769,"iterations":1000,"samples_ms":[0.190578,0.184587,0.180355,0.177099,0.177124,0.176960,0.176953],"median_ms":0.177124}
+RESULT signed
+2026-12-30 01:46:15,930 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:46:16,141 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:46:16,294 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:46:16,295 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:46:16,295 [WARN] ValidationProcessorImpl - CODE : BR-KSA-98, MESSAGE : [BR-KSA-98] - The simplified invoice should be submitted within 24 hours of issuing the invoice.
+2026-12-30 01:46:16,331 [INFO] ValidationProcessorImpl - [QR] validation result : PASSED
+2026-12-30 01:46:16,357 [INFO] ValidationProcessorImpl - [SIGNATURE] validation result : PASSED
+2026-12-30 01:46:16,359 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:46:16,423 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:46:16,471 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:46:16,555 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:46:16,555 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:46:16,555 [WARN] ValidationProcessorImpl - CODE : BR-KSA-98, MESSAGE : [BR-KSA-98] - The simplified invoice should be submitted within 24 hours of issuing the invoice.
+2026-12-30 01:46:16,567 [INFO] ValidationProcessorImpl - [QR] validation result : PASSED
+2026-12-30 01:46:16,585 [INFO] ValidationProcessorImpl - [SIGNATURE] validation result : PASSED
+2026-12-30 01:46:16,587 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+PREFLIGHT both signed outputs pass official validation and preserve expected hash
+{"kind":"simplified","impl":"official","op":"sign","first_ms":394.919261,"iterations":50,"samples_ms":[4.425398,4.119846,4.978437,3.839320,4.408207,4.426772,3.683108],"median_ms":4.408207}
+RESULT signed
+2026-12-30 01:46:22,157 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:46:22,381 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:46:22,526 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:46:22,526 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:46:22,526 [WARN] ValidationProcessorImpl - CODE : BR-KSA-98, MESSAGE : [BR-KSA-98] - The simplified invoice should be submitted within 24 hours of issuing the invoice.
+2026-12-30 01:46:22,555 [INFO] ValidationProcessorImpl - [QR] validation result : PASSED
+2026-12-30 01:46:22,582 [INFO] ValidationProcessorImpl - [SIGNATURE] validation result : PASSED
+2026-12-30 01:46:22,584 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:46:22,640 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:46:22,707 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:46:22,812 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:46:22,812 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:46:22,812 [WARN] ValidationProcessorImpl - CODE : BR-KSA-98, MESSAGE : [BR-KSA-98] - The simplified invoice should be submitted within 24 hours of issuing the invoice.
+2026-12-30 01:46:22,826 [INFO] ValidationProcessorImpl - [QR] validation result : PASSED
+2026-12-30 01:46:22,846 [INFO] ValidationProcessorImpl - [SIGNATURE] validation result : PASSED
+2026-12-30 01:46:22,848 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+PREFLIGHT both signed outputs pass official validation and preserve expected hash
+{"kind":"simplified","impl":"ours","op":"sign","first_ms":6.405391,"iterations":189,"samples_ms":[1.024707,1.004872,1.036068,1.025960,0.950762,0.941781,0.943850],"median_ms":1.004872}
+2026-12-30 01:46:27,764 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:46:28,118 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:46:28,260 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:46:28,260 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:46:28,260 [WARN] ValidationProcessorImpl - CODE : BR-KSA-98, MESSAGE : [BR-KSA-98] - The simplified invoice should be submitted within 24 hours of issuing the invoice.
+2026-12-30 01:46:28,479 [INFO] ValidationProcessorImpl - [QR] validation result : PASSED
+2026-12-30 01:46:28,521 [INFO] ValidationProcessorImpl - [SIGNATURE] validation result : PASSED
+2026-12-30 01:46:28,523 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+RESULT valid
+2026-12-30 01:46:28,599 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:46:28,666 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:46:28,769 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:46:28,769 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:46:28,769 [WARN] ValidationProcessorImpl - CODE : BR-KSA-98, MESSAGE : [BR-KSA-98] - The simplified invoice should be submitted within 24 hours of issuing the invoice.
+2026-12-30 01:46:28,781 [INFO] ValidationProcessorImpl - [QR] validation result : PASSED
+2026-12-30 01:46:28,800 [INFO] ValidationProcessorImpl - [SIGNATURE] validation result : PASSED
+2026-12-30 01:46:28,801 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:46:28,863 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:46:28,931 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:46:29,018 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:46:29,018 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:46:29,018 [WARN] ValidationProcessorImpl - CODE : BR-KSA-98, MESSAGE : [BR-KSA-98] - The simplified invoice should be submitted within 24 hours of issuing the invoice.
+2026-12-30 01:46:29,027 [INFO] ValidationProcessorImpl - [QR] validation result : PASSED
+2026-12-30 01:46:29,044 [INFO] ValidationProcessorImpl - [SIGNATURE] validation result : PASSED
+2026-12-30 01:46:29,045 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:46:29,102 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:46:29,154 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:46:29,222 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:46:29,222 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:46:29,222 [WARN] ValidationProcessorImpl - CODE : BR-KSA-98, MESSAGE : [BR-KSA-98] - The simplified invoice should be submitted within 24 hours of issuing the invoice.
+2026-12-30 01:46:29,228 [INFO] ValidationProcessorImpl - [QR] validation result : PASSED
+2026-12-30 01:46:29,240 [INFO] ValidationProcessorImpl - [SIGNATURE] validation result : PASSED
+2026-12-30 01:46:29,241 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:46:29,280 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:46:29,317 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:46:29,371 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:46:29,371 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:46:29,371 [WARN] ValidationProcessorImpl - CODE : BR-KSA-98, MESSAGE : [BR-KSA-98] - The simplified invoice should be submitted within 24 hours of issuing the invoice.
+2026-12-30 01:46:29,378 [INFO] ValidationProcessorImpl - [QR] validation result : PASSED
+2026-12-30 01:46:29,390 [INFO] ValidationProcessorImpl - [SIGNATURE] validation result : PASSED
+2026-12-30 01:46:29,390 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:46:29,441 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:46:29,480 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:46:29,540 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:46:29,540 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:46:29,540 [WARN] ValidationProcessorImpl - CODE : BR-KSA-98, MESSAGE : [BR-KSA-98] - The simplified invoice should be submitted within 24 hours of issuing the invoice.
+2026-12-30 01:46:29,548 [INFO] ValidationProcessorImpl - [QR] validation result : PASSED
+2026-12-30 01:46:29,560 [INFO] ValidationProcessorImpl - [SIGNATURE] validation result : PASSED
+2026-12-30 01:46:29,561 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:46:29,605 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:46:29,628 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:46:29,670 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:46:29,670 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:46:29,670 [WARN] ValidationProcessorImpl - CODE : BR-KSA-98, MESSAGE : [BR-KSA-98] - The simplified invoice should be submitted within 24 hours of issuing the invoice.
+2026-12-30 01:46:29,676 [INFO] ValidationProcessorImpl - [QR] validation result : PASSED
+2026-12-30 01:46:29,685 [INFO] ValidationProcessorImpl - [SIGNATURE] validation result : PASSED
+2026-12-30 01:46:29,685 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:46:29,719 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:46:29,744 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:46:29,787 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:46:29,787 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:46:29,787 [WARN] ValidationProcessorImpl - CODE : BR-KSA-98, MESSAGE : [BR-KSA-98] - The simplified invoice should be submitted within 24 hours of issuing the invoice.
+2026-12-30 01:46:29,792 [INFO] ValidationProcessorImpl - [QR] validation result : PASSED
+2026-12-30 01:46:29,800 [INFO] ValidationProcessorImpl - [SIGNATURE] validation result : PASSED
+2026-12-30 01:46:29,801 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:46:29,834 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:46:29,860 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:46:29,898 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:46:29,898 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:46:29,898 [WARN] ValidationProcessorImpl - CODE : BR-KSA-98, MESSAGE : [BR-KSA-98] - The simplified invoice should be submitted within 24 hours of issuing the invoice.
+2026-12-30 01:46:29,903 [INFO] ValidationProcessorImpl - [QR] validation result : PASSED
+2026-12-30 01:46:29,912 [INFO] ValidationProcessorImpl - [SIGNATURE] validation result : PASSED
+2026-12-30 01:46:29,912 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:46:29,948 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:46:29,971 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:46:30,005 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:46:30,005 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:46:30,005 [WARN] ValidationProcessorImpl - CODE : BR-KSA-98, MESSAGE : [BR-KSA-98] - The simplified invoice should be submitted within 24 hours of issuing the invoice.
+2026-12-30 01:46:30,010 [INFO] ValidationProcessorImpl - [QR] validation result : PASSED
+2026-12-30 01:46:30,018 [INFO] ValidationProcessorImpl - [SIGNATURE] validation result : PASSED
+2026-12-30 01:46:30,018 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:46:30,050 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:46:30,073 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:46:30,108 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:46:30,108 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:46:30,108 [WARN] ValidationProcessorImpl - CODE : BR-KSA-98, MESSAGE : [BR-KSA-98] - The simplified invoice should be submitted within 24 hours of issuing the invoice.
+2026-12-30 01:46:30,113 [INFO] ValidationProcessorImpl - [QR] validation result : PASSED
+2026-12-30 01:46:30,120 [INFO] ValidationProcessorImpl - [SIGNATURE] validation result : PASSED
+2026-12-30 01:46:30,121 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:46:30,153 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:46:30,174 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:46:30,208 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:46:30,208 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:46:30,208 [WARN] ValidationProcessorImpl - CODE : BR-KSA-98, MESSAGE : [BR-KSA-98] - The simplified invoice should be submitted within 24 hours of issuing the invoice.
+2026-12-30 01:46:30,212 [INFO] ValidationProcessorImpl - [QR] validation result : PASSED
+2026-12-30 01:46:30,221 [INFO] ValidationProcessorImpl - [SIGNATURE] validation result : PASSED
+2026-12-30 01:46:30,221 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:46:30,256 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:46:30,277 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:46:30,311 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:46:30,311 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:46:30,311 [WARN] ValidationProcessorImpl - CODE : BR-KSA-98, MESSAGE : [BR-KSA-98] - The simplified invoice should be submitted within 24 hours of issuing the invoice.
+2026-12-30 01:46:30,315 [INFO] ValidationProcessorImpl - [QR] validation result : PASSED
+2026-12-30 01:46:30,322 [INFO] ValidationProcessorImpl - [SIGNATURE] validation result : PASSED
+2026-12-30 01:46:30,322 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:46:30,353 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:46:30,375 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:46:30,411 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:46:30,411 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:46:30,411 [WARN] ValidationProcessorImpl - CODE : BR-KSA-98, MESSAGE : [BR-KSA-98] - The simplified invoice should be submitted within 24 hours of issuing the invoice.
+2026-12-30 01:46:30,415 [INFO] ValidationProcessorImpl - [QR] validation result : PASSED
+2026-12-30 01:46:30,422 [INFO] ValidationProcessorImpl - [SIGNATURE] validation result : PASSED
+2026-12-30 01:46:30,423 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:46:30,455 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:46:30,475 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:46:30,516 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:46:30,516 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:46:30,516 [WARN] ValidationProcessorImpl - CODE : BR-KSA-98, MESSAGE : [BR-KSA-98] - The simplified invoice should be submitted within 24 hours of issuing the invoice.
+2026-12-30 01:46:30,519 [INFO] ValidationProcessorImpl - [QR] validation result : PASSED
+2026-12-30 01:46:30,529 [INFO] ValidationProcessorImpl - [SIGNATURE] validation result : PASSED
+2026-12-30 01:46:30,530 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:46:30,564 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:46:30,587 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:46:30,623 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:46:30,623 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:46:30,623 [WARN] ValidationProcessorImpl - CODE : BR-KSA-98, MESSAGE : [BR-KSA-98] - The simplified invoice should be submitted within 24 hours of issuing the invoice.
+2026-12-30 01:46:30,626 [INFO] ValidationProcessorImpl - [QR] validation result : PASSED
+2026-12-30 01:46:30,634 [INFO] ValidationProcessorImpl - [SIGNATURE] validation result : PASSED
+2026-12-30 01:46:30,634 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:46:30,665 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:46:30,684 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:46:30,718 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:46:30,718 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:46:30,718 [WARN] ValidationProcessorImpl - CODE : BR-KSA-98, MESSAGE : [BR-KSA-98] - The simplified invoice should be submitted within 24 hours of issuing the invoice.
+2026-12-30 01:46:30,722 [INFO] ValidationProcessorImpl - [QR] validation result : PASSED
+2026-12-30 01:46:30,729 [INFO] ValidationProcessorImpl - [SIGNATURE] validation result : PASSED
+2026-12-30 01:46:30,730 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:46:30,764 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:46:30,791 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:46:30,825 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:46:30,825 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:46:30,825 [WARN] ValidationProcessorImpl - CODE : BR-KSA-98, MESSAGE : [BR-KSA-98] - The simplified invoice should be submitted within 24 hours of issuing the invoice.
+2026-12-30 01:46:30,829 [INFO] ValidationProcessorImpl - [QR] validation result : PASSED
+2026-12-30 01:46:30,836 [INFO] ValidationProcessorImpl - [SIGNATURE] validation result : PASSED
+2026-12-30 01:46:30,836 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:46:30,868 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:46:30,893 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:46:30,927 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:46:30,927 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:46:30,927 [WARN] ValidationProcessorImpl - CODE : BR-KSA-98, MESSAGE : [BR-KSA-98] - The simplified invoice should be submitted within 24 hours of issuing the invoice.
+2026-12-30 01:46:30,931 [INFO] ValidationProcessorImpl - [QR] validation result : PASSED
+2026-12-30 01:46:30,938 [INFO] ValidationProcessorImpl - [SIGNATURE] validation result : PASSED
+2026-12-30 01:46:30,939 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:46:30,970 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:46:30,990 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:46:31,023 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:46:31,023 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:46:31,023 [WARN] ValidationProcessorImpl - CODE : BR-KSA-98, MESSAGE : [BR-KSA-98] - The simplified invoice should be submitted within 24 hours of issuing the invoice.
+2026-12-30 01:46:31,027 [INFO] ValidationProcessorImpl - [QR] validation result : PASSED
+2026-12-30 01:46:31,034 [INFO] ValidationProcessorImpl - [SIGNATURE] validation result : PASSED
+2026-12-30 01:46:31,034 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:46:31,067 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:46:31,091 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:46:31,124 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:46:31,124 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:46:31,124 [WARN] ValidationProcessorImpl - CODE : BR-KSA-98, MESSAGE : [BR-KSA-98] - The simplified invoice should be submitted within 24 hours of issuing the invoice.
+2026-12-30 01:46:31,128 [INFO] ValidationProcessorImpl - [QR] validation result : PASSED
+2026-12-30 01:46:31,135 [INFO] ValidationProcessorImpl - [SIGNATURE] validation result : PASSED
+2026-12-30 01:46:31,135 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:46:31,165 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:46:31,185 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:46:31,222 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:46:31,222 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:46:31,222 [WARN] ValidationProcessorImpl - CODE : BR-KSA-98, MESSAGE : [BR-KSA-98] - The simplified invoice should be submitted within 24 hours of issuing the invoice.
+2026-12-30 01:46:31,225 [INFO] ValidationProcessorImpl - [QR] validation result : PASSED
+2026-12-30 01:46:31,232 [INFO] ValidationProcessorImpl - [SIGNATURE] validation result : PASSED
+2026-12-30 01:46:31,232 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:46:31,263 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:46:31,282 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:46:31,314 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:46:31,314 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:46:31,314 [WARN] ValidationProcessorImpl - CODE : BR-KSA-98, MESSAGE : [BR-KSA-98] - The simplified invoice should be submitted within 24 hours of issuing the invoice.
+2026-12-30 01:46:31,317 [INFO] ValidationProcessorImpl - [QR] validation result : PASSED
+2026-12-30 01:46:31,323 [INFO] ValidationProcessorImpl - [SIGNATURE] validation result : PASSED
+2026-12-30 01:46:31,324 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:46:31,354 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:46:31,373 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:46:31,405 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:46:31,405 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:46:31,405 [WARN] ValidationProcessorImpl - CODE : BR-KSA-98, MESSAGE : [BR-KSA-98] - The simplified invoice should be submitted within 24 hours of issuing the invoice.
+2026-12-30 01:46:31,408 [INFO] ValidationProcessorImpl - [QR] validation result : PASSED
+2026-12-30 01:46:31,414 [INFO] ValidationProcessorImpl - [SIGNATURE] validation result : PASSED
+2026-12-30 01:46:31,415 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:46:31,444 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:46:31,463 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:46:31,497 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:46:31,497 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:46:31,497 [WARN] ValidationProcessorImpl - CODE : BR-KSA-98, MESSAGE : [BR-KSA-98] - The simplified invoice should be submitted within 24 hours of issuing the invoice.
+2026-12-30 01:46:31,501 [INFO] ValidationProcessorImpl - [QR] validation result : PASSED
+2026-12-30 01:46:31,507 [INFO] ValidationProcessorImpl - [SIGNATURE] validation result : PASSED
+2026-12-30 01:46:31,507 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:46:31,538 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:46:31,558 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:46:31,590 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:46:31,590 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:46:31,590 [WARN] ValidationProcessorImpl - CODE : BR-KSA-98, MESSAGE : [BR-KSA-98] - The simplified invoice should be submitted within 24 hours of issuing the invoice.
+2026-12-30 01:46:31,593 [INFO] ValidationProcessorImpl - [QR] validation result : PASSED
+2026-12-30 01:46:31,600 [INFO] ValidationProcessorImpl - [SIGNATURE] validation result : PASSED
+2026-12-30 01:46:31,600 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:46:31,632 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:46:31,652 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:46:31,684 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:46:31,684 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:46:31,684 [WARN] ValidationProcessorImpl - CODE : BR-KSA-98, MESSAGE : [BR-KSA-98] - The simplified invoice should be submitted within 24 hours of issuing the invoice.
+2026-12-30 01:46:31,687 [INFO] ValidationProcessorImpl - [QR] validation result : PASSED
+2026-12-30 01:46:31,694 [INFO] ValidationProcessorImpl - [SIGNATURE] validation result : PASSED
+2026-12-30 01:46:31,694 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:46:31,784 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:46:31,808 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:46:31,840 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:46:31,840 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:46:31,840 [WARN] ValidationProcessorImpl - CODE : BR-KSA-98, MESSAGE : [BR-KSA-98] - The simplified invoice should be submitted within 24 hours of issuing the invoice.
+2026-12-30 01:46:31,843 [INFO] ValidationProcessorImpl - [QR] validation result : PASSED
+2026-12-30 01:46:31,850 [INFO] ValidationProcessorImpl - [SIGNATURE] validation result : PASSED
+2026-12-30 01:46:31,851 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:46:31,897 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:46:31,928 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:46:31,979 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:46:31,979 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:46:31,979 [WARN] ValidationProcessorImpl - CODE : BR-KSA-98, MESSAGE : [BR-KSA-98] - The simplified invoice should be submitted within 24 hours of issuing the invoice.
+2026-12-30 01:46:31,984 [INFO] ValidationProcessorImpl - [QR] validation result : PASSED
+2026-12-30 01:46:31,993 [INFO] ValidationProcessorImpl - [SIGNATURE] validation result : PASSED
+2026-12-30 01:46:31,993 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:46:32,059 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:46:32,097 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:46:32,150 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:46:32,150 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:46:32,150 [WARN] ValidationProcessorImpl - CODE : BR-KSA-98, MESSAGE : [BR-KSA-98] - The simplified invoice should be submitted within 24 hours of issuing the invoice.
+2026-12-30 01:46:32,156 [INFO] ValidationProcessorImpl - [QR] validation result : PASSED
+2026-12-30 01:46:32,165 [INFO] ValidationProcessorImpl - [SIGNATURE] validation result : PASSED
+2026-12-30 01:46:32,166 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:46:32,209 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:46:32,230 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:46:32,263 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:46:32,264 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:46:32,264 [WARN] ValidationProcessorImpl - CODE : BR-KSA-98, MESSAGE : [BR-KSA-98] - The simplified invoice should be submitted within 24 hours of issuing the invoice.
+2026-12-30 01:46:32,267 [INFO] ValidationProcessorImpl - [QR] validation result : PASSED
+2026-12-30 01:46:32,275 [INFO] ValidationProcessorImpl - [SIGNATURE] validation result : PASSED
+2026-12-30 01:46:32,275 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:46:32,330 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:46:32,361 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:46:32,418 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:46:32,418 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:46:32,418 [WARN] ValidationProcessorImpl - CODE : BR-KSA-98, MESSAGE : [BR-KSA-98] - The simplified invoice should be submitted within 24 hours of issuing the invoice.
+2026-12-30 01:46:32,423 [INFO] ValidationProcessorImpl - [QR] validation result : PASSED
+2026-12-30 01:46:32,432 [INFO] ValidationProcessorImpl - [SIGNATURE] validation result : PASSED
+2026-12-30 01:46:32,433 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:46:32,467 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:46:32,487 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:46:32,525 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:46:32,525 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:46:32,525 [WARN] ValidationProcessorImpl - CODE : BR-KSA-98, MESSAGE : [BR-KSA-98] - The simplified invoice should be submitted within 24 hours of issuing the invoice.
+2026-12-30 01:46:32,528 [INFO] ValidationProcessorImpl - [QR] validation result : PASSED
+2026-12-30 01:46:32,534 [INFO] ValidationProcessorImpl - [SIGNATURE] validation result : PASSED
+2026-12-30 01:46:32,534 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:46:32,602 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:46:32,633 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:46:32,687 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:46:32,687 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:46:32,687 [WARN] ValidationProcessorImpl - CODE : BR-KSA-98, MESSAGE : [BR-KSA-98] - The simplified invoice should be submitted within 24 hours of issuing the invoice.
+2026-12-30 01:46:32,693 [INFO] ValidationProcessorImpl - [QR] validation result : PASSED
+2026-12-30 01:46:32,701 [INFO] ValidationProcessorImpl - [SIGNATURE] validation result : PASSED
+2026-12-30 01:46:32,702 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:46:32,737 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:46:32,756 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:46:32,788 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:46:32,788 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:46:32,788 [WARN] ValidationProcessorImpl - CODE : BR-KSA-98, MESSAGE : [BR-KSA-98] - The simplified invoice should be submitted within 24 hours of issuing the invoice.
+2026-12-30 01:46:32,794 [INFO] ValidationProcessorImpl - [QR] validation result : PASSED
+2026-12-30 01:46:32,800 [INFO] ValidationProcessorImpl - [SIGNATURE] validation result : PASSED
+2026-12-30 01:46:32,801 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:46:32,862 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:46:32,895 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:46:32,949 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:46:32,949 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:46:32,949 [WARN] ValidationProcessorImpl - CODE : BR-KSA-98, MESSAGE : [BR-KSA-98] - The simplified invoice should be submitted within 24 hours of issuing the invoice.
+2026-12-30 01:46:32,955 [INFO] ValidationProcessorImpl - [QR] validation result : PASSED
+2026-12-30 01:46:32,964 [INFO] ValidationProcessorImpl - [SIGNATURE] validation result : PASSED
+2026-12-30 01:46:32,964 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:46:33,003 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:46:33,030 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:46:33,064 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:46:33,065 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:46:33,065 [WARN] ValidationProcessorImpl - CODE : BR-KSA-98, MESSAGE : [BR-KSA-98] - The simplified invoice should be submitted within 24 hours of issuing the invoice.
+2026-12-30 01:46:33,068 [INFO] ValidationProcessorImpl - [QR] validation result : PASSED
+2026-12-30 01:46:33,076 [INFO] ValidationProcessorImpl - [SIGNATURE] validation result : PASSED
+2026-12-30 01:46:33,077 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:46:33,139 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:46:33,174 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:46:33,228 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:46:33,228 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:46:33,228 [WARN] ValidationProcessorImpl - CODE : BR-KSA-98, MESSAGE : [BR-KSA-98] - The simplified invoice should be submitted within 24 hours of issuing the invoice.
+2026-12-30 01:46:33,234 [INFO] ValidationProcessorImpl - [QR] validation result : PASSED
+2026-12-30 01:46:33,242 [INFO] ValidationProcessorImpl - [SIGNATURE] validation result : PASSED
+2026-12-30 01:46:33,243 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:46:33,278 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:46:33,297 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:46:33,334 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:46:33,334 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:46:33,334 [WARN] ValidationProcessorImpl - CODE : BR-KSA-98, MESSAGE : [BR-KSA-98] - The simplified invoice should be submitted within 24 hours of issuing the invoice.
+2026-12-30 01:46:33,337 [INFO] ValidationProcessorImpl - [QR] validation result : PASSED
+2026-12-30 01:46:33,343 [INFO] ValidationProcessorImpl - [SIGNATURE] validation result : PASSED
+2026-12-30 01:46:33,344 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:46:33,400 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:46:33,432 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:46:33,487 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:46:33,487 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:46:33,487 [WARN] ValidationProcessorImpl - CODE : BR-KSA-98, MESSAGE : [BR-KSA-98] - The simplified invoice should be submitted within 24 hours of issuing the invoice.
+2026-12-30 01:46:33,493 [INFO] ValidationProcessorImpl - [QR] validation result : PASSED
+2026-12-30 01:46:33,503 [INFO] ValidationProcessorImpl - [SIGNATURE] validation result : PASSED
+2026-12-30 01:46:33,503 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:46:33,538 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:46:33,558 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:46:33,592 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:46:33,592 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:46:33,592 [WARN] ValidationProcessorImpl - CODE : BR-KSA-98, MESSAGE : [BR-KSA-98] - The simplified invoice should be submitted within 24 hours of issuing the invoice.
+2026-12-30 01:46:33,596 [INFO] ValidationProcessorImpl - [QR] validation result : PASSED
+2026-12-30 01:46:33,605 [INFO] ValidationProcessorImpl - [SIGNATURE] validation result : PASSED
+2026-12-30 01:46:33,605 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+{"kind":"simplified","impl":"official","op":"validate","first_ms":975.786609,"iterations":2,"samples_ms":[128.116485,129.160709,119.676472,120.790495,127.058097,122.532144,120.893939],"median_ms":122.532144}
+RESULT valid
+{"kind":"simplified","impl":"ours","op":"validate","first_ms":51.720407,"iterations":154,"samples_ms":[1.300256,1.311687,1.330180,1.253895,1.295944,1.245298,1.243387],"median_ms":1.295944}
+RESULT XnojNFGYVaNWwqEh3NRN09p8Irx6n0H8ldi+A+XoRyg=
+{"kind":"standard","impl":"official","op":"hash","first_ms":346.909522,"iterations":332,"samples_ms":[0.655009,0.719077,0.635612,0.792804,0.602470,0.831859,0.609007],"median_ms":0.655009}
+RESULT XnojNFGYVaNWwqEh3NRN09p8Irx6n0H8ldi+A+XoRyg=
+{"kind":"standard","impl":"ours","op":"hash","first_ms":6.534960,"iterations":573,"samples_ms":[0.369886,0.365704,0.358075,0.348290,0.346785,0.351243,0.349641],"median_ms":0.351243}
+RESULT signed
+2026-12-30 01:46:49,491 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:46:49,704 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:46:49,891 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:46:49,891 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:46:49,891 [WARN] ValidationProcessorImpl - CODE : BR-KSA-19, MESSAGE : [BR-KSA-19]-Each Document level charge (BG-21) shall have a code for the reason for document level charge (BT-105).
+2026-12-30 01:46:49,891 [WARN] ValidationProcessorImpl - CODE : BR-KSA-69, MESSAGE : [BR-KSA-69]-A VAT breakdown (BG-23) with VAT Category code (BT-118) 'Zero rated' shall have a VAT exception reason code (BT-121).
+2026-12-30 01:46:49,891 [WARN] ValidationProcessorImpl - CODE : BR-KSA-15, MESSAGE : [BR-KSA-15]-The tax invoice ((invoice type code (BT-30) = 388) and (invoice transaction code (KSA-2) has "01" as first 2 digits)) must contain the supply date (KSA-5).
+2026-12-30 01:46:49,909 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:46:49,988 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:46:50,049 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:46:50,151 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:46:50,151 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:46:50,151 [WARN] ValidationProcessorImpl - CODE : BR-KSA-19, MESSAGE : [BR-KSA-19]-Each Document level charge (BG-21) shall have a code for the reason for document level charge (BT-105).
+2026-12-30 01:46:50,151 [WARN] ValidationProcessorImpl - CODE : BR-KSA-69, MESSAGE : [BR-KSA-69]-A VAT breakdown (BG-23) with VAT Category code (BT-118) 'Zero rated' shall have a VAT exception reason code (BT-121).
+2026-12-30 01:46:50,151 [WARN] ValidationProcessorImpl - CODE : BR-KSA-15, MESSAGE : [BR-KSA-15]-The tax invoice ((invoice type code (BT-30) = 388) and (invoice transaction code (KSA-2) has "01" as first 2 digits)) must contain the supply date (KSA-5).
+2026-12-30 01:46:50,155 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+PREFLIGHT both signed outputs pass official validation and preserve expected hash
+{"kind":"standard","impl":"official","op":"sign","first_ms":392.521006,"iterations":44,"samples_ms":[5.180850,4.757548,5.913047,4.490601,5.411456,4.832614,4.695280],"median_ms":4.832614}
+RESULT signed
+2026-12-30 01:46:55,768 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:46:56,007 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:46:56,158 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:46:56,158 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:46:56,158 [WARN] ValidationProcessorImpl - CODE : BR-KSA-19, MESSAGE : [BR-KSA-19]-Each Document level charge (BG-21) shall have a code for the reason for document level charge (BT-105).
+2026-12-30 01:46:56,158 [WARN] ValidationProcessorImpl - CODE : BR-KSA-69, MESSAGE : [BR-KSA-69]-A VAT breakdown (BG-23) with VAT Category code (BT-118) 'Zero rated' shall have a VAT exception reason code (BT-121).
+2026-12-30 01:46:56,158 [WARN] ValidationProcessorImpl - CODE : BR-KSA-15, MESSAGE : [BR-KSA-15]-The tax invoice ((invoice type code (BT-30) = 388) and (invoice transaction code (KSA-2) has "01" as first 2 digits)) must contain the supply date (KSA-5).
+2026-12-30 01:46:56,175 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:46:56,253 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:46:56,307 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:46:56,404 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:46:56,404 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:46:56,404 [WARN] ValidationProcessorImpl - CODE : BR-KSA-19, MESSAGE : [BR-KSA-19]-Each Document level charge (BG-21) shall have a code for the reason for document level charge (BT-105).
+2026-12-30 01:46:56,404 [WARN] ValidationProcessorImpl - CODE : BR-KSA-69, MESSAGE : [BR-KSA-69]-A VAT breakdown (BG-23) with VAT Category code (BT-118) 'Zero rated' shall have a VAT exception reason code (BT-121).
+2026-12-30 01:46:56,404 [WARN] ValidationProcessorImpl - CODE : BR-KSA-15, MESSAGE : [BR-KSA-15]-The tax invoice ((invoice type code (BT-30) = 388) and (invoice transaction code (KSA-2) has "01" as first 2 digits)) must contain the supply date (KSA-5).
+2026-12-30 01:46:56,408 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+PREFLIGHT both signed outputs pass official validation and preserve expected hash
+{"kind":"standard","impl":"ours","op":"sign","first_ms":7.456205,"iterations":134,"samples_ms":[1.511398,1.494951,1.460566,1.462028,1.465375,1.500397,1.462507],"median_ms":1.465375}
+2026-12-30 01:47:01,416 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:47:01,787 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:47:01,941 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:47:01,942 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:47:01,942 [WARN] ValidationProcessorImpl - CODE : BR-KSA-19, MESSAGE : [BR-KSA-19]-Each Document level charge (BG-21) shall have a code for the reason for document level charge (BT-105).
+2026-12-30 01:47:01,942 [WARN] ValidationProcessorImpl - CODE : BR-KSA-69, MESSAGE : [BR-KSA-69]-A VAT breakdown (BG-23) with VAT Category code (BT-118) 'Zero rated' shall have a VAT exception reason code (BT-121).
+2026-12-30 01:47:01,942 [WARN] ValidationProcessorImpl - CODE : BR-KSA-15, MESSAGE : [BR-KSA-15]-The tax invoice ((invoice type code (BT-30) = 388) and (invoice transaction code (KSA-2) has "01" as first 2 digits)) must contain the supply date (KSA-5).
+2026-12-30 01:47:01,967 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+RESULT valid
+2026-12-30 01:47:02,051 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:47:02,114 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:47:02,230 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:47:02,230 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:47:02,230 [WARN] ValidationProcessorImpl - CODE : BR-KSA-19, MESSAGE : [BR-KSA-19]-Each Document level charge (BG-21) shall have a code for the reason for document level charge (BT-105).
+2026-12-30 01:47:02,230 [WARN] ValidationProcessorImpl - CODE : BR-KSA-69, MESSAGE : [BR-KSA-69]-A VAT breakdown (BG-23) with VAT Category code (BT-118) 'Zero rated' shall have a VAT exception reason code (BT-121).
+2026-12-30 01:47:02,230 [WARN] ValidationProcessorImpl - CODE : BR-KSA-15, MESSAGE : [BR-KSA-15]-The tax invoice ((invoice type code (BT-30) = 388) and (invoice transaction code (KSA-2) has "01" as first 2 digits)) must contain the supply date (KSA-5).
+2026-12-30 01:47:02,234 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:47:02,292 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:47:02,350 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:47:02,429 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:47:02,429 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:47:02,429 [WARN] ValidationProcessorImpl - CODE : BR-KSA-19, MESSAGE : [BR-KSA-19]-Each Document level charge (BG-21) shall have a code for the reason for document level charge (BT-105).
+2026-12-30 01:47:02,429 [WARN] ValidationProcessorImpl - CODE : BR-KSA-69, MESSAGE : [BR-KSA-69]-A VAT breakdown (BG-23) with VAT Category code (BT-118) 'Zero rated' shall have a VAT exception reason code (BT-121).
+2026-12-30 01:47:02,429 [WARN] ValidationProcessorImpl - CODE : BR-KSA-15, MESSAGE : [BR-KSA-15]-The tax invoice ((invoice type code (BT-30) = 388) and (invoice transaction code (KSA-2) has "01" as first 2 digits)) must contain the supply date (KSA-5).
+2026-12-30 01:47:02,433 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:47:02,483 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:47:02,520 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:47:02,582 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:47:02,582 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:47:02,582 [WARN] ValidationProcessorImpl - CODE : BR-KSA-19, MESSAGE : [BR-KSA-19]-Each Document level charge (BG-21) shall have a code for the reason for document level charge (BT-105).
+2026-12-30 01:47:02,582 [WARN] ValidationProcessorImpl - CODE : BR-KSA-69, MESSAGE : [BR-KSA-69]-A VAT breakdown (BG-23) with VAT Category code (BT-118) 'Zero rated' shall have a VAT exception reason code (BT-121).
+2026-12-30 01:47:02,582 [WARN] ValidationProcessorImpl - CODE : BR-KSA-15, MESSAGE : [BR-KSA-15]-The tax invoice ((invoice type code (BT-30) = 388) and (invoice transaction code (KSA-2) has "01" as first 2 digits)) must contain the supply date (KSA-5).
+2026-12-30 01:47:02,585 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:47:02,633 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:47:02,668 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:47:02,722 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:47:02,722 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:47:02,722 [WARN] ValidationProcessorImpl - CODE : BR-KSA-19, MESSAGE : [BR-KSA-19]-Each Document level charge (BG-21) shall have a code for the reason for document level charge (BT-105).
+2026-12-30 01:47:02,722 [WARN] ValidationProcessorImpl - CODE : BR-KSA-69, MESSAGE : [BR-KSA-69]-A VAT breakdown (BG-23) with VAT Category code (BT-118) 'Zero rated' shall have a VAT exception reason code (BT-121).
+2026-12-30 01:47:02,722 [WARN] ValidationProcessorImpl - CODE : BR-KSA-15, MESSAGE : [BR-KSA-15]-The tax invoice ((invoice type code (BT-30) = 388) and (invoice transaction code (KSA-2) has "01" as first 2 digits)) must contain the supply date (KSA-5).
+2026-12-30 01:47:02,724 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:47:02,763 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:47:02,796 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:47:02,837 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:47:02,837 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:47:02,837 [WARN] ValidationProcessorImpl - CODE : BR-KSA-19, MESSAGE : [BR-KSA-19]-Each Document level charge (BG-21) shall have a code for the reason for document level charge (BT-105).
+2026-12-30 01:47:02,837 [WARN] ValidationProcessorImpl - CODE : BR-KSA-69, MESSAGE : [BR-KSA-69]-A VAT breakdown (BG-23) with VAT Category code (BT-118) 'Zero rated' shall have a VAT exception reason code (BT-121).
+2026-12-30 01:47:02,837 [WARN] ValidationProcessorImpl - CODE : BR-KSA-15, MESSAGE : [BR-KSA-15]-The tax invoice ((invoice type code (BT-30) = 388) and (invoice transaction code (KSA-2) has "01" as first 2 digits)) must contain the supply date (KSA-5).
+2026-12-30 01:47:02,840 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:47:02,883 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:47:02,918 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:47:02,976 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:47:02,976 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:47:02,976 [WARN] ValidationProcessorImpl - CODE : BR-KSA-19, MESSAGE : [BR-KSA-19]-Each Document level charge (BG-21) shall have a code for the reason for document level charge (BT-105).
+2026-12-30 01:47:02,976 [WARN] ValidationProcessorImpl - CODE : BR-KSA-69, MESSAGE : [BR-KSA-69]-A VAT breakdown (BG-23) with VAT Category code (BT-118) 'Zero rated' shall have a VAT exception reason code (BT-121).
+2026-12-30 01:47:02,976 [WARN] ValidationProcessorImpl - CODE : BR-KSA-15, MESSAGE : [BR-KSA-15]-The tax invoice ((invoice type code (BT-30) = 388) and (invoice transaction code (KSA-2) has "01" as first 2 digits)) must contain the supply date (KSA-5).
+2026-12-30 01:47:02,979 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:47:03,026 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:47:03,060 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:47:03,100 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:47:03,100 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:47:03,100 [WARN] ValidationProcessorImpl - CODE : BR-KSA-19, MESSAGE : [BR-KSA-19]-Each Document level charge (BG-21) shall have a code for the reason for document level charge (BT-105).
+2026-12-30 01:47:03,100 [WARN] ValidationProcessorImpl - CODE : BR-KSA-69, MESSAGE : [BR-KSA-69]-A VAT breakdown (BG-23) with VAT Category code (BT-118) 'Zero rated' shall have a VAT exception reason code (BT-121).
+2026-12-30 01:47:03,100 [WARN] ValidationProcessorImpl - CODE : BR-KSA-15, MESSAGE : [BR-KSA-15]-The tax invoice ((invoice type code (BT-30) = 388) and (invoice transaction code (KSA-2) has "01" as first 2 digits)) must contain the supply date (KSA-5).
+2026-12-30 01:47:03,103 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:47:03,134 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:47:03,157 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:47:03,194 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:47:03,194 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:47:03,194 [WARN] ValidationProcessorImpl - CODE : BR-KSA-19, MESSAGE : [BR-KSA-19]-Each Document level charge (BG-21) shall have a code for the reason for document level charge (BT-105).
+2026-12-30 01:47:03,194 [WARN] ValidationProcessorImpl - CODE : BR-KSA-69, MESSAGE : [BR-KSA-69]-A VAT breakdown (BG-23) with VAT Category code (BT-118) 'Zero rated' shall have a VAT exception reason code (BT-121).
+2026-12-30 01:47:03,194 [WARN] ValidationProcessorImpl - CODE : BR-KSA-15, MESSAGE : [BR-KSA-15]-The tax invoice ((invoice type code (BT-30) = 388) and (invoice transaction code (KSA-2) has "01" as first 2 digits)) must contain the supply date (KSA-5).
+2026-12-30 01:47:03,196 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:47:03,229 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:47:03,256 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:47:03,298 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:47:03,298 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:47:03,298 [WARN] ValidationProcessorImpl - CODE : BR-KSA-19, MESSAGE : [BR-KSA-19]-Each Document level charge (BG-21) shall have a code for the reason for document level charge (BT-105).
+2026-12-30 01:47:03,299 [WARN] ValidationProcessorImpl - CODE : BR-KSA-69, MESSAGE : [BR-KSA-69]-A VAT breakdown (BG-23) with VAT Category code (BT-118) 'Zero rated' shall have a VAT exception reason code (BT-121).
+2026-12-30 01:47:03,299 [WARN] ValidationProcessorImpl - CODE : BR-KSA-15, MESSAGE : [BR-KSA-15]-The tax invoice ((invoice type code (BT-30) = 388) and (invoice transaction code (KSA-2) has "01" as first 2 digits)) must contain the supply date (KSA-5).
+2026-12-30 01:47:03,300 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:47:03,333 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:47:03,356 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:47:03,408 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:47:03,408 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:47:03,408 [WARN] ValidationProcessorImpl - CODE : BR-KSA-19, MESSAGE : [BR-KSA-19]-Each Document level charge (BG-21) shall have a code for the reason for document level charge (BT-105).
+2026-12-30 01:47:03,408 [WARN] ValidationProcessorImpl - CODE : BR-KSA-69, MESSAGE : [BR-KSA-69]-A VAT breakdown (BG-23) with VAT Category code (BT-118) 'Zero rated' shall have a VAT exception reason code (BT-121).
+2026-12-30 01:47:03,408 [WARN] ValidationProcessorImpl - CODE : BR-KSA-15, MESSAGE : [BR-KSA-15]-The tax invoice ((invoice type code (BT-30) = 388) and (invoice transaction code (KSA-2) has "01" as first 2 digits)) must contain the supply date (KSA-5).
+2026-12-30 01:47:03,410 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:47:03,457 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:47:03,491 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:47:03,545 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:47:03,545 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:47:03,545 [WARN] ValidationProcessorImpl - CODE : BR-KSA-19, MESSAGE : [BR-KSA-19]-Each Document level charge (BG-21) shall have a code for the reason for document level charge (BT-105).
+2026-12-30 01:47:03,545 [WARN] ValidationProcessorImpl - CODE : BR-KSA-69, MESSAGE : [BR-KSA-69]-A VAT breakdown (BG-23) with VAT Category code (BT-118) 'Zero rated' shall have a VAT exception reason code (BT-121).
+2026-12-30 01:47:03,545 [WARN] ValidationProcessorImpl - CODE : BR-KSA-15, MESSAGE : [BR-KSA-15]-The tax invoice ((invoice type code (BT-30) = 388) and (invoice transaction code (KSA-2) has "01" as first 2 digits)) must contain the supply date (KSA-5).
+2026-12-30 01:47:03,546 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:47:03,579 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:47:03,600 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:47:03,635 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:47:03,635 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:47:03,635 [WARN] ValidationProcessorImpl - CODE : BR-KSA-19, MESSAGE : [BR-KSA-19]-Each Document level charge (BG-21) shall have a code for the reason for document level charge (BT-105).
+2026-12-30 01:47:03,635 [WARN] ValidationProcessorImpl - CODE : BR-KSA-69, MESSAGE : [BR-KSA-69]-A VAT breakdown (BG-23) with VAT Category code (BT-118) 'Zero rated' shall have a VAT exception reason code (BT-121).
+2026-12-30 01:47:03,635 [WARN] ValidationProcessorImpl - CODE : BR-KSA-15, MESSAGE : [BR-KSA-15]-The tax invoice ((invoice type code (BT-30) = 388) and (invoice transaction code (KSA-2) has "01" as first 2 digits)) must contain the supply date (KSA-5).
+2026-12-30 01:47:03,637 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:47:03,668 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:47:03,689 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:47:03,723 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:47:03,723 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:47:03,723 [WARN] ValidationProcessorImpl - CODE : BR-KSA-19, MESSAGE : [BR-KSA-19]-Each Document level charge (BG-21) shall have a code for the reason for document level charge (BT-105).
+2026-12-30 01:47:03,723 [WARN] ValidationProcessorImpl - CODE : BR-KSA-69, MESSAGE : [BR-KSA-69]-A VAT breakdown (BG-23) with VAT Category code (BT-118) 'Zero rated' shall have a VAT exception reason code (BT-121).
+2026-12-30 01:47:03,723 [WARN] ValidationProcessorImpl - CODE : BR-KSA-15, MESSAGE : [BR-KSA-15]-The tax invoice ((invoice type code (BT-30) = 388) and (invoice transaction code (KSA-2) has "01" as first 2 digits)) must contain the supply date (KSA-5).
+2026-12-30 01:47:03,725 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:47:03,758 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:47:03,779 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:47:03,817 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:47:03,817 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:47:03,817 [WARN] ValidationProcessorImpl - CODE : BR-KSA-19, MESSAGE : [BR-KSA-19]-Each Document level charge (BG-21) shall have a code for the reason for document level charge (BT-105).
+2026-12-30 01:47:03,817 [WARN] ValidationProcessorImpl - CODE : BR-KSA-69, MESSAGE : [BR-KSA-69]-A VAT breakdown (BG-23) with VAT Category code (BT-118) 'Zero rated' shall have a VAT exception reason code (BT-121).
+2026-12-30 01:47:03,817 [WARN] ValidationProcessorImpl - CODE : BR-KSA-15, MESSAGE : [BR-KSA-15]-The tax invoice ((invoice type code (BT-30) = 388) and (invoice transaction code (KSA-2) has "01" as first 2 digits)) must contain the supply date (KSA-5).
+2026-12-30 01:47:03,818 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:47:03,850 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:47:03,871 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:47:03,906 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:47:03,906 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:47:03,906 [WARN] ValidationProcessorImpl - CODE : BR-KSA-19, MESSAGE : [BR-KSA-19]-Each Document level charge (BG-21) shall have a code for the reason for document level charge (BT-105).
+2026-12-30 01:47:03,906 [WARN] ValidationProcessorImpl - CODE : BR-KSA-69, MESSAGE : [BR-KSA-69]-A VAT breakdown (BG-23) with VAT Category code (BT-118) 'Zero rated' shall have a VAT exception reason code (BT-121).
+2026-12-30 01:47:03,906 [WARN] ValidationProcessorImpl - CODE : BR-KSA-15, MESSAGE : [BR-KSA-15]-The tax invoice ((invoice type code (BT-30) = 388) and (invoice transaction code (KSA-2) has "01" as first 2 digits)) must contain the supply date (KSA-5).
+2026-12-30 01:47:03,908 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:47:03,939 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:47:03,959 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:47:03,992 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:47:03,992 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:47:03,992 [WARN] ValidationProcessorImpl - CODE : BR-KSA-19, MESSAGE : [BR-KSA-19]-Each Document level charge (BG-21) shall have a code for the reason for document level charge (BT-105).
+2026-12-30 01:47:03,992 [WARN] ValidationProcessorImpl - CODE : BR-KSA-69, MESSAGE : [BR-KSA-69]-A VAT breakdown (BG-23) with VAT Category code (BT-118) 'Zero rated' shall have a VAT exception reason code (BT-121).
+2026-12-30 01:47:03,992 [WARN] ValidationProcessorImpl - CODE : BR-KSA-15, MESSAGE : [BR-KSA-15]-The tax invoice ((invoice type code (BT-30) = 388) and (invoice transaction code (KSA-2) has "01" as first 2 digits)) must contain the supply date (KSA-5).
+2026-12-30 01:47:03,994 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:47:04,025 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:47:04,045 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:47:04,080 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:47:04,080 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:47:04,080 [WARN] ValidationProcessorImpl - CODE : BR-KSA-19, MESSAGE : [BR-KSA-19]-Each Document level charge (BG-21) shall have a code for the reason for document level charge (BT-105).
+2026-12-30 01:47:04,080 [WARN] ValidationProcessorImpl - CODE : BR-KSA-69, MESSAGE : [BR-KSA-69]-A VAT breakdown (BG-23) with VAT Category code (BT-118) 'Zero rated' shall have a VAT exception reason code (BT-121).
+2026-12-30 01:47:04,080 [WARN] ValidationProcessorImpl - CODE : BR-KSA-15, MESSAGE : [BR-KSA-15]-The tax invoice ((invoice type code (BT-30) = 388) and (invoice transaction code (KSA-2) has "01" as first 2 digits)) must contain the supply date (KSA-5).
+2026-12-30 01:47:04,081 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:47:04,113 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:47:04,133 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:47:04,168 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:47:04,168 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:47:04,169 [WARN] ValidationProcessorImpl - CODE : BR-KSA-19, MESSAGE : [BR-KSA-19]-Each Document level charge (BG-21) shall have a code for the reason for document level charge (BT-105).
+2026-12-30 01:47:04,169 [WARN] ValidationProcessorImpl - CODE : BR-KSA-69, MESSAGE : [BR-KSA-69]-A VAT breakdown (BG-23) with VAT Category code (BT-118) 'Zero rated' shall have a VAT exception reason code (BT-121).
+2026-12-30 01:47:04,169 [WARN] ValidationProcessorImpl - CODE : BR-KSA-15, MESSAGE : [BR-KSA-15]-The tax invoice ((invoice type code (BT-30) = 388) and (invoice transaction code (KSA-2) has "01" as first 2 digits)) must contain the supply date (KSA-5).
+2026-12-30 01:47:04,170 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:47:04,200 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:47:04,219 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:47:04,251 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:47:04,251 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:47:04,251 [WARN] ValidationProcessorImpl - CODE : BR-KSA-19, MESSAGE : [BR-KSA-19]-Each Document level charge (BG-21) shall have a code for the reason for document level charge (BT-105).
+2026-12-30 01:47:04,251 [WARN] ValidationProcessorImpl - CODE : BR-KSA-69, MESSAGE : [BR-KSA-69]-A VAT breakdown (BG-23) with VAT Category code (BT-118) 'Zero rated' shall have a VAT exception reason code (BT-121).
+2026-12-30 01:47:04,252 [WARN] ValidationProcessorImpl - CODE : BR-KSA-15, MESSAGE : [BR-KSA-15]-The tax invoice ((invoice type code (BT-30) = 388) and (invoice transaction code (KSA-2) has "01" as first 2 digits)) must contain the supply date (KSA-5).
+2026-12-30 01:47:04,253 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:47:04,283 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:47:04,302 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:47:04,334 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:47:04,334 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:47:04,334 [WARN] ValidationProcessorImpl - CODE : BR-KSA-19, MESSAGE : [BR-KSA-19]-Each Document level charge (BG-21) shall have a code for the reason for document level charge (BT-105).
+2026-12-30 01:47:04,334 [WARN] ValidationProcessorImpl - CODE : BR-KSA-69, MESSAGE : [BR-KSA-69]-A VAT breakdown (BG-23) with VAT Category code (BT-118) 'Zero rated' shall have a VAT exception reason code (BT-121).
+2026-12-30 01:47:04,334 [WARN] ValidationProcessorImpl - CODE : BR-KSA-15, MESSAGE : [BR-KSA-15]-The tax invoice ((invoice type code (BT-30) = 388) and (invoice transaction code (KSA-2) has "01" as first 2 digits)) must contain the supply date (KSA-5).
+2026-12-30 01:47:04,335 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:47:04,365 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:47:04,385 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:47:04,418 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:47:04,418 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:47:04,418 [WARN] ValidationProcessorImpl - CODE : BR-KSA-19, MESSAGE : [BR-KSA-19]-Each Document level charge (BG-21) shall have a code for the reason for document level charge (BT-105).
+2026-12-30 01:47:04,418 [WARN] ValidationProcessorImpl - CODE : BR-KSA-69, MESSAGE : [BR-KSA-69]-A VAT breakdown (BG-23) with VAT Category code (BT-118) 'Zero rated' shall have a VAT exception reason code (BT-121).
+2026-12-30 01:47:04,418 [WARN] ValidationProcessorImpl - CODE : BR-KSA-15, MESSAGE : [BR-KSA-15]-The tax invoice ((invoice type code (BT-30) = 388) and (invoice transaction code (KSA-2) has "01" as first 2 digits)) must contain the supply date (KSA-5).
+2026-12-30 01:47:04,419 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:47:04,450 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:47:04,469 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:47:04,505 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:47:04,505 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:47:04,505 [WARN] ValidationProcessorImpl - CODE : BR-KSA-19, MESSAGE : [BR-KSA-19]-Each Document level charge (BG-21) shall have a code for the reason for document level charge (BT-105).
+2026-12-30 01:47:04,505 [WARN] ValidationProcessorImpl - CODE : BR-KSA-69, MESSAGE : [BR-KSA-69]-A VAT breakdown (BG-23) with VAT Category code (BT-118) 'Zero rated' shall have a VAT exception reason code (BT-121).
+2026-12-30 01:47:04,505 [WARN] ValidationProcessorImpl - CODE : BR-KSA-15, MESSAGE : [BR-KSA-15]-The tax invoice ((invoice type code (BT-30) = 388) and (invoice transaction code (KSA-2) has "01" as first 2 digits)) must contain the supply date (KSA-5).
+2026-12-30 01:47:04,506 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:47:04,536 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:47:04,555 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:47:04,587 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:47:04,587 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:47:04,587 [WARN] ValidationProcessorImpl - CODE : BR-KSA-19, MESSAGE : [BR-KSA-19]-Each Document level charge (BG-21) shall have a code for the reason for document level charge (BT-105).
+2026-12-30 01:47:04,587 [WARN] ValidationProcessorImpl - CODE : BR-KSA-69, MESSAGE : [BR-KSA-69]-A VAT breakdown (BG-23) with VAT Category code (BT-118) 'Zero rated' shall have a VAT exception reason code (BT-121).
+2026-12-30 01:47:04,587 [WARN] ValidationProcessorImpl - CODE : BR-KSA-15, MESSAGE : [BR-KSA-15]-The tax invoice ((invoice type code (BT-30) = 388) and (invoice transaction code (KSA-2) has "01" as first 2 digits)) must contain the supply date (KSA-5).
+2026-12-30 01:47:04,589 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:47:04,618 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:47:04,638 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:47:04,669 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:47:04,669 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:47:04,669 [WARN] ValidationProcessorImpl - CODE : BR-KSA-19, MESSAGE : [BR-KSA-19]-Each Document level charge (BG-21) shall have a code for the reason for document level charge (BT-105).
+2026-12-30 01:47:04,669 [WARN] ValidationProcessorImpl - CODE : BR-KSA-69, MESSAGE : [BR-KSA-69]-A VAT breakdown (BG-23) with VAT Category code (BT-118) 'Zero rated' shall have a VAT exception reason code (BT-121).
+2026-12-30 01:47:04,669 [WARN] ValidationProcessorImpl - CODE : BR-KSA-15, MESSAGE : [BR-KSA-15]-The tax invoice ((invoice type code (BT-30) = 388) and (invoice transaction code (KSA-2) has "01" as first 2 digits)) must contain the supply date (KSA-5).
+2026-12-30 01:47:04,671 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:47:04,700 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:47:04,719 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:47:04,751 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:47:04,751 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:47:04,751 [WARN] ValidationProcessorImpl - CODE : BR-KSA-19, MESSAGE : [BR-KSA-19]-Each Document level charge (BG-21) shall have a code for the reason for document level charge (BT-105).
+2026-12-30 01:47:04,751 [WARN] ValidationProcessorImpl - CODE : BR-KSA-69, MESSAGE : [BR-KSA-69]-A VAT breakdown (BG-23) with VAT Category code (BT-118) 'Zero rated' shall have a VAT exception reason code (BT-121).
+2026-12-30 01:47:04,751 [WARN] ValidationProcessorImpl - CODE : BR-KSA-15, MESSAGE : [BR-KSA-15]-The tax invoice ((invoice type code (BT-30) = 388) and (invoice transaction code (KSA-2) has "01" as first 2 digits)) must contain the supply date (KSA-5).
+2026-12-30 01:47:04,752 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:47:04,782 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:47:04,801 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:47:04,836 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:47:04,836 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:47:04,836 [WARN] ValidationProcessorImpl - CODE : BR-KSA-19, MESSAGE : [BR-KSA-19]-Each Document level charge (BG-21) shall have a code for the reason for document level charge (BT-105).
+2026-12-30 01:47:04,836 [WARN] ValidationProcessorImpl - CODE : BR-KSA-69, MESSAGE : [BR-KSA-69]-A VAT breakdown (BG-23) with VAT Category code (BT-118) 'Zero rated' shall have a VAT exception reason code (BT-121).
+2026-12-30 01:47:04,836 [WARN] ValidationProcessorImpl - CODE : BR-KSA-15, MESSAGE : [BR-KSA-15]-The tax invoice ((invoice type code (BT-30) = 388) and (invoice transaction code (KSA-2) has "01" as first 2 digits)) must contain the supply date (KSA-5).
+2026-12-30 01:47:04,837 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:47:04,867 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:47:04,886 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:47:04,918 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:47:04,918 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:47:04,918 [WARN] ValidationProcessorImpl - CODE : BR-KSA-19, MESSAGE : [BR-KSA-19]-Each Document level charge (BG-21) shall have a code for the reason for document level charge (BT-105).
+2026-12-30 01:47:04,918 [WARN] ValidationProcessorImpl - CODE : BR-KSA-69, MESSAGE : [BR-KSA-69]-A VAT breakdown (BG-23) with VAT Category code (BT-118) 'Zero rated' shall have a VAT exception reason code (BT-121).
+2026-12-30 01:47:04,918 [WARN] ValidationProcessorImpl - CODE : BR-KSA-15, MESSAGE : [BR-KSA-15]-The tax invoice ((invoice type code (BT-30) = 388) and (invoice transaction code (KSA-2) has "01" as first 2 digits)) must contain the supply date (KSA-5).
+2026-12-30 01:47:04,919 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:47:04,949 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:47:04,968 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:47:05,000 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:47:05,000 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:47:05,000 [WARN] ValidationProcessorImpl - CODE : BR-KSA-19, MESSAGE : [BR-KSA-19]-Each Document level charge (BG-21) shall have a code for the reason for document level charge (BT-105).
+2026-12-30 01:47:05,000 [WARN] ValidationProcessorImpl - CODE : BR-KSA-69, MESSAGE : [BR-KSA-69]-A VAT breakdown (BG-23) with VAT Category code (BT-118) 'Zero rated' shall have a VAT exception reason code (BT-121).
+2026-12-30 01:47:05,000 [WARN] ValidationProcessorImpl - CODE : BR-KSA-15, MESSAGE : [BR-KSA-15]-The tax invoice ((invoice type code (BT-30) = 388) and (invoice transaction code (KSA-2) has "01" as first 2 digits)) must contain the supply date (KSA-5).
+2026-12-30 01:47:05,001 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:47:05,031 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:47:05,050 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:47:05,081 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:47:05,081 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:47:05,081 [WARN] ValidationProcessorImpl - CODE : BR-KSA-19, MESSAGE : [BR-KSA-19]-Each Document level charge (BG-21) shall have a code for the reason for document level charge (BT-105).
+2026-12-30 01:47:05,081 [WARN] ValidationProcessorImpl - CODE : BR-KSA-69, MESSAGE : [BR-KSA-69]-A VAT breakdown (BG-23) with VAT Category code (BT-118) 'Zero rated' shall have a VAT exception reason code (BT-121).
+2026-12-30 01:47:05,081 [WARN] ValidationProcessorImpl - CODE : BR-KSA-15, MESSAGE : [BR-KSA-15]-The tax invoice ((invoice type code (BT-30) = 388) and (invoice transaction code (KSA-2) has "01" as first 2 digits)) must contain the supply date (KSA-5).
+2026-12-30 01:47:05,082 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:47:05,181 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:47:05,203 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:47:05,236 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:47:05,236 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:47:05,236 [WARN] ValidationProcessorImpl - CODE : BR-KSA-19, MESSAGE : [BR-KSA-19]-Each Document level charge (BG-21) shall have a code for the reason for document level charge (BT-105).
+2026-12-30 01:47:05,236 [WARN] ValidationProcessorImpl - CODE : BR-KSA-69, MESSAGE : [BR-KSA-69]-A VAT breakdown (BG-23) with VAT Category code (BT-118) 'Zero rated' shall have a VAT exception reason code (BT-121).
+2026-12-30 01:47:05,236 [WARN] ValidationProcessorImpl - CODE : BR-KSA-15, MESSAGE : [BR-KSA-15]-The tax invoice ((invoice type code (BT-30) = 388) and (invoice transaction code (KSA-2) has "01" as first 2 digits)) must contain the supply date (KSA-5).
+2026-12-30 01:47:05,240 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:47:05,278 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:47:05,313 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:47:05,365 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:47:05,365 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:47:05,365 [WARN] ValidationProcessorImpl - CODE : BR-KSA-19, MESSAGE : [BR-KSA-19]-Each Document level charge (BG-21) shall have a code for the reason for document level charge (BT-105).
+2026-12-30 01:47:05,365 [WARN] ValidationProcessorImpl - CODE : BR-KSA-69, MESSAGE : [BR-KSA-69]-A VAT breakdown (BG-23) with VAT Category code (BT-118) 'Zero rated' shall have a VAT exception reason code (BT-121).
+2026-12-30 01:47:05,365 [WARN] ValidationProcessorImpl - CODE : BR-KSA-15, MESSAGE : [BR-KSA-15]-The tax invoice ((invoice type code (BT-30) = 388) and (invoice transaction code (KSA-2) has "01" as first 2 digits)) must contain the supply date (KSA-5).
+2026-12-30 01:47:05,367 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:47:05,418 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:47:05,453 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:47:05,506 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:47:05,506 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:47:05,506 [WARN] ValidationProcessorImpl - CODE : BR-KSA-19, MESSAGE : [BR-KSA-19]-Each Document level charge (BG-21) shall have a code for the reason for document level charge (BT-105).
+2026-12-30 01:47:05,506 [WARN] ValidationProcessorImpl - CODE : BR-KSA-69, MESSAGE : [BR-KSA-69]-A VAT breakdown (BG-23) with VAT Category code (BT-118) 'Zero rated' shall have a VAT exception reason code (BT-121).
+2026-12-30 01:47:05,506 [WARN] ValidationProcessorImpl - CODE : BR-KSA-15, MESSAGE : [BR-KSA-15]-The tax invoice ((invoice type code (BT-30) = 388) and (invoice transaction code (KSA-2) has "01" as first 2 digits)) must contain the supply date (KSA-5).
+2026-12-30 01:47:05,507 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:47:05,546 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:47:05,565 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:47:05,602 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:47:05,602 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:47:05,602 [WARN] ValidationProcessorImpl - CODE : BR-KSA-19, MESSAGE : [BR-KSA-19]-Each Document level charge (BG-21) shall have a code for the reason for document level charge (BT-105).
+2026-12-30 01:47:05,602 [WARN] ValidationProcessorImpl - CODE : BR-KSA-69, MESSAGE : [BR-KSA-69]-A VAT breakdown (BG-23) with VAT Category code (BT-118) 'Zero rated' shall have a VAT exception reason code (BT-121).
+2026-12-30 01:47:05,602 [WARN] ValidationProcessorImpl - CODE : BR-KSA-15, MESSAGE : [BR-KSA-15]-The tax invoice ((invoice type code (BT-30) = 388) and (invoice transaction code (KSA-2) has "01" as first 2 digits)) must contain the supply date (KSA-5).
+2026-12-30 01:47:05,603 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:47:05,657 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:47:05,688 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:47:05,740 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:47:05,740 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:47:05,740 [WARN] ValidationProcessorImpl - CODE : BR-KSA-19, MESSAGE : [BR-KSA-19]-Each Document level charge (BG-21) shall have a code for the reason for document level charge (BT-105).
+2026-12-30 01:47:05,740 [WARN] ValidationProcessorImpl - CODE : BR-KSA-69, MESSAGE : [BR-KSA-69]-A VAT breakdown (BG-23) with VAT Category code (BT-118) 'Zero rated' shall have a VAT exception reason code (BT-121).
+2026-12-30 01:47:05,740 [WARN] ValidationProcessorImpl - CODE : BR-KSA-15, MESSAGE : [BR-KSA-15]-The tax invoice ((invoice type code (BT-30) = 388) and (invoice transaction code (KSA-2) has "01" as first 2 digits)) must contain the supply date (KSA-5).
+2026-12-30 01:47:05,742 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:47:05,779 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:47:05,799 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:47:05,830 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:47:05,830 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:47:05,830 [WARN] ValidationProcessorImpl - CODE : BR-KSA-19, MESSAGE : [BR-KSA-19]-Each Document level charge (BG-21) shall have a code for the reason for document level charge (BT-105).
+2026-12-30 01:47:05,830 [WARN] ValidationProcessorImpl - CODE : BR-KSA-69, MESSAGE : [BR-KSA-69]-A VAT breakdown (BG-23) with VAT Category code (BT-118) 'Zero rated' shall have a VAT exception reason code (BT-121).
+2026-12-30 01:47:05,830 [WARN] ValidationProcessorImpl - CODE : BR-KSA-15, MESSAGE : [BR-KSA-15]-The tax invoice ((invoice type code (BT-30) = 388) and (invoice transaction code (KSA-2) has "01" as first 2 digits)) must contain the supply date (KSA-5).
+2026-12-30 01:47:05,831 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:47:05,883 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:47:05,917 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:47:05,968 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:47:05,968 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:47:05,968 [WARN] ValidationProcessorImpl - CODE : BR-KSA-19, MESSAGE : [BR-KSA-19]-Each Document level charge (BG-21) shall have a code for the reason for document level charge (BT-105).
+2026-12-30 01:47:05,968 [WARN] ValidationProcessorImpl - CODE : BR-KSA-69, MESSAGE : [BR-KSA-69]-A VAT breakdown (BG-23) with VAT Category code (BT-118) 'Zero rated' shall have a VAT exception reason code (BT-121).
+2026-12-30 01:47:05,968 [WARN] ValidationProcessorImpl - CODE : BR-KSA-15, MESSAGE : [BR-KSA-15]-The tax invoice ((invoice type code (BT-30) = 388) and (invoice transaction code (KSA-2) has "01" as first 2 digits)) must contain the supply date (KSA-5).
+2026-12-30 01:47:05,970 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:47:06,007 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:47:06,026 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:47:06,062 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:47:06,062 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:47:06,062 [WARN] ValidationProcessorImpl - CODE : BR-KSA-19, MESSAGE : [BR-KSA-19]-Each Document level charge (BG-21) shall have a code for the reason for document level charge (BT-105).
+2026-12-30 01:47:06,062 [WARN] ValidationProcessorImpl - CODE : BR-KSA-69, MESSAGE : [BR-KSA-69]-A VAT breakdown (BG-23) with VAT Category code (BT-118) 'Zero rated' shall have a VAT exception reason code (BT-121).
+2026-12-30 01:47:06,062 [WARN] ValidationProcessorImpl - CODE : BR-KSA-15, MESSAGE : [BR-KSA-15]-The tax invoice ((invoice type code (BT-30) = 388) and (invoice transaction code (KSA-2) has "01" as first 2 digits)) must contain the supply date (KSA-5).
+2026-12-30 01:47:06,063 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:47:06,117 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:47:06,147 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:47:06,198 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:47:06,198 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:47:06,198 [WARN] ValidationProcessorImpl - CODE : BR-KSA-19, MESSAGE : [BR-KSA-19]-Each Document level charge (BG-21) shall have a code for the reason for document level charge (BT-105).
+2026-12-30 01:47:06,198 [WARN] ValidationProcessorImpl - CODE : BR-KSA-69, MESSAGE : [BR-KSA-69]-A VAT breakdown (BG-23) with VAT Category code (BT-118) 'Zero rated' shall have a VAT exception reason code (BT-121).
+2026-12-30 01:47:06,198 [WARN] ValidationProcessorImpl - CODE : BR-KSA-15, MESSAGE : [BR-KSA-15]-The tax invoice ((invoice type code (BT-30) = 388) and (invoice transaction code (KSA-2) has "01" as first 2 digits)) must contain the supply date (KSA-5).
+2026-12-30 01:47:06,200 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:47:06,236 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:47:06,255 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:47:06,285 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:47:06,285 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:47:06,285 [WARN] ValidationProcessorImpl - CODE : BR-KSA-19, MESSAGE : [BR-KSA-19]-Each Document level charge (BG-21) shall have a code for the reason for document level charge (BT-105).
+2026-12-30 01:47:06,285 [WARN] ValidationProcessorImpl - CODE : BR-KSA-69, MESSAGE : [BR-KSA-69]-A VAT breakdown (BG-23) with VAT Category code (BT-118) 'Zero rated' shall have a VAT exception reason code (BT-121).
+2026-12-30 01:47:06,285 [WARN] ValidationProcessorImpl - CODE : BR-KSA-15, MESSAGE : [BR-KSA-15]-The tax invoice ((invoice type code (BT-30) = 388) and (invoice transaction code (KSA-2) has "01" as first 2 digits)) must contain the supply date (KSA-5).
+2026-12-30 01:47:06,286 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:47:06,337 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:47:06,368 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:47:06,420 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:47:06,420 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:47:06,420 [WARN] ValidationProcessorImpl - CODE : BR-KSA-19, MESSAGE : [BR-KSA-19]-Each Document level charge (BG-21) shall have a code for the reason for document level charge (BT-105).
+2026-12-30 01:47:06,420 [WARN] ValidationProcessorImpl - CODE : BR-KSA-69, MESSAGE : [BR-KSA-69]-A VAT breakdown (BG-23) with VAT Category code (BT-118) 'Zero rated' shall have a VAT exception reason code (BT-121).
+2026-12-30 01:47:06,420 [WARN] ValidationProcessorImpl - CODE : BR-KSA-15, MESSAGE : [BR-KSA-15]-The tax invoice ((invoice type code (BT-30) = 388) and (invoice transaction code (KSA-2) has "01" as first 2 digits)) must contain the supply date (KSA-5).
+2026-12-30 01:47:06,422 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:47:06,459 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:47:06,478 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:47:06,512 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:47:06,512 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:47:06,512 [WARN] ValidationProcessorImpl - CODE : BR-KSA-19, MESSAGE : [BR-KSA-19]-Each Document level charge (BG-21) shall have a code for the reason for document level charge (BT-105).
+2026-12-30 01:47:06,512 [WARN] ValidationProcessorImpl - CODE : BR-KSA-69, MESSAGE : [BR-KSA-69]-A VAT breakdown (BG-23) with VAT Category code (BT-118) 'Zero rated' shall have a VAT exception reason code (BT-121).
+2026-12-30 01:47:06,512 [WARN] ValidationProcessorImpl - CODE : BR-KSA-15, MESSAGE : [BR-KSA-15]-The tax invoice ((invoice type code (BT-30) = 388) and (invoice transaction code (KSA-2) has "01" as first 2 digits)) must contain the supply date (KSA-5).
+2026-12-30 01:47:06,514 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:47:06,566 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:47:06,596 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:47:06,649 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:47:06,649 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:47:06,649 [WARN] ValidationProcessorImpl - CODE : BR-KSA-19, MESSAGE : [BR-KSA-19]-Each Document level charge (BG-21) shall have a code for the reason for document level charge (BT-105).
+2026-12-30 01:47:06,649 [WARN] ValidationProcessorImpl - CODE : BR-KSA-69, MESSAGE : [BR-KSA-69]-A VAT breakdown (BG-23) with VAT Category code (BT-118) 'Zero rated' shall have a VAT exception reason code (BT-121).
+2026-12-30 01:47:06,649 [WARN] ValidationProcessorImpl - CODE : BR-KSA-15, MESSAGE : [BR-KSA-15]-The tax invoice ((invoice type code (BT-30) = 388) and (invoice transaction code (KSA-2) has "01" as first 2 digits)) must contain the supply date (KSA-5).
+2026-12-30 01:47:06,650 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+2026-12-30 01:47:06,684 [INFO] ValidationProcessorImpl - [XSD] validation result : PASSED
+2026-12-30 01:47:06,703 [INFO] ValidationProcessorImpl - [EN] validation result : PASSED
+2026-12-30 01:47:06,741 [INFO] ValidationProcessorImpl - [KSA] validation result : PASSED
+2026-12-30 01:47:06,741 [ERROR] ValidationProcessorImpl - ksa validation warnings : 
+2026-12-30 01:47:06,741 [WARN] ValidationProcessorImpl - CODE : BR-KSA-19, MESSAGE : [BR-KSA-19]-Each Document level charge (BG-21) shall have a code for the reason for document level charge (BT-105).
+2026-12-30 01:47:06,741 [WARN] ValidationProcessorImpl - CODE : BR-KSA-69, MESSAGE : [BR-KSA-69]-A VAT breakdown (BG-23) with VAT Category code (BT-118) 'Zero rated' shall have a VAT exception reason code (BT-121).
+2026-12-30 01:47:06,741 [WARN] ValidationProcessorImpl - CODE : BR-KSA-15, MESSAGE : [BR-KSA-15]-The tax invoice ((invoice type code (BT-30) = 388) and (invoice transaction code (KSA-2) has "01" as first 2 digits)) must contain the supply date (KSA-5).
+2026-12-30 01:47:06,742 [INFO] ValidationProcessorImpl - [PIH] validation result : PASSED
+{"kind":"standard","impl":"official","op":"validate","first_ms":777.939556,"iterations":2,"samples_ms":[116.396351,108.943707,105.519952,105.980799,102.467701,104.189225,104.876931],"median_ms":105.519952}
+RESULT valid
+{"kind":"standard","impl":"ours","op":"validate","first_ms":52.366884,"iterations":165,"samples_ms":[1.240488,1.226174,1.209379,1.190879,1.188934,1.199799,1.198598],"median_ms":1.199799}

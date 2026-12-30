@@ -8,9 +8,15 @@ fatoora-core/tests/fixtures/sdk-parity-typed/**/sdk-signed.xml whitespace=-blank
 # Keep Diplomat output byte-identical to the pinned generator.
 bindings/python/native/generated/sub_modules/**/*.cpp whitespace=-blank-at-eol
 fatoora-core/tests/fixtures/xml-migration/** -text
-# Byte-exact XML rendered and bincode written by an older release.
-fatoora-core/tests/fixtures/serde/*.xml -text
+# Signed, so every byte counts.
+fatoora-core/tests/fixtures/issuance/*.xml -text
+# Signed, with CR line ends.
+fatoora-core/tests/fixtures/line-ends/*.xml -text whitespace=-blank-at-eol,cr-at-eol
+# Written by an older release.
 fatoora-core/tests/fixtures/serde/*.bincode binary
+
+# Exact bytes of a submitted invoice and of the answers to it.
+fatoora-core/tests/fixtures/clearance/** -text
 
 # Gradle Windows launcher is checked out with Windows line endings.
 bindings/kotlin/gradlew.bat text eol=crlf

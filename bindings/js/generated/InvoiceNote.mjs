@@ -17,8 +17,7 @@ export class InvoiceNote {
 
     #internalConstructor(symbol, ptr, selfEdge) {
         if (symbol !== diplomatRuntime.internalConstructor) {
-            console.error("InvoiceNote is an Opaque type. You cannot call its constructor.");
-            return;
+            throw new TypeError("InvoiceNote has no public constructor; it is returned by InvoiceData.note() and InvoiceData.notes()");
         }
         this.#ptr = ptr;
         this.#selfEdge = selfEdge;

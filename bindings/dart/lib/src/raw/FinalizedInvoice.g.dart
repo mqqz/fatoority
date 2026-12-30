@@ -91,7 +91,34 @@ final class FinalizedInvoice implements ffi.Finalizable {
     return InvoiceTotals._fromFfi(result.union.ok, []);
   }
 
+  /// Fail unless the invoice has the position's counter and previous hash.
   ///
+  /// The error has an issue for each value that differs. Nothing else is checked.
+  ///
+  /// Throws [BindingError] on failure.
+  void ensureChainPosition(ChainPosition position) {
+    final result = _fatoora_FinalizedInvoice_ensure_chain_position(_ffi, position._ffi);
+    if (!result.isOk) {
+      throw BindingError._fromFfi(result.union.err, []);
+    }
+  }
+
+  /// The Base64 invoice hash of this invoice's XML, calculated on each call. Signing does
+  /// not change it. For an invoice read from XML, this is the hash of the XML written
+  /// again, which can differ from the hash of the source text.
+  ///
+  /// Throws [BindingError] on failure.
+  String computeInvoiceHash() {
+    final write = _Write();
+    final result = _fatoora_FinalizedInvoice_compute_invoice_hash(_ffi, write._ffi);
+    if (!result.isOk) {
+      write.discard();
+      throw BindingError._fromFfi(result.union.err, []);
+    }
+    return write.finalize();
+  }
+
+  /// Deprecated: the former name of `compute_invoice_hash`.
   ///
   /// Throws [BindingError] on failure.
   String hash() {
@@ -122,6 +149,23 @@ final class FinalizedInvoice implements ffi.Finalizable {
   /// Throws [BindingError] on failure.
   PendingInvoiceSignature beginSigning(Certificate certificate) {
     final result = _fatoora_FinalizedInvoice_begin_signing(_ffi, certificate._ffi);
+    if (!result.isOk) {
+      throw BindingError._fromFfi(result.union.err, []);
+    }
+    return PendingInvoiceSignature._fromFfi(result.union.ok, []);
+  }
+
+  /// `begin_signing` at a time that you give (RFC 3339) instead of the time of the system
+  /// clock. The certificate must be valid at that time, and it is the signing time in
+  /// the invoice. For an application that decides with another clock, such as its
+  /// database, and for tests. JavaScript's `begin_signing` passes the time of the host,
+  /// because WASM has no clock.
+  ///
+  /// Throws [BindingError] on failure.
+  PendingInvoiceSignature beginSigningAt(Certificate certificate, String signingTime) {
+    final temp = _FinalizedArena();
+    final result = _fatoora_FinalizedInvoice_begin_signing_at(_ffi, certificate._ffi, signingTime._utf8AllocIn(temp.arena));
+    temp.release();
     if (!result.isOk) {
       throw BindingError._fromFfi(result.union.err, []);
     }
@@ -162,6 +206,18 @@ external _ResultOpaqueOpaque _fatoora_FinalizedInvoice_totals(ffi.Pointer<ffi.Op
 
 // ignore: experimental_member_use
 @meta.RecordUse()
+@ffi.Native<_ResultVoidOpaque Function(ffi.Pointer<ffi.Opaque>, ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_FinalizedInvoice_ensure_chain_position')
+// ignore: non_constant_identifier_names
+external _ResultVoidOpaque _fatoora_FinalizedInvoice_ensure_chain_position(ffi.Pointer<ffi.Opaque> self, ffi.Pointer<ffi.Opaque> position);
+
+// ignore: experimental_member_use
+@meta.RecordUse()
+@ffi.Native<_ResultVoidOpaque Function(ffi.Pointer<ffi.Opaque>, ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_FinalizedInvoice_compute_invoice_hash')
+// ignore: non_constant_identifier_names
+external _ResultVoidOpaque _fatoora_FinalizedInvoice_compute_invoice_hash(ffi.Pointer<ffi.Opaque> self, ffi.Pointer<ffi.Opaque> write);
+
+// ignore: experimental_member_use
+@meta.RecordUse()
 @ffi.Native<_ResultVoidOpaque Function(ffi.Pointer<ffi.Opaque>, ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_FinalizedInvoice_hash')
 // ignore: non_constant_identifier_names
 external _ResultVoidOpaque _fatoora_FinalizedInvoice_hash(ffi.Pointer<ffi.Opaque> self, ffi.Pointer<ffi.Opaque> write);
@@ -177,5 +233,11 @@ external _ResultVoidOpaque _fatoora_FinalizedInvoice_xml(ffi.Pointer<ffi.Opaque>
 @ffi.Native<_ResultOpaqueOpaque Function(ffi.Pointer<ffi.Opaque>, ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_FinalizedInvoice_begin_signing')
 // ignore: non_constant_identifier_names
 external _ResultOpaqueOpaque _fatoora_FinalizedInvoice_begin_signing(ffi.Pointer<ffi.Opaque> self, ffi.Pointer<ffi.Opaque> certificate);
+
+// ignore: experimental_member_use
+@meta.RecordUse()
+@ffi.Native<_ResultOpaqueOpaque Function(ffi.Pointer<ffi.Opaque>, ffi.Pointer<ffi.Opaque>, _SliceUtf8)>(isLeaf: false, symbol: 'fatoora_FinalizedInvoice_begin_signing_at')
+// ignore: non_constant_identifier_names
+external _ResultOpaqueOpaque _fatoora_FinalizedInvoice_begin_signing_at(ffi.Pointer<ffi.Opaque> self, ffi.Pointer<ffi.Opaque> certificate, _SliceUtf8 signingTime);
 
 // dart format on

@@ -23,7 +23,7 @@ the package are supported. CI uploads a `nuget` artifact. Version tags publish t
 NuGet.org through trusted publishing after all platform consumers pass. For a locally built package:
 
 ```sh
-dotnet add package Fatoority --version 0.8.0 --source /absolute/path/to/dist/dotnet
+dotnet add package Fatoority --version 0.9.0 --source /absolute/path/to/dist/dotnet
 ```
 
 Release `linux-x64` assets are built and tested on glibc 2.28 (AlmaLinux 8).
@@ -54,8 +54,8 @@ Edit generator inputs or the fork, then regenerate; do not edit generated C#.
 `generate_dotnet.py` post-processes the fork's output into the public API rather
 than wrapping it, so each class keeps the generated handle, disposal and lifetime
 code. The pass turns scalar getters into properties, merges each
-`x_present`/`x` pair into one `string?` property, copies native byte buffers
-into `byte[]`, maps every decimal the Rust FFI parses or returns to
+`x_present`/`x` pair into one `string?` property, turns each length and index into
+one list of plain `<Class>Data` records, copies native byte buffers into `byte[]`, maps every decimal the Rust FFI parses or returns to
 `decimal` (derived from `fatoora-ffi` and `fatoora-core` sources), and throws
 `FatooraException` subclasses from `src/Errors.cs`. Hand-written support code lives in
 `src/`; it contains no per-type wrappers.

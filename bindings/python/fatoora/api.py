@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Iterable
 from contextlib import ExitStack
 import dataclasses
 from dataclasses import dataclass, field
@@ -11,11 +12,12 @@ import math
 import os
 import re
 from threading import RLock
-from typing import Any, Optional, Union
+from typing import Any, Callable, Literal, Optional, Protocol, Union
 import uuid as _uuid
+import warnings
 
 from . import _native
-from .errors import FatooraError, InvalidInputError
+from .errors import FatooraError, InvalidInputError, IssuanceValidationError, NetworkError
 
 class Environment(IntEnum):
     NON_PRODUCTION = 0
@@ -26,7 +28,7 @@ class InvoiceOutcome(IntEnum):
     """Outcome of the invoked operation; compliance acceptance only means the check passed.
 
     ``DUPLICATE`` means ZATCA already accepted an invoice with the same hash
-    (HTTP 208 from clearance, HTTP 409 from reporting). Treat it as accepted
+    (HTTP 208 from clearance, HTTP 409 from reporting a simplified invoice). Treat it as accepted
     and stop resending.
     """
     UNKNOWN = 0
@@ -34,14 +36,13 @@ class InvoiceOutcome(IntEnum):
     REJECTED = 2
     DUPLICATE = 3
 
-class ClearanceMode(IntEnum):
-    """The ``Clearance-Status`` request header sent when reporting or clearing an invoice.
-
-    ``DISABLED`` sends ``0`` and ``ENABLED`` sends ``1``. It configures the
-    request; it does not describe the result.
-    """
-    DISABLED = 0
-    ENABLED = 1
+class InvoiceOperation(IntEnum):
+    """The kind of invoice request a response answers, which decides how to read it."""
+    REPORTING = 0
+    CLEARANCE = 1
+    COMPLIANCE = 2
+    #: Reporting of a standard invoice while ZATCA has disabled clearance. HTTP 409 is an error.
+    STANDARD_REPORTING = 3
 
 
 class _WireStatus(str, Enum):
@@ -97,6 +98,25 @@ class MessageType(_WireStatus):
     INFO = "INFO"
     WARNING = "WARNING"
     ERROR = "ERROR"
+
+
+# COMPAT(1.0): callers of 0.8 use the members that call the next three functions; remove the
+# functions, these members and the argument vat_category= of InvoiceBuilder.
+def _renamed(old: str, new: str) -> None:
+    """Warn the caller of a member that is kept under its former name."""
+    warnings.warn(f"{old} is renamed to {new}", DeprecationWarning, stacklevel=3)
+
+
+def _party_identifier(old: str) -> None:
+    """Warn the caller of a setter that adds an identifier to a party after it is set."""
+    warnings.warn(f"{old}() is deprecated: pass the identifiers with the party, "
+                  "Party(..., identifiers=(...))", DeprecationWarning, stacklevel=3)
+
+
+def _invoice_category(what: str) -> None:
+    """Warn the caller of a setter for the VAT category that an invoice does not have."""
+    warnings.warn(f"{what} has no effect: every line has its own VAT category",
+                  DeprecationWarning, stacklevel=3)
 
 
 def _wire_status(cls, text: Optional[str]):
@@ -213,9 +233,9 @@ class _Owned:
     def __exit__(self, *args):
         self.close()
 
-    def _require_open(self):
+    def _require_open(self, **details):
         if self._handle is None:
-            raise InvalidInputError("object is closed", details={"type": "binding_error"})
+            raise InvalidInputError("object is closed", details={"type": "binding_error", **details})
         return self._handle
 
     def _invoke(self, name, *args):
@@ -247,16 +267,25 @@ def _call(function, *args):
     with ExitStack() as locks:
         for owner in owners:
             locks.enter_context(owner._lock)
-        values = [v._require_open() if isinstance(v, _Owned) else v for v in args]
+        # A client only prepares and sends requests, so with one nothing has been sent yet.
+        details = {"unsent": True} if any(isinstance(v, ZatcaClient) for v in args) else {}
+        values = [v._require_open(**details) if isinstance(v, _Owned) else v for v in args]
         try:
             value = function(*values)
         except Exception as exc:
             if len(exc.args) != 1 or not isinstance(exc.args[0], _native.BindingError):
                 raise
-            error = exc.args[0]
-            code = error.code()
-            raise FatooraError.from_code(code, error.message(), json.loads(error.details_json())) from None
+            raise _library_error(exc.args[0]) from None
         return _convert(value)
+
+
+def _library_error(error) -> FatooraError:
+    message, details = error.message(), json.loads(error.details_json())
+    report = error.issuance_report()
+    if report is None:
+        return FatooraError.from_code(error.code(), message, details)
+    findings = tuple(_finding_value(error.issuance_finding(i)) for i in range(error.issuance_findings_len()))
+    return IssuanceValidationError(message, findings=findings, report=IssuanceReport._from_native(report), details=details)
 
 
 def _native_enum_member(value):
@@ -378,15 +407,18 @@ def _date_text(value: Optional[_DateIn], name: str) -> Optional[str]:
     raise TypeError(f"{name} must be a datetime.date or str")
 
 
+_RIYADH = timezone(timedelta(hours=3))
+
+
 def _timestamp_text(value: Optional[_DateTimeIn], name: str) -> Optional[str]:
-    """Aware ``datetime`` -> ZATCA UTC text ``YYYY-MM-DDTHH:MM:SSZ``."""
+    """Aware ``datetime`` -> Riyadh time as ``YYYY-MM-DDTHH:MM:SS``."""
     if value is None or isinstance(value, str):
         return value
     if not isinstance(value, datetime):
         raise TypeError(f"{name} must be a timezone-aware datetime or str")
     if value.tzinfo is None or value.utcoffset() is None:
         raise ValueError(f"{name} must be timezone-aware (for example tzinfo=timezone.utc)")
-    return value.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return value.astimezone(_RIYADH).strftime("%Y-%m-%dT%H:%M:%S")
 
 
 def _parse_date(text: Optional[str]) -> Optional[date]:
@@ -427,6 +459,13 @@ class Certificate(_Owned):
     @classmethod
     def from_der(cls, der: bytes) -> 'Certificate':
         return cls._wrap(_call(_native.Certificate.from_der, der))
+
+    @classmethod
+    def from_binary_security_token(cls, token: str) -> 'Certificate':
+        """Read the certificate in a stored ``binary_security_token``, which ZATCA encodes
+        in Base64 twice. Any other form is an ``InvalidInputError``. With credentials, use
+        their ``certificate``."""
+        return cls._wrap(_call(_native.Certificate.from_binary_security_token, token))
 
     def to_pem(self) -> str:
         return self._invoke("to_pem")
@@ -477,10 +516,27 @@ class Certificate(_Owned):
     def permits_simplified_invoices(self) -> bool:
         return self._invoke("permits_simplified_invoices")
 
+    @property
+    def public_key(self) -> 'PublicKey':
+        """The public key. Raises ``InvalidInputError`` when it is not a secp256k1 key."""
+        return PublicKey._wrap(self._invoke("public_key"))
+
+    @property
+    def public_key_spki_der(self) -> bytes:
+        """The DER ``SubjectPublicKeyInfo`` of the key, whatever kind of key it is.
+
+        Two certificates have the same key when these bytes are equal. ``public_key`` only
+        reads a secp256k1 key; the certificate on a cleared invoice can have another kind.
+        """
+        return self._invoke("public_key_spki_der")
+
 
 class PublicKey(_Owned):
-    """A secp256k1 public key, for building a CSR for a key held in an HSM or KMS."""
+    """A secp256k1 public key, from a certificate or for building a CSR for a key held in
+    an HSM or KMS. Objects with the same key are equal, also after ``close``."""
     _factories = "PublicKey.from_spki_der(der), PublicKey.from_spki_pem(pem) or PublicKey.from_sec1(point)"
+    # The SEC1 point, kept when first compared or when closed, so equality and hash never change.
+    _point: Optional[bytes] = None
 
     @classmethod
     def from_spki_der(cls, der: bytes) -> 'PublicKey':
@@ -496,6 +552,37 @@ class PublicKey(_Owned):
     def from_sec1(cls, point: bytes) -> 'PublicKey':
         """SEC1 point: uncompressed (65 bytes) or compressed (33 bytes)."""
         return cls._wrap(_call(_native.PublicKey.from_sec1, point))
+
+    def to_spki_der(self) -> bytes:
+        """DER ``SubjectPublicKeyInfo``."""
+        return self._invoke("to_spki_der")
+
+    def to_spki_pem(self) -> str:
+        """PEM ``SubjectPublicKeyInfo`` (``BEGIN PUBLIC KEY``)."""
+        return self._invoke("to_spki_pem")
+
+    def to_sec1(self) -> bytes:
+        """Uncompressed SEC1 point: the byte 4, then X and Y (65 bytes)."""
+        return self._invoke("to_sec1")
+
+    def close(self):
+        with self._lock:
+            self._identity()
+            super().close()
+
+    def _identity(self) -> bytes:
+        with self._lock:
+            if self._point is None:
+                self._point = self.to_sec1()
+            return self._point
+
+    def __eq__(self, other: object) -> bool:
+        if not isinstance(other, PublicKey):
+            return NotImplemented
+        return self is other or self._identity() == other._identity()
+
+    def __hash__(self) -> int:
+        return hash(self._identity())
 
 
 class _PendingSignature(_Owned):
@@ -557,6 +644,16 @@ class InvoiceSigner(_Owned):
     def sign_xml(self, xml: str) -> str:
         return self._invoke("sign_xml", xml)
 
+    def sign_xml_at(self, xml: str, signing_time: _DateTimeIn) -> str:
+        """``sign_xml`` at a time that you give instead of the time of the system clock.
+
+        For an application that decides with another clock, such as its database, and for
+        tests. ``signing_time`` is an aware ``datetime`` or RFC 3339 text. The certificate
+        must be valid then, and it is the signing time in the invoice, which states it in
+        UTC and whole seconds.
+        """
+        return self._invoke("sign_xml_at", xml, _signing_time_text(signing_time))
+
     @classmethod
     def from_pem(cls, cert_pem: str, key_pem: str) -> 'InvoiceSigner':
         return cls._wrap(_call(_native.InvoiceSigner.from_pem, cert_pem, key_pem))
@@ -590,6 +687,14 @@ class SigningKey(_Owned):
     def to_der(self) -> bytes:
         return self._invoke("to_der")
 
+    @property
+    def public_key(self) -> PublicKey:
+        """The public key of this private key. It is not secret.
+
+        Compare it with ``Csr.public_key`` or ``Certificate.public_key`` to see that a key
+        that you saved belongs to a request or to a certificate."""
+        return PublicKey._wrap(self._invoke("public_key"))
+
 class CsrProperties(_Owned):
     """The subject and extension fields of a ZATCA CSR (all keyword-only)."""
 
@@ -619,11 +724,16 @@ class CsrProperties(_Owned):
 
 class Csr(_Owned):
     _repr_fields = ('subject_string',)
-    _factories = "CsrProperties.build(key, env) or Csr.from_der(der)"
+    _factories = "CsrProperties.build(key, env), Csr.from_pem(pem) or Csr.from_der(der)"
 
     @classmethod
     def from_der(cls, der: bytes) -> 'Csr':
         return cls._wrap(_call(_native.Csr.from_der, der))
+
+    @classmethod
+    def from_pem(cls, pem: str) -> 'Csr':
+        """Read a certificate request from PEM text (``BEGIN CERTIFICATE REQUEST``)."""
+        return cls._wrap(_call(_native.Csr.from_pem, pem))
 
     def to_base64(self) -> str:
         return self._invoke("to_base64")
@@ -644,6 +754,38 @@ class Csr(_Owned):
     @property
     def extension_values_der(self) -> list[bytes]:
         return self._invoke("extension_values_der")
+
+    @property
+    def public_key(self) -> PublicKey:
+        """The public key that the request asks a certificate for.
+
+        Compare it with ``SigningKey.public_key`` before you send a request that you saved:
+        a one-time password is used up by the request. Raises ``InvalidInputError`` when it
+        is not a secp256k1 key."""
+        return PublicKey._wrap(self._invoke("public_key"))
+
+    def verify(self) -> None:
+        """Check that the request is signed by the private key of its public key.
+
+        ``from_pem`` and ``from_der`` do not check this. Raises ``InvalidInputError`` (the
+        details type ``csr_signature``) if the request was changed, cut or signed with
+        another key. It does not check the fields."""
+        self._invoke("verify")
+
+def _member(kind, value) -> int:
+    """The number of a ``kind`` member. An ``IntEnum`` equals any other with the same number,
+    so reject a member of another one instead of reading it as this one."""
+    if isinstance(value, Enum) and not isinstance(value, kind):
+        raise TypeError(f"expected {kind.__name__}, got {value!s}")
+    return int(kind(value))
+
+
+def _decode_stored(native_type, context: int, response: "HttpResponse") -> Any:
+    """Decode ``response`` without its request. ``context`` is what the response does not say."""
+    if not isinstance(response, HttpResponse):
+        raise TypeError(f"expected HttpResponse, got {type(response).__name__}")
+    return response._decode_with(lambda: _call(native_type.decode_response, context, response))
+
 
 class _Csid(_Owned):
     _repr_fields = ('request_id', 'env')
@@ -672,13 +814,80 @@ class _Csid(_Owned):
     def secret(self) -> str:
         return self._invoke("secret")
 
+    @property
+    def certificate(self) -> Certificate:
+        """The certificate in ``binary_security_token``, to sign invoices with or to check its
+        expiry. Raises ``InvalidInputError`` when the token does not hold one."""
+        return Certificate._wrap(self._invoke("certificate"))
+
 class ComplianceCsid(_Csid):
-    """Compliance CSID credentials, returned by ``ZatcaClient.request_compliance_csid``."""
+    """Compliance CSID credentials, returned by ``ZatcaClient.request_compliance_csid``
+    and, for most renewals, in ``ComplianceRequired``."""
     _native_type = _native.ComplianceCsid
+
+    @classmethod
+    def decode_response(cls, env: Environment, response: "HttpResponse") -> "ComplianceCsid":
+        """Decode the response to a compliance credential request, for example one stored
+        before a restart::
+
+            response = HttpResponse(status, headers, body, is_complete=is_complete, exceeded_limit=limit)
+            credentials = ComplianceCsid.decode_response(env, response)
+
+        ``env`` is the environment the request went to: the response does not say it.
+        The body has the token and secret, so protect it like the credentials.
+        """
+        return cls._wrap(_decode_stored(cls._native_type, _member(Environment, env), response))
 
 class ProductionCsid(_Csid):
     """Production CSID credentials, returned by ``ZatcaClient.request_production_csid``."""
     _native_type = _native.ProductionCsid
+
+    @classmethod
+    def decode_response(cls, env: Environment, response: "HttpResponse") -> "ProductionCsid":
+        """Decode the response to a first production credential request, for example one stored
+        before a restart. Decode a renewal with ``decode_renewal_response`` instead.
+
+        ``env`` is the environment the request went to: the response does not say it.
+        The body has the token and secret, so protect it like the credentials.
+        """
+        return cls._wrap(_decode_stored(cls._native_type, _member(Environment, env), response))
+
+@dataclass(frozen=True)
+class ComplianceRequired:
+    """A renewal whose new certificate must pass the compliance checks first.
+
+    Send sample invoices with ``credentials``, then exchange them through
+    ``ZatcaClient.request_production_csid``. They cannot report or clear invoices.
+    """
+    credentials: ComplianceCsid
+
+
+@dataclass(frozen=True)
+class Renewed:
+    """A complete renewal: ``credentials`` are the new production credentials."""
+    credentials: ProductionCsid
+
+
+#: What ZATCA returned for ``ZatcaClient.renew_csid``. Match on it, and keep the
+#: current production credentials until you have the new ones.
+RenewalOutcome = Union[ComplianceRequired, Renewed]
+
+
+def _renewal_outcome(native) -> RenewalOutcome:
+    compliance = _call(native.compliance_csid)
+    if compliance is not None:
+        return ComplianceRequired(ComplianceCsid._wrap(compliance))
+    return Renewed(ProductionCsid._wrap(_call(native.production_csid)))
+
+
+def decode_renewal_response(env: Environment, response: "HttpResponse") -> RenewalOutcome:
+    """Decode the response to a renewal, for example one stored before a restart.
+
+    ``env`` is the environment the request went to: the response does not say it.
+    The body has the token and secret, so protect it like the credentials.
+    """
+    return _renewal_outcome(_decode_stored(_native.RenewalOutcome, _member(Environment, env), response))
+
 
 class ValidationMessage(_Owned):
     _repr_fields = ('message_type', 'code', 'status')
@@ -724,9 +933,78 @@ class ValidationResults(_Owned):
     def error_messages(self) -> list[ValidationMessage]:
         return [ValidationMessage._wrap(self._invoke("error_message", i)) for i in range(self._invoke("error_len"))]
 
+class ClearedInvoice(_Owned):
+    """The invoice that ZATCA returned for a clearance request, matched with the submitted one.
+
+    It has the same content, with a new signature and QR code. Give the buyer ``xml``, not
+    the XML you submitted. Matching does not check the new signature, and nothing here
+    proves that the invoice comes from ZATCA.
+    """
+    _repr_fields = ('uuid', 'invoice_hash')
+    _factories = "ValidationResponse.match_cleared_invoice"
+
+    @property
+    def xml(self) -> str:
+        """The exact XML that ZATCA returned. Store it without changes."""
+        return self._invoke("xml")
+
+    @property
+    def uuid(self) -> str:
+        """The UUID, the same as in the submitted invoice."""
+        return self._invoke("uuid")
+
+    @property
+    def invoice_hash(self) -> str:
+        """The invoice hash of the returned XML, the same as of the submitted invoice."""
+        return self._invoke("invoice_hash")
+
+    @property
+    def qr_code(self) -> str:
+        """The QR code to print on the invoice, in Base64."""
+        return self._invoke("qr_code")
+
+    def verify_signature(self) -> None:
+        """Verify the new signature with the certificate inside the XML.
+
+        Success does not mean that the certificate is from ZATCA: its issuer, expiry and
+        revocation are not checked. Raises ``ClearedInvoiceError`` if the signature is wrong
+        (``invalid_signature``) or of a kind that cannot be checked
+        (``unsupported_signature``). This always fails for an invoice from the developer
+        sandbox, whose sample certificate does not belong to the signature.
+        """
+        self._invoke("verify_signature")
+
+    @property
+    def signer_certificate(self) -> "Certificate":
+        """The certificate that is next to the new signature in the XML, to record who signed
+        or to notice that the key changed.
+
+        It is read and not checked: ``verify_signature`` says whether its key made the
+        signature, and nothing says that it is ZATCA's. Compare ``public_key_spki_der`` of
+        the certificates: the simulation signs with a P-256 key, for which ``public_key``
+        raises. Raises ``ClearedInvoiceError`` (``unsupported_signature``) if the XML does
+        not have exactly one certificate that can be read.
+        """
+        return Certificate._wrap(self._invoke("signer_certificate"))
+
+
 class ValidationResponse(_Owned):
     _repr_fields = ('http_status', 'outcome')
-    _factories = "the ZatcaClient methods that return it"
+    _factories = "decode_response or the ZatcaClient methods that return it"
+
+    @classmethod
+    def decode_response(cls, operation: InvoiceOperation, response: "HttpResponse") -> "ValidationResponse":
+        """Decode the response to ``operation``, for example one stored before a restart::
+
+            response = HttpResponse(status, headers, body, is_complete=is_complete, exceeded_limit=limit)
+            result = ValidationResponse.decode_response(operation, response)
+
+        The result is the same as from the client. A status or operation inside the body is
+        ignored. An incomplete response is never accepted and never a duplicate. Raises
+        ``NetworkError`` if the body matters and is not complete. For other statuses, such as
+        HTTP 503, the error is that of the status.
+        """
+        return cls._wrap(_decode_stored(_native.ValidationResponse, _member(InvoiceOperation, operation), response))
 
     @property
     def http_status(self) -> Optional[int]:
@@ -736,8 +1014,38 @@ class ValidationResponse(_Owned):
     def outcome(self) -> InvoiceOutcome:
         return self._invoke("outcome")
 
+    @property
+    def should_resend_to_confirm(self) -> bool:
+        """Whether ZATCA may have the reported or cleared invoice, and sending the same signed
+        XML again is the way to find out: the ``outcome`` is unknown.
+
+        If the second answer is the same, look into it yourself. ZATCA only recognises a
+        duplicate for 24 hours. It is ``False`` for a compliance check, which neither reports nor
+        clears the invoice. The library never sends anything again on its own. For a request
+        without a response, see ``FatooraError.should_resend_to_confirm``.
+        """
+        return self._invoke("should_resend_to_confirm")
+
     def ensure_accepted(self) -> None:
         return self._invoke("ensure_accepted")
+
+    def match_cleared_invoice(self, submitted: "SignedInvoice") -> Optional[ClearedInvoice]:
+        """Get the cleared invoice, after checking that ZATCA accepted it and that it is the
+        ``submitted`` one.
+
+        ``None`` means that ZATCA accepted the invoice and did not return it. Look for the
+        cleared invoice in an earlier response, and do not give the buyer the XML that you
+        submitted.
+
+        The invoice must have the same UUID and invoice hash, a new signature, and a QR code
+        that belongs to both. A duplicate works too.
+
+        Raises ``ApiError`` unless ZATCA accepted the invoice. Any other error has the
+        details type ``api_cleared_invoice``, and does not mean that ZATCA rejected the
+        invoice.
+        """
+        cleared = self._invoke("match_cleared_invoice", submitted)
+        return None if cleared is None else ClearedInvoice._wrap(cleared)
 
     @property
     def cleared_invoice_base64(self) -> Optional[str]:
@@ -766,6 +1074,200 @@ class ValidationResponse(_Owned):
     @property
     def validation_results(self) -> ValidationResults:
         return ValidationResults._wrap(self._invoke("validation_results"))
+
+class _HasItems(Protocol):
+    """The headers of an HTTP library. Not all of them are a ``Mapping``: ``http.client`` has a message."""
+
+    def items(self) -> Iterable[tuple[str, str]]: ...
+
+
+class HttpResponse(_Owned):
+    """An HTTP response before it is decoded: as it arrived from ``ZatcaClient.send``, or your own.
+
+    Store its ``status`` and ``body``, with the ``operation`` or ``env`` of the request, to
+    decode it again later. If it is not complete, store ``is_complete`` and ``exceeded_limit``
+    too. The body can have an invoice, or the token and secret of new credentials, so protect
+    it and keep it out of your logs.
+    """
+    _repr_fields = ("status", "is_complete", "exceeded_limit")
+    # The error for a body that broke off, from a client that sends through httpx.
+    _failure: Optional[FatooraError] = None
+
+    def __init__(self, status: int, headers: Union[_HasItems, Iterable[tuple[str, str]]], body: bytes,
+                 *, is_complete: bool = True, exceeded_limit: Optional[int] = None):
+        """A response that you received with your own HTTP client or stored, or for a test.
+
+        Pass it to any ``decode_response``, or to ``decode_renewal_response``. With its
+        headers, an error has ``retry_after``. ``headers`` has ``items()``,
+        like the ``headers`` of most HTTP libraries, or is pairs of a name and a value.
+
+        Pass ``is_complete=False`` if part of the body is missing, because the connection
+        broke, for example. Pass ``exceeded_limit``, in bytes, if the body was not read to the
+        end because it is larger: the ``exceeded_limit`` of a response that you stored. The
+        response is not complete then.
+        """
+        pairs = headers.items() if hasattr(headers, "items") else headers
+        encoded = json.dumps([[name, value] for name, value in pairs])
+        if exceeded_limit is not None:
+            if isinstance(exceeded_limit, bool) or not isinstance(exceeded_limit, int):
+                raise TypeError("exceeded_limit must be an int or None")
+            self._attach(_call(_native.HttpResponse.too_large, status, encoded, body, exceeded_limit))
+        elif is_complete:
+            self._attach(_call(_native.HttpResponse.received, status, encoded, body))
+        else:
+            self._attach(_call(_native.HttpResponse.interrupted, status, encoded, body, "the body is incomplete"))
+
+    def _decode_with(self, decode: Callable[[], Any]) -> Any:
+        try:
+            return decode()
+        except NetworkError as error:
+            # The library's own error does not know what broke the connection. But only the
+            # library knows what the status says about the invoice.
+            if self._failure is not None:
+                if error.details.get("type") == "api_credentials_response_lost":
+                    # Nor that the request had an OTP, which cannot be sent again.
+                    self._failure.details = {**error.details, "message": self._failure.details["message"]}
+                else:
+                    self._failure.details["resend_to_confirm"] = error.should_resend_to_confirm
+                raise self._failure from self._failure.__cause__
+            raise
+
+    @property
+    def status(self) -> int:
+        """The HTTP status."""
+        return self._invoke("status")
+
+    @property
+    def headers(self) -> list[tuple[str, str]]:
+        """Every header as a name and value, in the order received. Names are in lower case."""
+        return [(name, value) for name, value in json.loads(self._invoke("headers_json"))]
+
+    def header(self, name: str) -> Optional[str]:
+        """The first header with this name, in any case, or ``None``."""
+        return self._invoke("header", name)
+
+    @property
+    def body(self) -> bytes:
+        """The exact bytes of the body, or those that arrived if it is not complete."""
+        return self._invoke("body")
+
+    @property
+    def is_complete(self) -> bool:
+        """Whether the whole body was read.
+
+        It is not if the connection broke, the request timed out or the body is larger than
+        the limit. If you store an incomplete response, store this and ``exceeded_limit`` too.
+        """
+        return self._invoke("is_complete")
+
+    @property
+    def exceeded_limit(self) -> Optional[int]:
+        """The limit in bytes, if the body was not read to the end because it is larger.
+
+        ``None`` for a complete body and for one that broke off. The two give different
+        errors: a body that broke off can be asked for again, and one above the limit comes
+        again until you raise the limit. So store this with an incomplete response.
+        """
+        return self._invoke("exceeded_limit")
+
+    @property
+    def retry_after(self) -> Optional[timedelta]:
+        """How long the server asks you to wait, from the ``Retry-After`` header, or
+        ``None`` when it does not say."""
+        seconds = self._invoke("retry_after_seconds")
+        return None if seconds is None else timedelta(seconds=seconds)
+
+
+class _PreparedRequest(_Owned):
+    _repr_fields = ("method", "url")
+    _repr_redacted = ("headers", "body")
+
+    @staticmethod
+    def _result(native) -> Any:
+        raise NotImplementedError
+
+    @property
+    def method(self) -> str:
+        return self._invoke("method")
+
+    @property
+    def url(self) -> str:
+        return self._invoke("url")
+
+    @property
+    def headers(self) -> list[tuple[str, str]]:
+        """The headers to send, as names and values. They contain credentials, so do not log them."""
+        return [(name, value) for name, value in json.loads(self._invoke("headers_json"))]
+
+    @property
+    def body(self) -> bytes:
+        return self._invoke("body")
+
+    def _decode_response(self, response: HttpResponse):
+        return self._result(response._decode_with(lambda: self._invoke("decode_response", response)))
+
+
+class _CredentialRequest(_PreparedRequest):
+    @property
+    def env(self) -> Environment:
+        """The environment of this request. Store it with the response to decode that later."""
+        return Environment(self._invoke("env"))
+
+
+class InvoiceRequest(_PreparedRequest):
+    """A prepared reporting, clearance or compliance request. It contains credentials."""
+    _factories = "ZatcaClient.prepare_report_simplified_invoice and the similar methods"
+    _result = staticmethod(ValidationResponse._wrap)
+
+    @property
+    def operation(self) -> InvoiceOperation:
+        """The operation of this request. Store it with the response to decode that later
+        with ``ValidationResponse.decode_response``."""
+        return InvoiceOperation(_native_enum_value(self._invoke("operation")))
+
+    def decode_response(self, response: HttpResponse) -> ValidationResponse:
+        """Decode a response from ``ZatcaClient.send``, or your own. A body that is not complete
+        raises ``NetworkError`` if it matters."""
+        return self._decode_response(response)
+
+
+class ComplianceRequest(_CredentialRequest):
+    """A prepared request for compliance credentials. It contains the OTP."""
+    _factories = "ZatcaClient.prepare_request_compliance_csid"
+    _result = staticmethod(ComplianceCsid._wrap)
+
+    def decode_response(self, response: HttpResponse) -> ComplianceCsid:
+        """Decode a response from ``ZatcaClient.send``, or your own. A body that is not complete
+        raises ``NetworkError`` if it matters."""
+        return self._decode_response(response)
+
+
+class ProductionRequest(_CredentialRequest):
+    """A prepared request for production credentials. It contains credentials."""
+    _factories = "ZatcaClient.prepare_request_production_csid"
+    _result = staticmethod(ProductionCsid._wrap)
+
+    def decode_response(self, response: HttpResponse) -> ProductionCsid:
+        """Decode a response from ``ZatcaClient.send``, or your own. A body that is not complete
+        raises ``NetworkError`` if it matters."""
+        return self._decode_response(response)
+
+
+class RenewalRequest(_CredentialRequest):
+    """A prepared renewal. It contains credentials and the OTP."""
+    _factories = "ZatcaClient.prepare_renew_csid"
+    _result = staticmethod(_renewal_outcome)
+
+    def decode_response(self, response: HttpResponse) -> RenewalOutcome:
+        """Decode a response from ``ZatcaClient.send``, or your own. A body that is not complete
+        raises ``NetworkError`` if it matters."""
+        return self._decode_response(response)
+
+
+#: A request from one of the ``prepare_`` methods, for ``ZatcaClient.send``.
+PreparedRequest = Union[InvoiceRequest, ComplianceRequest, ProductionRequest, RenewalRequest]
+_SEND = {InvoiceRequest: "invoice", ComplianceRequest: "compliance",
+         ProductionRequest: "production", RenewalRequest: "renewal"}
 
 # --- invoice value models -------------------------------------------------------------
 #
@@ -816,8 +1318,9 @@ def _address_fields(native) -> dict[str, Any]:
 class Address:
     """A postal address.
 
-    The constructor validates the address and normalizes the country code to
-    its ISO 3166-1 alpha-3 form (``"SA"`` becomes ``"SAU"``).
+    The constructor checks the country code and normalizes it to its ISO 3166-1
+    alpha-3 form (``"SA"`` becomes ``"SAU"``). Another part can be empty text if
+    you do not have it.
     """
     country_code: str
     city: str
@@ -1100,8 +1603,13 @@ class InvoiceLineItem:
 
     As input only ``description``, ``unit_code``, ``quantity``, ``unit_price``,
     ``vat_rate`` and ``vat_category`` are required: the line net amount
-    (``total_amount``) and VAT (``vat_amount``) are calculated when omitted
-    and checked when given. Values read from an invoice always carry them.
+    (``total_amount``) and VAT (``vat_amount``) are calculated when omitted.
+    A given ``total_amount`` must be within 0.01 of the calculation. A given
+    ``vat_amount`` is kept and not compared, but it must be zero in a category
+    other than standard. Values read from an invoice always carry them.
+
+    Pass the amounts and the rate by keyword: a ``vat_rate`` and a ``vat_amount``
+    in the wrong order are not noticed.
     """
     description: str
     unit_code: str
@@ -1126,6 +1634,10 @@ class InvoiceLineItem:
     omitted_vat_rate: bool = False
     omitted_tax_amount: bool = False
     omitted_gross_amount: bool = False
+    #: The amount with VAT (KSA-12), as the XML states it: ``total_amount`` plus ``vat_amount``.
+    #: Only a line that is read from an invoice has it, and it is ``None`` there if the line
+    #: leaves the amount out of the XML. It is not an argument and does not take part in ``==``.
+    gross_amount: Optional[Decimal] = field(default=None, init=False, compare=False)
 
     def __post_init__(self) -> None:
         for name in ("vat_rate", "vat_category"):
@@ -1151,41 +1663,175 @@ class InvoiceLineItem:
             values[name] = _identifier_in(getattr(self, name), name)
         _set(self, **values)
 
+    @classmethod
+    def prepayment(cls, description: str, reference: OriginalInvoiceRef,
+                   *paid: VatBreakdown) -> "InvoiceLineItem":
+        """The line that deducts an invoice for an advance payment.
+
+        ZATCA requires the ID, issue date and issue time of that invoice in ``reference``. Its
+        document type code is set to ``386``. ``paid`` is the amount before VAT and the VAT that
+        it states, one value for each of its VAT categories and rates. A rate that a value omits
+        is stated as zero, because ZATCA requires it here. The line itself is zero
+        and has the VAT category and rate of the first one, so start with a category that this
+        invoice also sells.
+
+        ``InvoiceBuilder.build`` adds up the prepaid amount.
+        """
+        if not paid or not all(isinstance(value, VatBreakdown) for value in paid):
+            raise TypeError("prepayment() takes one or more VatBreakdown values")
+        item = _call(_native.InvoiceLineItem.prepayment, description,
+                     _reference_in(reference)._native_value(), paid[0]._native_value())
+        for value in paid[1:]:
+            stated = dataclasses.replace(value, omitted_rate=False)
+            item = _call(item.with_tax_subtotal, stated._native_value())
+        # A copy without `gross_amount`, which only a line that was read from an invoice has.
+        return dataclasses.replace(_Invoice._line_item_value(item))
+
 
 _MAX_TIMEOUT_MS = 2**32 - 1
 
 
-def _timeout_ms(value: Union[float, timedelta]) -> int:
+def _timeout_ms(value: Union[float, timedelta], name: str = "timeout") -> int:
     """Seconds (``int``/``float``) or ``timedelta`` -> whole milliseconds, rounded up."""
     if isinstance(value, timedelta):
         seconds = value.total_seconds()
     elif isinstance(value, (int, float)) and not isinstance(value, bool):
         seconds = float(value)
     else:
-        raise TypeError("timeout must be a number of seconds, a datetime.timedelta, or None")
+        raise TypeError(f"{name} must be a number of seconds, a datetime.timedelta, or None")
     if not math.isfinite(seconds) or seconds <= 0:
-        raise ValueError("timeout must be a positive, finite duration")
+        raise ValueError(f"{name} must be a positive, finite duration")
     milliseconds = math.ceil(seconds * 1000)
     if milliseconds > _MAX_TIMEOUT_MS:
-        raise ValueError(f"timeout must be at most {_MAX_TIMEOUT_MS / 1000:g} seconds")
+        raise ValueError(f"{name} must be at most {_MAX_TIMEOUT_MS / 1000:g} seconds")
     return milliseconds
 
 
-class ZatcaClient(_Owned):
-    """Blocking ZATCA gateway client.
+def _response_limit(value: int) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise TypeError("max_response_bytes must be an int or None")
+    if not 0 < value < 2**32:
+        raise ValueError("max_response_bytes must be between 1 and 4294967295")
+    return value
 
-    ``timeout`` bounds each request, from connecting until the response body is
-    read, in seconds (``int``/``float``) or as a ``datetime.timedelta``; it is
+
+class _RequestPreparation:
+    """The ``prepare_`` methods, which are the same in both clients and send nothing."""
+
+    def _prepare(self, method: str, *args):
+        raise NotImplementedError
+
+    def prepare_request_compliance_csid(self, csr: Csr, otp: str) -> ComplianceRequest:
+        """Prepare ``request_compliance_csid`` for ``send`` or your own HTTP client."""
+        return ComplianceRequest._wrap(self._prepare("prepare_request_compliance_csid", csr, otp))
+
+    def prepare_request_production_csid(self, ccsid: ComplianceCsid) -> ProductionRequest:
+        """Prepare ``request_production_csid`` for ``send`` or your own HTTP client."""
+        return ProductionRequest._wrap(self._prepare("prepare_request_production_csid", ccsid))
+
+    def prepare_renew_csid(self, pcsid: ProductionCsid, csr: Csr, otp: str,
+                           accept_language: Optional[str] = None) -> RenewalRequest:
+        """Prepare ``renew_csid`` for ``send`` or your own HTTP client."""
+        return RenewalRequest._wrap(self._prepare("prepare_renew_csid", pcsid, csr, otp, accept_language))
+
+    def prepare_check_invoice_compliance(self, invoice: 'SignedInvoice', ccsid: ComplianceCsid) -> InvoiceRequest:
+        """Prepare ``check_invoice_compliance`` for ``send`` or your own HTTP client."""
+        return InvoiceRequest._wrap(self._prepare("prepare_check_invoice_compliance", invoice, ccsid))
+
+    def prepare_report_simplified_invoice(self, invoice: 'SignedInvoice', pcsid: ProductionCsid, *,
+                                          accept_language: Optional[str] = None) -> InvoiceRequest:
+        """Prepare ``report_simplified_invoice`` for ``send`` or your own HTTP client."""
+        return InvoiceRequest._wrap(self._prepare(
+            "prepare_report_simplified_invoice", invoice, pcsid, accept_language))
+
+    def prepare_clear_standard_invoice(self, invoice: 'SignedInvoice', pcsid: ProductionCsid, *,
+                                       accept_language: Optional[str] = None) -> InvoiceRequest:
+        """Prepare ``clear_standard_invoice`` for ``send`` or your own HTTP client.
+
+        Leave ``accept_language`` unset, or ``en``: a ``ClearanceDisabledError`` is only
+        recognised in English.
+        """
+        return InvoiceRequest._wrap(self._prepare(
+            "prepare_clear_standard_invoice", invoice, pcsid, accept_language))
+
+    def prepare_report_standard_invoice(self, invoice: 'SignedInvoice', pcsid: ProductionCsid, *,
+                                        accept_language: Optional[str] = None) -> InvoiceRequest:
+        """Prepare ``report_standard_invoice`` for ``send`` or your own HTTP client.
+
+        Use it only after the clearance of this invoice raised ``ClearanceDisabledError``.
+        """
+        return InvoiceRequest._wrap(self._prepare(
+            "prepare_report_standard_invoice", invoice, pcsid, accept_language))
+
+
+class ZatcaClient(_RequestPreparation, _Owned):
+    """Blocking ZATCA gateway client. Reuse one client: it keeps its connections open.
+
+    Every setting is optional:
+
+    ``timeout`` limits each whole request, from connecting until the response body
+    is read, in seconds (``int``/``float``) or as a ``datetime.timedelta``. It is
     rounded up to whole milliseconds. A request that exceeds it raises
-    ``NetworkError``. The default ``None`` applies no client-side timeout.
+    ``NetworkError``, and ZATCA may still have processed it. The default is 60 seconds.
+
+    ``connect_timeout`` limits making the connection, and counts towards
+    ``timeout``. The default is 10 seconds.
+
+    ``max_response_bytes`` limits the size of a response. A larger one raises
+    ``NetworkError``. The default is 16 MiB.
+
+    ``endpoint`` sends the requests, with the credentials and invoices in them, to
+    another address: a test server, or a gateway that you are allowed to use. A
+    production client only takes an ``https`` address, or ``http`` to this machine.
+
+    ``proxy`` is the URL of an HTTP proxy for every request, or ``False`` to
+    connect directly. By default, ``https`` requests use the proxy of the system. A
+    production client does not take a proxy together with an ``http`` endpoint.
+
+    ``disable_sandbox_clearance=True`` makes the sandbox answer every clearance as if ZATCA
+    had disabled clearance, to try what your application does then. It changes nothing at
+    ZATCA. For simulation and production it raises ``InvalidInputError``.
     """
 
-    def __init__(self, config: Config, *, timeout: Optional[Union[float, timedelta]] = None):
-        if timeout is None:
-            handle = _call(_native.ZatcaClient.new, config)
-        else:
-            handle = _call(_native.ZatcaClient.with_timeout, config, _timeout_ms(timeout))
-        self._attach(handle)
+    def __init__(self, config: Config, *, timeout: Optional[Union[float, timedelta]] = None,
+                 connect_timeout: Optional[Union[float, timedelta]] = None,
+                 max_response_bytes: Optional[int] = None, endpoint: Optional[str] = None,
+                 proxy: Union[str, Literal[False], None] = None,
+                 disable_sandbox_clearance: bool = False):
+        builder = _call(_native.ZatcaClientBuilder.new, config)
+        if timeout is not None:
+            _call(builder.set_timeout, _timeout_ms(timeout))
+        if connect_timeout is not None:
+            _call(builder.set_connect_timeout, _timeout_ms(connect_timeout, "connect_timeout"))
+        if max_response_bytes is not None:
+            _call(builder.set_max_response_bytes, _response_limit(max_response_bytes))
+        if endpoint is not None:
+            _check_text(endpoint, "endpoint")
+            _call(builder.set_endpoint, endpoint)
+        if proxy is False:
+            _call(builder.disable_proxy)
+        elif proxy is not None:
+            _check_text(proxy, "proxy")
+            _call(builder.set_proxy, proxy)
+        if _flag(disable_sandbox_clearance, "disable_sandbox_clearance"):
+            _call(builder.disable_sandbox_clearance)
+        self._attach(_call(builder.build))
+
+    def _prepare(self, method: str, *args):
+        return self._invoke(method, *args)
+
+    def send(self, request: PreparedRequest) -> HttpResponse:
+        """Send a prepared request once and return the response as it arrived, whatever its
+        status is.
+
+        Store it, then pass it to ``decode_response`` of the request. The methods below do
+        both in one step. Raises ``NetworkError`` if no response arrived. Unless its
+        ``is_unsent`` is true, ZATCA may have received the request.
+        """
+        kind = _SEND.get(type(request))
+        if kind is None:
+            raise TypeError("request must come from one of the prepare_ methods")
+        return HttpResponse._wrap(self._invoke(f"_blocking_send_{kind}_request", request))
 
     def request_compliance_csid(self, csr: Csr, otp: str) -> ComplianceCsid:
         """Exchange a CSR and OTP for compliance CSID credentials."""
@@ -1195,30 +1841,52 @@ class ZatcaClient(_Owned):
         """Exchange compliance credentials for production CSID credentials."""
         return ProductionCsid._wrap(self._invoke("_blocking_request_production_csid", ccsid))
 
-    def renew_csid(self, pcsid: ProductionCsid, csr: Csr, otp: str, accept_language: Optional[str]=None) -> ProductionCsid:
-        return ProductionCsid._wrap(self._invoke("_blocking_renew_csid", pcsid, csr, otp, accept_language))
+    def renew_csid(self, pcsid: ProductionCsid, csr: Csr, otp: str, accept_language: Optional[str]=None) -> RenewalOutcome:
+        """Renew production credentials with a new CSR and OTP. ZATCA normally returns
+        ``ComplianceRequired``: the new certificate must pass the compliance checks first.
+
+        ``accept_language`` is the language of ZATCA's messages: ``en``, the default, or ``ar``,
+        with or without a region. Another value raises ``InvalidInputError``.
+        """
+        return _renewal_outcome(self._invoke("_blocking_renew_csid", pcsid, csr, otp, accept_language))
 
     def check_invoice_compliance(self, invoice: 'SignedInvoice', ccsid: ComplianceCsid) -> 'ValidationResponse':
         return ValidationResponse._wrap(self._invoke("_blocking_check_invoice_compliance", invoice, ccsid))
 
     def report_simplified_invoice(self, invoice: 'SignedInvoice', pcsid: ProductionCsid, *,
-                                  clearance: ClearanceMode, accept_language: Optional[str] = None) -> 'ValidationResponse':
-        """Report a simplified invoice. ``clearance`` sets the ``Clearance-Status`` header."""
-        mode = _clearance_mode(clearance)
-        return ValidationResponse._wrap(self._invoke("_blocking_report_simplified_invoice", invoice, pcsid, mode, accept_language))
+                                  accept_language: Optional[str] = None) -> 'ValidationResponse':
+        """Report a simplified invoice.
+
+        ``accept_language`` is the language of ZATCA's messages: ``en``, the default, or ``ar``,
+        with or without a region. Another value raises ``InvalidInputError``.
+        """
+        return ValidationResponse._wrap(self._invoke("_blocking_report_simplified_invoice", invoice, pcsid, accept_language))
 
     def clear_standard_invoice(self, invoice: 'SignedInvoice', pcsid: ProductionCsid, *,
-                               clearance: ClearanceMode, accept_language: Optional[str] = None) -> 'ValidationResponse':
-        """Clear a standard invoice. ``clearance`` sets the ``Clearance-Status`` header."""
-        mode = _clearance_mode(clearance)
-        return ValidationResponse._wrap(self._invoke("_blocking_clear_standard_invoice", invoice, pcsid, mode, accept_language))
+                               accept_language: Optional[str] = None) -> 'ValidationResponse':
+        """Clear a standard invoice.
 
+        Raises ``ClearanceDisabledError`` if ZATCA says that clearance is disabled. Then pass
+        the same invoice to ``report_standard_invoice``. Only the English message is
+        recognised, so leave ``accept_language`` unset, or ``en``.
+        """
+        return ValidationResponse._wrap(self._invoke("_blocking_clear_standard_invoice", invoice, pcsid, accept_language))
 
-def _clearance_mode(clearance: ClearanceMode) -> int:
-    """The native ``ClearanceMode`` discriminant for ``clearance=``."""
-    if isinstance(clearance, bool) or not isinstance(clearance, int):
-        raise TypeError("clearance must be a ClearanceMode")
-    return int(ClearanceMode(clearance))
+    def report_standard_invoice(self, invoice: 'SignedInvoice', pcsid: ProductionCsid, *,
+                                accept_language: Optional[str] = None) -> 'ValidationResponse':
+        """Report a standard invoice, credit note or debit note while ZATCA has disabled
+        clearance. The response has no cleared invoice.
+
+        Use it only after the clearance of this invoice raised ``ClearanceDisabledError``, and
+        pass the same signed invoice. HTTP 409 raises ``ApiError`` here: ZATCA describes it as a
+        duplicate only for simplified invoices. The invoice may already be reported, so read
+        the message.
+
+        ``accept_language`` is the language of ZATCA's messages: ``en``, the default, or ``ar``,
+        with or without a region. Another value raises ``InvalidInputError``.
+        """
+        return ValidationResponse._wrap(self._invoke("_blocking_report_standard_invoice", invoice, pcsid, accept_language))
+
 
 class _Invoice(_Owned):
     _repr_fields = ('id', 'uuid')
@@ -1308,7 +1976,10 @@ class _Invoice(_Owned):
 
     @property
     def issue_datetime(self) -> datetime:
-        """Issue timestamp as a timezone-aware (UTC) ``datetime``."""
+        """Issue time as a timezone-aware ``datetime``, on the clock that the invoice states.
+
+        That is Riyadh time (``+03:00``) or UTC, so the date is the one on the invoice.
+        """
         return self._get("issue_datetime")
 
     @property
@@ -1327,8 +1998,12 @@ class _Invoice(_Owned):
     def payment_means_code(self) -> str:
         return self._get("payment_means_code")
 
+    # COMPAT(1.0): callers of 0.8 read vat_category from an invoice; remove it.
     @property
     def vat_category(self) -> VatCategory:
+        """Deprecated: only the category of the first line. ``vat_breakdown`` has all of them."""
+        warnings.warn("vat_category is only the category of the first line: read vat_breakdown",
+                      DeprecationWarning, stacklevel=2)
         return self._get("vat_category")
 
     @property
@@ -1460,7 +2135,8 @@ class _Invoice(_Owned):
             item_standard_identifier=_optional_identifier(_call(item.item_standard_identifier)),
             omitted_vat_rate=not _call(item.has_vat_rate),
             omitted_tax_amount=not _call(item.has_tax_total),
-            omitted_gross_amount=not _call(item.has_gross_amount))
+            omitted_gross_amount=not _call(item.has_gross_amount),
+            gross_amount=_optional_decimal(_call(item.gross_amount)))
 
     @property
     def line_items(self) -> list[InvoiceLineItem]:
@@ -1506,9 +2182,27 @@ class _Invoice(_Owned):
         """The invoice XML."""
         return self._invoke("xml")
 
+    def compute_invoice_hash(self) -> str:
+        """Calculate the base64 invoice hash of this invoice's XML.
+
+        Signing does not change it, and a signed invoice already stores it as
+        ``invoice_hash``. For an unsigned invoice read from XML, this is the hash of
+        ``xml``, which can differ from the hash of the source text.
+        """
+        return self._invoke("compute_invoice_hash")
+
     def hash(self) -> str:
-        """Compute the base64 invoice hash (the next invoice's ``previous_invoice_hash``)."""
-        return self._invoke("hash")
+        """Deprecated: renamed to ``compute_invoice_hash``."""
+        _renamed("hash()", "compute_invoice_hash()")
+        return self.compute_invoice_hash()
+
+    def ensure_chain_position(self, position: ChainPosition) -> None:
+        """Raise ``ValidationError`` unless the invoice has the position's counter and previous hash.
+
+        The error has an issue for each value that differs. Nothing else about the
+        invoice is checked.
+        """
+        self._invoke("ensure_chain_position", position)
 
 class FinalizedInvoice(_Invoice):
     _native_type = _native.FinalizedInvoice
@@ -1528,10 +2222,30 @@ class FinalizedInvoice(_Invoice):
         """Prepare the invoice for an external signer (HSM, KMS, ...); the invoice stays usable."""
         return PendingInvoiceSignature._wrap(self._invoke("begin_signing", certificate))
 
+    def begin_signing_at(self, certificate: Certificate, signing_time: _DateTimeIn) -> PendingInvoiceSignature:
+        """``begin_signing`` at a time that you give: see ``sign_at``."""
+        return PendingInvoiceSignature._wrap(
+            self._invoke("begin_signing_at", certificate, _signing_time_text(signing_time)))
+
     def sign(self, signer: InvoiceSigner) -> SignedInvoice:
         with self._lock:
             try:
                 return SignedInvoice._wrap(signer._invoke("sign", self))
+            finally:
+                self._cache = None  # consumed: later reads fail like other uses
+
+    def sign_at(self, signer: InvoiceSigner, signing_time: _DateTimeIn) -> SignedInvoice:
+        """``sign`` at a time that you give instead of the time of the system clock.
+
+        For an application that decides with another clock, such as its database, and for
+        tests. ``signing_time`` is an aware ``datetime`` or RFC 3339 text. The certificate
+        must be valid then, and it is the signing time in the invoice, which states it in
+        UTC and whole seconds. It uses up the invoice, like ``sign``.
+        """
+        signing_time = _signing_time_text(signing_time)
+        with self._lock:
+            try:
+                return SignedInvoice._wrap(signer._invoke("sign_at", self, signing_time))
             finally:
                 self._cache = None  # consumed: later reads fail like other uses
 
@@ -1550,8 +2264,28 @@ class SignedInvoice(_Invoice):
         """Read and parse a signed invoice XML file."""
         return super().from_file(path)
 
+    @classmethod
+    def from_submission_json(cls, json: str) -> 'SignedInvoice':
+        """Read a signed invoice from the JSON that ``to_submission_json`` or the
+        ``fatoora invoice-request`` command wrote.
+
+        The invoice keeps the exact XML and passes the same checks as in ``from_xml``. The UUID
+        and the hash in the JSON must be those of the XML. Changes that the invoice hash leaves
+        out, such as other line endings or comments, are not noticed.
+        """
+        return cls._wrap(_call(_native.SignedInvoice.from_submission_json, json))
+
     def to_xml_base64(self) -> str:
         return self._invoke("to_xml_base64")
+
+    def to_submission_json(self) -> str:
+        """The JSON body that ZATCA receives when the invoice is reported, cleared or checked
+        for compliance: the invoice hash, the UUID and the exact signed XML in base64.
+
+        It has no credentials, but it does contain the whole invoice, so do not log it. The
+        order of the fields and the spacing may change between versions of this library.
+        """
+        return self._invoke("to_submission_json")
 
     @property
     def qr_code(self) -> str:
@@ -1559,7 +2293,11 @@ class SignedInvoice(_Invoice):
 
     @property
     def invoice_hash(self) -> str:
-        """The invoice hash stored in the signature (see ``hash()`` to recompute it)."""
+        """The base64 invoice hash stored in the signed XML.
+
+        The next invoice needs it as its ``previous_invoice_hash``. Signing and ``from_xml`` fail
+        unless it matches the content. ZATCA's clearance does not change it.
+        """
         return self._invoke("invoice_hash")
 
     @property
@@ -1568,6 +2306,7 @@ class SignedInvoice(_Invoice):
 
     @property
     def public_key(self) -> str:
+        """The public key of the signing certificate as Base64 DER text, not a ``PublicKey``."""
         return self._invoke("public_key")
 
     @property
@@ -1594,6 +2333,97 @@ class SignedInvoice(_Invoice):
     @property
     def serial(self) -> str:
         return self._invoke("serial")
+
+    def validate_for_issuance(self, position: 'ChainPosition', *,
+                              evaluated_at: Optional[_DateTimeIn] = None) -> 'LocallyValidatedInvoice':
+        """Check the invoice strictly, as the last step before you issue and send it.
+
+        Runs every stage of the local ZATCA profile that applies, and checks that the invoice has
+        the counter and previous hash of ``position``, and that the signing certificate has the VAT
+        number of the seller (the buyer, if self-billed), permits this type of invoice and is within
+        its validity period. A certificate that states no VAT number or no invoice types gives a
+        warning.
+
+        ``evaluated_at`` is the time for the time-dependent rules and the certificate: an aware
+        ``datetime`` or RFC 3339 text, now by default.
+
+        Raises ``IssuanceValidationError`` if a check finds an error, with every finding in
+        ``findings``. Its ``report`` has the same shape as the one of the result, so you can
+        store either as the record of the run. Success does not mean that ZATCA accepts the
+        invoice.
+        """
+        return LocallyValidatedInvoice._wrap(
+            self._invoke("validate_for_issuance", position, _evaluated_at_text(evaluated_at)))
+
+
+class LocallyValidatedInvoice(_Owned):
+    """A signed invoice that passed ``SignedInvoice.validate_for_issuance``, with its evidence.
+
+    Only that method creates one; it cannot be built from a report. It does not mean that ZATCA
+    accepted or cleared the invoice, that the certificate is trusted or not revoked, or that no
+    other invoice took the same chain position.
+    """
+    _factories = "SignedInvoice.validate_for_issuance(position)"
+
+    @property
+    def invoice(self) -> SignedInvoice:
+        """The invoice that was checked, with exactly the same XML."""
+        return SignedInvoice._wrap(self._invoke("invoice"))
+
+    @property
+    def report(self) -> 'IssuanceReport':
+        """The whole evidence, to store. Its outcome is always ``IssuanceOutcome.PASSED``."""
+        return IssuanceReport._from_native(self._invoke("report"))
+
+    @property
+    def warnings(self) -> 'tuple[ZatcaFinding, ...]':
+        """Every warning: those of the profile report, then those about the certificate."""
+        return tuple(_finding_value(self._invoke("warning", i)) for i in range(self._invoke("warnings_len")))
+
+
+class ChainPosition(_Owned):
+    """The invoice counter (ICV) and previous invoice hash (PIH) that an invoice must have.
+
+    Each device numbers its invoices from 1 and puts the hash of the invoice before
+    into every new one. All its documents share this chain, credit and debit notes
+    too, and a rejected document keeps its place.
+
+    Nothing is stored here: save the counter and hash of each invoice you issue,
+    and lock them while you issue the next one.
+    """
+    _repr_fields = ('invoice_counter', 'previous_invoice_hash')
+    _factories = "ChainPosition.first(), ChainPosition.after(counter, hash) or ChainPosition.after_invoice(invoice)"
+
+    @classmethod
+    def first(cls) -> 'ChainPosition':
+        """The position of a device's first invoice: counter 1 and the fixed initial hash."""
+        return cls._wrap(_call(_native.ChainPosition.first))
+
+    @classmethod
+    def after(cls, previous_counter: int, previous_hash: str) -> 'ChainPosition':
+        """The position after the invoice with this counter and hash.
+
+        Pass the last invoice the device issued, even if it was rejected. Raises
+        ``ValidationError`` if the counter is zero or has no successor, or if the hash
+        is not the Base64 of a 32-byte SHA-256 digest.
+        """
+        return cls._wrap(_call(_native.ChainPosition.after, previous_counter, previous_hash))
+
+    @classmethod
+    def after_invoice(cls, previous: SignedInvoice) -> 'ChainPosition':
+        """The position after a signed invoice, whose counter must not be zero."""
+        return cls._wrap(_call(_native.ChainPosition.after_invoice, previous))
+
+    @property
+    def invoice_counter(self) -> int:
+        """The invoice counter value (ICV) of the invoice at this position."""
+        return self._invoke("invoice_counter")
+
+    @property
+    def previous_invoice_hash(self) -> str:
+        """The previous invoice hash (PIH) of the invoice at this position."""
+        return self._invoke("previous_invoice_hash")
+
 
 class LineItemBuilder(_Owned):
     """Builds one line item for ``InvoiceBuilder.add_item``-style use; setters chain."""
@@ -1736,13 +2566,13 @@ class InvoiceBuilder(_Owned):
 
         invoice = (InvoiceBuilder(InvoiceTypeKind.TAX, InvoiceSubType.SIMPLIFIED,
                                   id="INV-1", uuid=uuid4(), issue_datetime=now,
-                                  currency="SAR", previous_invoice_hash=seed,
-                                  invoice_counter=1, vat_category=VatCategory.STANDARD)
+                                  currency="SAR", chain_position=ChainPosition.first())
                    .set_seller(Party("Acme", address, vat_id="399999999900003"))
                    .add_line_item("Item", 1, "PCE", 100, 15, VatCategory.STANDARD)
                    .build())
 
     ``seller=`` and ``buyer=`` take a :class:`Party` (see ``set_seller``/``set_buyer``).
+    ``vat_category=`` is deprecated and has no effect: every line has its own.
     """
 
     def __init__(self, invoice_type: InvoiceTypeKind, invoice_subtype: InvoiceSubType, *,
@@ -1757,7 +2587,8 @@ class InvoiceBuilder(_Owned):
                  original_invoice: Optional[OriginalInvoiceRef] = None,
                  original_invoice_reason: Optional[str] = None,
                  seller: Optional[Party] = None,
-                 buyer: Optional[Party] = None) -> None:
+                 buyer: Optional[Party] = None,
+                 chain_position: Optional[ChainPosition] = None) -> None:
         if original_invoice is not None:
             if original_invoice_reason is None:
                 raise TypeError("InvoiceBuilder(): original_invoice requires original_invoice_reason")
@@ -1767,10 +2598,13 @@ class InvoiceBuilder(_Owned):
             handle = _call(_native.InvoiceBuilder.new, int(invoice_type), int(invoice_subtype),
                            None, None, None, original_invoice_reason)
         self._attach(handle)
+        if vat_category is not None:
+            _invoice_category("InvoiceBuilder(vat_category=...)")
         for name, value in (("set_id", id), ("set_uuid", uuid), ("set_issue_datetime", issue_datetime),
                             ("set_currency", currency), ("set_previous_invoice_hash", previous_invoice_hash),
-                            ("set_invoice_counter", invoice_counter), ("set_vat_category", vat_category),
-                            ("set_flags", flags), ("set_seller", seller), ("set_buyer", buyer)):
+                            ("set_invoice_counter", invoice_counter),
+                            ("set_flags", flags), ("set_seller", seller), ("set_buyer", buyer),
+                            ("set_chain_position", chain_position)):
             if value is not None:
                 getattr(self, name)(value)
 
@@ -1787,19 +2621,38 @@ class InvoiceBuilder(_Owned):
         return self._set("set_uuid", _uuid_text(uuid))
 
     def set_issue_datetime(self, issue_datetime: _DateTimeIn) -> "InvoiceBuilder":
-        """Accepts a timezone-aware ``datetime`` (converted to UTC) or ``YYYY-MM-DDTHH:MM:SSZ`` text."""
+        """Accepts a timezone-aware ``datetime``, which is written in Riyadh time, or text.
+
+        Text is ``YYYY-MM-DDTHH:MM:SS`` in Riyadh time, or with a final ``Z`` in UTC. Between
+        00:00 and 03:00 in Riyadh, the UTC date is the day before, which can be in another
+        tax period. Riyadh time can also end with ``+03:00``; another offset is an error.
+        """
         return self._set("set_issue_datetime", _timestamp_text(issue_datetime, "issue_datetime"))
 
     def set_currency(self, currency_code: str) -> "InvoiceBuilder":
         return self._set("set_currency", currency_code)
 
     def set_previous_invoice_hash(self, previous_invoice_hash: str) -> "InvoiceBuilder":
+        """Set the base64 hash of the invoice issued before this one.
+
+        Take it from that invoice's ``invoice_hash``. It is not a checksum of the XML
+        file, and the builder does not check it.
+        """
         return self._set("set_previous_invoice_hash", previous_invoice_hash)
 
     def set_invoice_counter(self, invoice_counter: int) -> "InvoiceBuilder":
         return self._set("set_invoice_counter", invoice_counter)
 
+    def set_chain_position(self, chain_position: ChainPosition) -> "InvoiceBuilder":
+        """Set the invoice counter and the previous invoice hash together.
+
+        Building fails if either was also set on its own to another value.
+        """
+        return self._set("set_chain_position", chain_position)
+
     def set_vat_category(self, vat_category: VatCategory) -> "InvoiceBuilder":
+        """Deprecated: has no effect, because every line has its own VAT category."""
+        _invoice_category("set_vat_category()")
         return self._set("set_vat_category", int(vat_category))
 
     def set_flags(self, flags: Union[int, InvoiceFlag]) -> "InvoiceBuilder":
@@ -1812,6 +2665,16 @@ class InvoiceBuilder(_Owned):
         return self._set("set_tax_currency", currency, _decimal(amount))
 
     def set_payment_instruction(self, instruction: str) -> "InvoiceBuilder":
+        """Set the reason for a credit or debit note: the first note of every payment means.
+
+        ZATCA wants a note on each one (BR-KSA-17). In other invoices it only goes on the
+        first payment means.
+
+        The payment means can be added before or after this call, and their own notes follow.
+        If a payment means already starts with the same text, it is not repeated there.
+        Replaces the note of an earlier call and ``original_invoice_reason``, but no note of a
+        payment means.
+        """
         return self._set("set_payment_instruction", instruction)
 
     def set_prepaid_amount(self, amount: _DecimalIn) -> "InvoiceBuilder":
@@ -1901,9 +2764,17 @@ class InvoiceBuilder(_Owned):
         return self._set("set_buyer_without_address", name, vat_id, other_id, scheme)
 
     def add_seller_identifier(self, value: Union[str, Identifier], scheme: Optional[str] = None) -> "InvoiceBuilder":
+        """Deprecated: give the seller its identifiers, ``Party(..., identifiers=(...))``.
+
+        Adds an identifier to the seller that is set, and fails if none is."""
+        _party_identifier("add_seller_identifier")
         return self._set("add_seller_identifier", *_identifier_args(value, scheme))
 
     def add_buyer_identifier(self, value: Union[str, Identifier], scheme: Optional[str] = None) -> "InvoiceBuilder":
+        """Deprecated: give the buyer its identifiers, ``Party(..., identifiers=(...))``.
+
+        Adds an identifier to the buyer that is set, and fails if none is."""
+        _party_identifier("add_buyer_identifier")
         return self._set("add_buyer_identifier", *_identifier_args(value, scheme))
 
     # --- lines ------------------------------------------------------------------------
@@ -2041,6 +2912,8 @@ class ValidationLayer(str, Enum):
     SIGNATURE = "signature"
     QR = "qr"
     PREVIOUS_INVOICE_HASH = "previous_invoice_hash"
+    INVOICE_COUNTER = "invoice_counter"
+    CERTIFICATE = "certificate"
 
 class ValidationLocationKind(str, Enum):
     UNKNOWN = "unknown"
@@ -2073,6 +2946,15 @@ class ZatcaFinding:
     message: str
     location: Optional[ValidationLocation] = None
     assertion_site: Optional[str] = None
+
+def _finding_value(native) -> ZatcaFinding:
+    kind = _call(native.location_kind)
+    location = None if kind is None else ValidationLocation(
+        _wire_enum(ValidationLocationKind, kind), _call(native.location_path),
+        _call(native.location_line), _call(native.location_column))
+    return ZatcaFinding(
+        _wire_enum(Severity, _call(native.severity)), _wire_enum(ValidationLayer, _call(native.layer)),
+        _call(native.code), _call(native.message), location, _call(native.assertion_site))
 
 @dataclass(frozen=True)
 class ZatcaRuleSource:
@@ -2134,16 +3016,7 @@ class ZatcaReport:
         stages = []
         for i in range(_call(report.stages_len)):
             stage = _call(report.stage, i)
-            findings = []
-            for j in range(_call(stage.findings_len)):
-                f = _call(stage.finding, j)
-                kind = _call(f.location_kind)
-                location = None if kind is None else ValidationLocation(
-                    _wire_enum(ValidationLocationKind, kind), _call(f.location_path),
-                    _call(f.location_line), _call(f.location_column))
-                findings.append(ZatcaFinding(
-                    _wire_enum(Severity, _call(f.severity)), _wire_enum(ValidationLayer, _call(f.layer)),
-                    _call(f.code), _call(f.message), location, _call(f.assertion_site)))
+            findings = [_finding_value(_call(stage.finding, j)) for j in range(_call(stage.findings_len))]
             source = _call(stage.provenance)
             stages.append(ZatcaStageReport(
                 _wire_enum(ZatcaStage, _call(stage.stage)), _wire_enum(ZatcaStageStatus, _call(stage.status)),
@@ -2155,6 +3028,60 @@ class ZatcaReport:
                    _call(report.schema_version), _call(report.to_json))
 
 
+class IssuanceOutcome(str, Enum):
+    """How ``SignedInvoice.validate_for_issuance`` ended."""
+    #: Every check completed and none found an error.
+    PASSED = "passed"
+    #: The checks ran and at least one found an error.
+    REJECTED = "rejected"
+    #: Validation stopped before every check was complete, so nothing is established.
+    INCOMPLETE = "incomplete"
+
+
+@dataclass(frozen=True)
+class IssuanceReport:
+    """Everything one run of ``SignedInvoice.validate_for_issuance`` established.
+
+    This is the record to store, whether the invoice passed or not. ``outcome`` is the
+    verdict on the whole run. ``profile_report`` is the report of the ZATCA profile alone, as
+    from ``validate_zatca``: it can be valid in a rejected run, when only the counter or the
+    certificate is wrong. Those checks are not part of the profile, and their findings are in
+    ``additional_findings``.
+    """
+    outcome: IssuanceOutcome
+    profile_report: ZatcaReport
+    additional_findings: tuple[ZatcaFinding, ...] = ()
+    _json: str = field(default="", repr=False, compare=False)
+
+    @property
+    def findings(self) -> tuple[ZatcaFinding, ...]:
+        """Every finding: those of the profile report, then the additional ones."""
+        return self.profile_report.findings + self.additional_findings
+
+    @property
+    def errors(self) -> tuple[ZatcaFinding, ...]:
+        return tuple(f for f in self.findings if f.severity is Severity.ERROR)
+
+    @property
+    def warnings(self) -> tuple[ZatcaFinding, ...]:
+        return tuple(f for f in self.findings if f.severity is Severity.WARNING)
+
+    def to_json(self) -> str:
+        """The report as JSON (the cross-language report schema)."""
+        return self._json
+
+    def to_dict(self) -> dict[str, Any]:
+        """The report as plain JSON-compatible data."""
+        return json.loads(self._json)
+
+    @classmethod
+    def _from_native(cls, report) -> "IssuanceReport":
+        additional = tuple(_finding_value(_call(report.additional_finding, i))
+                           for i in range(_call(report.additional_findings_len)))
+        return cls(IssuanceOutcome(_native_enum_wire(_call(report.outcome))),
+                   ZatcaReport._from_native(_call(report.profile_report)), additional, _call(report.to_json))
+
+
 def _validated_text(name: str, value: Optional[str]) -> Optional[str]:
     if value is not None and not isinstance(value, str):
         raise TypeError(f"{name} must be a string or None")
@@ -2163,16 +3090,30 @@ def _validated_text(name: str, value: Optional[str]) -> Optional[str]:
     return value
 
 
+def _time_text(name: str, value: Optional[_DateTimeIn]) -> Optional[str]:
+    if isinstance(value, datetime):
+        if value.tzinfo is None or value.utcoffset() is None:
+            raise ValueError(f"{name} must be timezone-aware")
+        return value.isoformat()
+    return _validated_text(name, value)
+
+
+def _evaluated_at_text(value: Optional[_DateTimeIn]) -> Optional[str]:
+    return _time_text("evaluated_at", value)
+
+
+def _signing_time_text(value: _DateTimeIn) -> str:
+    if value is None:
+        raise TypeError("signing_time must be an aware datetime or RFC 3339 text")
+    return _time_text("signing_time", value)
+
+
 def _validate_zatca_native(xml: str, previous_invoice_hash: Optional[str], evaluated_at: Optional[_DateTimeIn]):
     if not isinstance(xml, str):
         raise TypeError("xml must be a string")
-    if isinstance(evaluated_at, datetime):
-        if evaluated_at.tzinfo is None or evaluated_at.utcoffset() is None:
-            raise ValueError("evaluated_at must be timezone-aware")
-        evaluated_at = evaluated_at.isoformat(timespec="seconds")
+    evaluated_at = _evaluated_at_text(evaluated_at)
     _validated_text("xml", xml)
     _validated_text("previous_invoice_hash", previous_invoice_hash)
-    _validated_text("evaluated_at", evaluated_at)
     options = json.dumps({"previous_invoice_hash": previous_invoice_hash,
                           "evaluated_at": evaluated_at})
     return _call(_native.Xml.validate_zatca, xml, options)
@@ -2184,8 +3125,8 @@ def validate_zatca(xml: str, *, previous_invoice_hash: Optional[str] = None,
 
     The report covers rejection and incomplete coverage too: check ``is_valid``.
     Missing predecessor context (``previous_invoice_hash``) makes ``is_complete``
-    false. ``evaluated_at`` takes an aware ``datetime`` or RFC 3339 text; the
-    default is one UTC clock snapshot. Execution failures raise ``FatooraError``
+    false. ``evaluated_at`` takes an aware ``datetime`` or RFC 3339 text, in any
+    time zone; the default is now. Execution failures raise ``FatooraError``
     with the partial report (as a ``dict``) in ``error.details['report']``. Local
     integrity does not establish certificate issuer trust or remote acceptance.
     """
@@ -2205,6 +3146,23 @@ def begin_signing_xml(xml: str, certificate: Certificate) -> PendingXmlSignature
     return PendingXmlSignature._wrap(_call(_native.Xml.begin_signing, xml, certificate))
 
 
+def begin_signing_xml_at(xml: str, certificate: Certificate, signing_time: _DateTimeIn) -> PendingXmlSignature:
+    """``begin_signing_xml`` at a time that you give: see ``FinalizedInvoice.sign_at``."""
+    return PendingXmlSignature._wrap(
+        _call(_native.Xml.begin_signing_at, xml, certificate, _signing_time_text(signing_time)))
+
+
+def compute_invoice_hash(xml: str) -> str:
+    """Calculate the base64 invoice hash of invoice XML, signed or not.
+
+    The next invoice needs it as its ``previous_invoice_hash``. It is not a checksum of the text:
+    the signature and the QR code are left out. This does not check the signature or the hash
+    inside the invoice; ``SignedInvoice.from_xml`` does.
+    """
+    return _call(_native.Xml.compute_invoice_hash, xml)
+
+
 def hash_xml(xml: str) -> str:
-    """Base64 invoice hash of invoice XML (the next invoice's ``previous_invoice_hash``)."""
-    return _call(_native.Xml.hash, xml)
+    """Deprecated: renamed to ``compute_invoice_hash``."""
+    _renamed("hash_xml()", "compute_invoice_hash()")
+    return compute_invoice_hash(xml)

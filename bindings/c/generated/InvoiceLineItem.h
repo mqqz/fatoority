@@ -52,6 +52,9 @@ fatoora_InvoiceLineItem_item_buyer_identifier_result fatoora_InvoiceLineItem_ite
 typedef struct fatoora_InvoiceLineItem_item_standard_identifier_result {union {OtherId* ok; BindingError* err;}; bool is_ok;} fatoora_InvoiceLineItem_item_standard_identifier_result;
 fatoora_InvoiceLineItem_item_standard_identifier_result fatoora_InvoiceLineItem_item_standard_identifier(const InvoiceLineItem* self);
 
+typedef struct fatoora_InvoiceLineItem_prepayment_result {union {InvoiceLineItem* ok; BindingError* err;}; bool is_ok;} fatoora_InvoiceLineItem_prepayment_result;
+fatoora_InvoiceLineItem_prepayment_result fatoora_InvoiceLineItem_prepayment(DiplomatStringView description, const OriginalInvoiceRef* reference, const VatBreakdown* paid);
+
 typedef struct fatoora_InvoiceLineItem_with_document_reference_result {union {InvoiceLineItem* ok; BindingError* err;}; bool is_ok;} fatoora_InvoiceLineItem_with_document_reference_result;
 fatoora_InvoiceLineItem_with_document_reference_result fatoora_InvoiceLineItem_with_document_reference(const InvoiceLineItem* self, const OriginalInvoiceRef* reference);
 
@@ -106,6 +109,9 @@ bool fatoora_InvoiceLineItem_has_vat_rate(const InvoiceLineItem* self);
 bool fatoora_InvoiceLineItem_has_tax_total(const InvoiceLineItem* self);
 
 bool fatoora_InvoiceLineItem_has_gross_amount(const InvoiceLineItem* self);
+
+typedef struct fatoora_InvoiceLineItem_gross_amount_result { bool is_ok;} fatoora_InvoiceLineItem_gross_amount_result;
+fatoora_InvoiceLineItem_gross_amount_result fatoora_InvoiceLineItem_gross_amount(const InvoiceLineItem* self, DiplomatWrite* write);
 
 VatCategory fatoora_InvoiceLineItem_vat_category(const InvoiceLineItem* self);
 

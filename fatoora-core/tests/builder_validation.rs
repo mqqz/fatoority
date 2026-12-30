@@ -1,7 +1,7 @@
 use fatoora_core::invoice::CountryCode;
 use fatoora_core::invoice::{
     Address, CurrencyCode, InvoiceBuilder, InvoiceError, InvoiceField, InvoiceHash, InvoiceSubType,
-    InvoiceTimestamp, InvoiceType, InvoiceUuid, LineItem, ValidationKind, VatCategory, VatId,
+    InvoiceType, InvoiceUuid, IssueTimestamp, LineItem, ValidationKind, VatCategory, VatId,
 };
 use fatoora_core::invoice::{OtherId, Party, SellerRole};
 
@@ -22,6 +22,31 @@ fn dummy_seller() -> Party<SellerRole> {
     )
 }
 
+/// A line that `LineItem::new` refuses, as another program could have stored it.
+fn invalid_line_item() -> LineItem {
+    let line = LineItem::new(
+        "Item",
+        1.into(),
+        "PCE",
+        1.into(),
+        15.into(),
+        VatCategory::Standard,
+    )
+    .unwrap();
+    let mut line = serde_json::to_value(line).unwrap();
+    for (name, value) in [
+        ("description", ""),
+        ("quantity", "-1"),
+        ("unit_code", ""),
+        ("unit_price", "-1"),
+        ("total_amount", "-1"),
+        ("vat_amount", "-0.15"),
+    ] {
+        line[name] = value.into();
+    }
+    serde_json::from_value(line).unwrap()
+}
+
 #[test]
 fn build_reports_missing_required_fields() {
     let mut builder = InvoiceBuilder::new(InvoiceType::Tax(InvoiceSubType::Simplified));
@@ -31,8 +56,7 @@ fn build_reports_missing_required_fields() {
         .currency("SAR".parse().unwrap())
         .invoice_counter(0)
         .seller(dummy_seller())
-        .payment_means(fatoora_core::invoice::PaymentMeans::new("   "))
-        .vat_category(VatCategory::Standard);
+        .payment_means(fatoora_core::invoice::PaymentMeans::new("   "));
 
     let err = builder.build().expect_err("expected validation error");
     let InvoiceError::Validation(validation) = err else {
@@ -53,11 +77,11 @@ fn build_reports_missing_required_fields() {
 #[test]
 fn typed_builder_inputs_reject_invalid_strings_at_parse_time() {
     assert!(matches!(
-        InvoiceTimestamp::parse("2024-01-01 12:30:00"),
+        IssueTimestamp::parse("2024-01-01 12:30:00"),
         Err(InvoiceError::InvalidTimestamp(_))
     ));
     assert!(matches!(
-        "2024-02-30T00:00:00Z".parse::<InvoiceTimestamp>(),
+        "2024-02-30T00:00:00Z".parse::<IssueTimestamp>(),
         Err(InvoiceError::InvalidTimestamp(_))
     ));
     assert!(matches!(
@@ -81,11 +105,7 @@ fn typed_builder_inputs_reject_invalid_strings_at_parse_time() {
 #[test]
 fn build_reports_invalid_line_items() {
     let issue_datetime = "2024-01-01T12:30:00Z";
-    let line_item: LineItem = serde_json::from_value(serde_json::json!({
-        "description":"", "quantity":"-1", "unit_code":"", "unit_price":"-1",
-        "total_amount":"-1", "vat_rate":"15", "vat_amount":"-0.15", "vat_category":"Standard"
-    }))
-    .unwrap();
+    let line_item = invalid_line_item();
     let mut builder = InvoiceBuilder::new(InvoiceType::Tax(InvoiceSubType::Simplified));
     builder = builder
         .id("INV-1")
@@ -96,7 +116,6 @@ fn build_reports_invalid_line_items() {
         .invoice_counter(0)
         .seller(dummy_seller())
         .payment_means(fatoora_core::invoice::PaymentMeans::new("10"))
-        .vat_category(VatCategory::Standard)
         .line_item(line_item);
 
     let err = builder.build().expect_err("expected validation error");
@@ -147,18 +166,18 @@ fn build_reports_invalid_line_items() {
 }
 
 #[test]
-fn line_item_try_from_parts_reports_mismatch() {
-    let err = LineItem::try_from_parts(
-        "Item",
-        fatoora_core::Decimal::parse("1.0").unwrap(),
-        "PCE",
-        fatoora_core::Decimal::parse("100.0").unwrap(),
-        fatoora_core::Decimal::parse("99.0").unwrap(),
-        fatoora_core::Decimal::parse("15.0").unwrap(),
-        fatoora_core::Decimal::parse("10.0").unwrap(),
-        VatCategory::Standard,
-    )
-    .expect_err("expected mismatch error");
+fn line_item_builder_reports_a_supplied_net_mismatch() {
+    let err = LineItem::builder()
+        .item_name("Item")
+        .invoiced_quantity(fatoora_core::Decimal::parse("1.0").unwrap())
+        .invoiced_quantity_unit_code("PCE")
+        .item_net_price(fatoora_core::Decimal::parse("100.0").unwrap())
+        .line_net_amount(fatoora_core::Decimal::parse("99.0").unwrap())
+        .vat_rate(fatoora_core::Decimal::parse("15.0").unwrap())
+        .line_vat_amount(fatoora_core::Decimal::parse("10.0").unwrap())
+        .vat_category(VatCategory::Standard)
+        .build()
+        .expect_err("expected mismatch error");
 
     let InvoiceError::Validation(err) = err else {
         panic!("expected validation error")
@@ -176,8 +195,7 @@ fn credit_note_missing_required_fields_reports_issues() {
         .payment_instruction("reason");
     builder = builder
         .id(" ")
-        .payment_means(fatoora_core::invoice::PaymentMeans::new(" "))
-        .vat_category(VatCategory::Standard);
+        .payment_means(fatoora_core::invoice::PaymentMeans::new(" "));
 
     let err = builder.build().expect_err("expected validation error");
     let InvoiceError::Validation(validation) = err else {
@@ -199,11 +217,7 @@ fn credit_note_missing_required_fields_reports_issues() {
 #[test]
 fn credit_note_invalid_line_item_reports_issues() {
     let issue_datetime = "2024-01-01T12:30:00Z";
-    let line_item: LineItem = serde_json::from_value(serde_json::json!({
-        "description":"", "quantity":"-1", "unit_code":"", "unit_price":"-1",
-        "total_amount":"-1", "vat_rate":"15", "vat_amount":"-0.15", "vat_category":"Standard"
-    }))
-    .unwrap();
+    let line_item = invalid_line_item();
 
     let mut builder = InvoiceBuilder::new(InvoiceType::CreditNote(InvoiceSubType::Simplified))
         .billing_reference(fatoora_core::invoice::OriginalInvoiceRef::new("INV-ORIG"))
@@ -217,7 +231,6 @@ fn credit_note_invalid_line_item_reports_issues() {
         .invoice_counter(0)
         .seller(dummy_seller())
         .payment_means(fatoora_core::invoice::PaymentMeans::new("10"))
-        .vat_category(VatCategory::Standard)
         .line_item(line_item);
 
     let err = builder.build().expect_err("expected validation error");

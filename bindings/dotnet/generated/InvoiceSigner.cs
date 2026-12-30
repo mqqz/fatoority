@@ -188,6 +188,41 @@ public partial class InvoiceSigner: IDisposable
     }
 
     /// <exception cref="FatooraException"></exception>
+    /// <returns>
+    /// A <c>SignedInvoice</c> allocated on Rust side.
+    /// </returns>
+    private SignedInvoice SignAtText(FinalizedInvoice invoice, string signingTime)
+    {
+        unsafe
+        {
+            if (invoice == null) throw new ArgumentNullException(nameof(invoice));
+            if (signingTime == null) throw new ArgumentNullException(nameof(signingTime));
+            byte[] signingTimeBytes = Diplomat.Utf8.Clone(signingTime);
+            BorrowLease<Raw.InvoiceSigner>? selfLease = null;
+            BorrowLease<Raw.FinalizedInvoice>? invoiceLease = null;
+            try
+            {
+                selfLease = _diplomatHandle.Lease(BorrowKind.Shared);
+                invoiceLease = invoice._diplomatHandle.Lease(BorrowKind.Exclusive);
+                fixed (byte* signingTimePtr = signingTimeBytes)
+                {
+                    var result = Raw.InvoiceSigner.SignAt(selfLease!.Ptr, invoiceLease!.Ptr, new DiplomatSliceU8 { Ptr = signingTimePtr, Len = (nuint)signingTimeBytes.Length });
+                    if (!result.IsOk)
+                    {
+                        throw FatooraException.FromNative(new BindingError(result.Err));
+                    }
+                    return new SignedInvoice(result.Ok);
+                }
+            }
+            finally
+            {
+                selfLease?.Release();
+                invoiceLease?.Release();
+            }
+        }
+    }
+
+    /// <exception cref="FatooraException"></exception>
     public string SignXml(string xml)
     {
         unsafe
@@ -204,6 +239,45 @@ public partial class InvoiceSigner: IDisposable
                     try
                     {
                         var result = Raw.InvoiceSigner.SignXml(selfLease!.Ptr, new DiplomatSliceU8 { Ptr = xmlPtr, Len = (nuint)xmlBytes.Length }, &writeable);
+                        if (!result.IsOk)
+                        {
+                            throw FatooraException.FromNative(new BindingError(result.Err));
+                        }
+                        return writeable.ToUnicode();
+                    }
+                    finally
+                    {
+                        writeable.Dispose();
+                    }
+                }
+            }
+            finally
+            {
+                selfLease?.Release();
+            }
+        }
+    }
+
+    /// <exception cref="FatooraException"></exception>
+    private string SignXmlAtText(string xml, string signingTime)
+    {
+        unsafe
+        {
+            if (xml == null) throw new ArgumentNullException(nameof(xml));
+            if (signingTime == null) throw new ArgumentNullException(nameof(signingTime));
+            byte[] xmlBytes = Diplomat.Utf8.Clone(xml);
+            byte[] signingTimeBytes = Diplomat.Utf8.Clone(signingTime);
+            BorrowLease<Raw.InvoiceSigner>? selfLease = null;
+            try
+            {
+                selfLease = _diplomatHandle.Lease(BorrowKind.Shared);
+                fixed (byte* xmlPtr = xmlBytes)
+                fixed (byte* signingTimePtr = signingTimeBytes)
+                {
+                    DiplomatWrite writeable = new DiplomatWrite();
+                    try
+                    {
+                        var result = Raw.InvoiceSigner.SignXmlAt(selfLease!.Ptr, new DiplomatSliceU8 { Ptr = xmlPtr, Len = (nuint)xmlBytes.Length }, new DiplomatSliceU8 { Ptr = signingTimePtr, Len = (nuint)signingTimeBytes.Length }, &writeable);
                         if (!result.IsOk)
                         {
                             throw FatooraException.FromNative(new BindingError(result.Err));

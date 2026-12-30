@@ -1,7 +1,9 @@
 import asyncio
 import os
 
-from fatoora import AsyncZatcaClient, ClearanceMode, Config, Environment, ProductionCsid, SignedInvoice
+from fatoora import (
+    AsyncZatcaClient, Config, Environment, ProductionCsid, SignedInvoice,
+)
 
 # Requires httpx: pip install "fatoority[async]"
 # Use credentials issued for this same environment.
@@ -11,15 +13,19 @@ secret = os.environ["ZATCA_SECRET"]
 
 
 async def main():
-    with Config(environment) as config, \
-            ProductionCsid(environment, token=token, secret=secret) as credentials, \
-            SignedInvoice.from_file("signed.xml") as invoice:
+    with (
+        ProductionCsid(
+            environment, token=token, secret=secret
+        ) as credentials,
+        SignedInvoice.from_file("signed.xml") as invoice,
+    ):
+        config = Config(environment)
         async with AsyncZatcaClient(config, timeout=30) as client:
             with await client.report_simplified_invoice(
-                invoice, credentials, clearance=ClearanceMode.DISABLED, accept_language="en"
+                invoice, credentials, accept_language="en"
             ) as response:
                 response.ensure_accepted()
-                print("Invoice reporting accepted:", response.reporting_status)
+                print("Invoice reporting accepted:", response.outcome.name)
 
 
 asyncio.run(main())

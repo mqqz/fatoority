@@ -9,6 +9,12 @@ namespace Fatoora.Raw;
 internal partial struct OriginalInvoiceRef
 {
 
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_OriginalInvoiceRef_to_json", CallingConvention = CallingConvention.Cdecl)]
+    internal static unsafe extern DiplomatResultVoidBindingError ToJson(OriginalInvoiceRef* handle, DiplomatWrite* writeable);
+
+    [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_OriginalInvoiceRef_from_json", CallingConvention = CallingConvention.Cdecl)]
+    internal static unsafe extern DiplomatResultOriginalInvoiceRefBindingError FromJson(DiplomatSliceU8 json);
+
     [DllImport(DiplomatNativeLib.Name, EntryPoint = "fatoora_OriginalInvoiceRef_new", CallingConvention = CallingConvention.Cdecl)]
     internal static unsafe extern DiplomatResultOriginalInvoiceRefBindingError New(DiplomatSliceU8 id, DiplomatOptionSliceU8 uuid, DiplomatOptionSliceU8 date, DiplomatOptionSliceU8 time, DiplomatOptionSliceU8 typeCode);
 

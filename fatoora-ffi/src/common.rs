@@ -1,9 +1,47 @@
-//! Diplomat invoice bindings. Core types remain independent of the binding framework.
+//! Errors, panics and conversions that all parts of the bridge share. Core types remain
+//! independent of the binding framework.
+use fatoora_core::invoice::validation::IssuanceValidationError;
 
 struct ErrorData {
     code: i32,
     message: String,
     details: String,
+    /// Set if the checks before issuance ran and found an error.
+    issuance: Option<IssuanceValidationError>,
+    /// What the details say about a request, for the languages without a JSON parser.
+    request: RequestError,
+}
+
+#[derive(Default)]
+struct RequestError {
+    http_status: Option<u16>,
+    is_transient: bool,
+    is_unsent: bool,
+    should_resend_to_confirm: bool,
+    retry_after_seconds: Option<u32>,
+    is_clearance_disabled: bool,
+    outcome: Option<fatoora_core::api::InvoiceOutcome>,
+}
+
+impl From<&fatoora_core::Error> for RequestError {
+    fn from(error: &fatoora_core::Error) -> Self {
+        let fatoora_core::Error::Api(error) = error else {
+            return Self::default();
+        };
+        let seconds = |wait: std::time::Duration| u32::try_from(wait.as_secs()).unwrap_or(u32::MAX);
+        Self {
+            http_status: error.http_status(),
+            is_transient: error.is_transient(),
+            is_unsent: error.is_unsent(),
+            should_resend_to_confirm: error.should_resend_to_confirm(),
+            retry_after_seconds: error.retry_after().map(seconds),
+            is_clearance_disabled: matches!(
+                error,
+                fatoora_core::api::ZatcaError::ClearanceDisabled(_)
+            ),
+            outcome: error.outcome(),
+        }
+    }
 }
 
 pub(crate) fn core_error(error: impl Into<fatoora_core::Error>) -> Box<ffi::BindingError> {
@@ -12,6 +50,13 @@ pub(crate) fn core_error(error: impl Into<fatoora_core::Error>) -> Box<ffi::Bind
         code: error.kind() as i32,
         message: error.to_string(),
         details: error.details_json(),
+        request: RequestError::from(&error),
+        issuance: match error {
+            fatoora_core::Error::IssuanceValidation(
+                error @ IssuanceValidationError::Invalid(_),
+            ) => Some(error),
+            _ => None,
+        },
     }))
 }
 
@@ -28,7 +73,19 @@ pub(crate) fn local_error(code: i32, message: &str) -> Box<ffi::BindingError> {
         code,
         message: message.into(),
         details: "{\"type\":\"binding_error\"}".into(),
+        issuance: None,
+        request: RequestError::default(),
     }))
+}
+
+/// Marks an error in the input of a request, found before anything is sent.
+///
+/// Other errors stay unmarked, also those that can only come from local data: a caller can
+/// meet them after a request, for example when it reads the answer.
+pub(crate) fn unsent(mut error: Box<ffi::BindingError>) -> Box<ffi::BindingError> {
+    error.0.request.is_unsent = true;
+    error.0.details = "{\"type\":\"binding_error\",\"unsent\":true}".into();
+    error
 }
 
 /// Write a core value as JSON for `read_json` in the same library version.
@@ -113,22 +170,17 @@ impl From<ffi::Environment> for fatoora_core::config::Environment {
         }
     }
 }
-/// Run `f` with the host-supplied current time (RFC 3339) for pre-sign
-/// certificate checks. WASM has no system clock; native targets validate the
-/// value and keep using the system clock, so it never overrides the check.
-pub(crate) fn with_host_time<T>(
-    host_time: &diplomat_runtime::DiplomatStr,
-    f: impl FnOnce() -> Result<T, Box<ffi::BindingError>>,
-) -> Result<T, Box<ffi::BindingError>> {
-    let now = chrono::DateTime::parse_from_rfc3339(text(host_time)?)
-        .map_err(|_| local_error(1, "host time must be an RFC 3339 timestamp"))?;
-    #[cfg(target_arch = "wasm32")]
-    return fatoora_core::host_clock::with_host_time(now, f);
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        let _ = now;
-        f()
-    }
+/// An RFC 3339 time with any offset and fraction, for the argument `label`.
+pub(crate) fn timestamp(
+    value: &diplomat_runtime::DiplomatStr,
+    label: &str,
+) -> Result<fatoora_core::Timestamp, Box<ffi::BindingError>> {
+    fatoora_core::Timestamp::parse(text(value)?).map_err(|_| {
+        local_error(
+            1,
+            &format!("{label} must be a valid RFC 3339 time in the years 0 to 9999"),
+        )
+    })
 }
 
 /// A consumable pending signature: the prehash stays readable after `finish`.
@@ -276,6 +328,8 @@ mod tests {
 #[diplomat::attr(cpp, namespace = "fatoora")]
 pub mod ffi {
     use super::ErrorData;
+    use crate::api::ffi::InvoiceOutcome;
+    use crate::validation::ffi::{IssuanceReport, ZatcaFinding};
     use std::fmt::Write;
     #[diplomat::opaque]
     #[diplomat::attr(dotnet, manually_disposable)]
@@ -290,6 +344,72 @@ pub mod ffi {
         }
         pub fn details_json(&self, out: &mut diplomat_runtime::DiplomatWrite) {
             let _ = out.write_str(&self.0.details);
+        }
+        /// The report of a failed check before issuance, with its outcome and every finding, or
+        /// null for every other error.
+        pub fn issuance_report(&self) -> Option<Box<IssuanceReport>> {
+            let error = self.0.issuance.as_ref()?;
+            Some(Box::new(IssuanceReport(error.report().clone())))
+        }
+        /// How many findings a failed check before issuance has, warnings too; 0 for every
+        /// other error.
+        pub fn issuance_findings_len(&self) -> usize {
+            let error = self.0.issuance.as_ref();
+            error.map_or(0, |error| error.findings().count())
+        }
+        /// The finding at `index`: those of the profile report, then those of the checks that
+        /// it does not cover. Null if there is none.
+        pub fn issuance_finding(&self, index: usize) -> Option<Box<ZatcaFinding>> {
+            let finding = self.0.issuance.as_ref()?.findings().nth(index)?;
+            Some(Box::new(ZatcaFinding(finding.clone())))
+        }
+        /// The HTTP status, or absent when no response arrived.
+        #[diplomat::attr(not(any(c, cpp)), disable)]
+        pub fn http_status(&self) -> Option<u16> {
+            self.0.request.http_status
+        }
+        /// Whether the same request may succeed later without a change. It does not say
+        /// whether ZATCA received this one.
+        #[diplomat::attr(not(any(c, cpp)), disable)]
+        pub fn is_transient(&self) -> bool {
+            self.0.request.is_transient
+        }
+        /// Whether the request certainly never left. False does not mean that ZATCA
+        /// received it. An error that is not from a request, such as one from loading an
+        /// invoice, is false too.
+        #[diplomat::attr(not(any(c, cpp)), disable)]
+        pub fn is_unsent(&self) -> bool {
+            self.0.request.is_unsent
+        }
+        /// Whether ZATCA may have the reported or cleared invoice, and sending the same signed
+        /// XML again is the way to find out. If the answer was too large, raise the limit first.
+        /// False does not mean that the outcome is known, or that there is nothing to send: see
+        /// `is_unsent` and `is_transient`.
+        #[diplomat::attr(not(any(c, cpp)), disable)]
+        pub fn should_resend_to_confirm(&self) -> bool {
+            self.0.request.should_resend_to_confirm
+        }
+        /// Whether ZATCA answered a clearance with its message that clearance is disabled. The
+        /// invoice is neither cleared nor reported: pass the same signed invoice to
+        /// `report_standard_invoice`. False for any other HTTP 303, and for a message that is not
+        /// in English.
+        #[diplomat::attr(not(any(c, cpp)), disable)]
+        pub fn is_clearance_disabled(&self) -> bool {
+            self.0.request.is_clearance_disabled
+        }
+        /// How many seconds the server asked to wait, if it did.
+        #[diplomat::attr(not(any(c, cpp)), disable)]
+        pub fn retry_after_seconds(&self) -> Option<u32> {
+            self.0.request.retry_after_seconds
+        }
+        /// What ZATCA decided about the invoice, if this error is an answer of ZATCA that could
+        /// be read: the same value as `ValidationResponse::outcome`. A rejection with HTTP 400
+        /// is `Rejected`, like one with HTTP 200. Absent if there is no answer to read: nothing
+        /// arrived, it broke off, or it had another error status than 400. See `should_resend_to_confirm`
+        /// then.
+        #[diplomat::attr(not(any(c, cpp)), disable)]
+        pub fn outcome(&self) -> Option<InvoiceOutcome> {
+            self.0.request.outcome.map(crate::api::outcome_to_ffi)
         }
     }
     /// ZATCA environment selecting the API base URL and certificate profile.

@@ -11,7 +11,9 @@ internal interface ProductionRequestLib: Library {
     fun fatoora_ProductionRequest_url(handle: Pointer, write: Pointer): ResultUnitPointer
     fun fatoora_ProductionRequest_headers_json(handle: Pointer, write: Pointer): ResultUnitPointer
     fun fatoora_ProductionRequest_body(handle: Pointer): ResultPointerPointer
+    fun fatoora_ProductionRequest_env(handle: Pointer): ResultIntPointer
     fun fatoora_ProductionRequest_decode(handle: Pointer, status: FFIUint16, body: Slice): ResultPointerPointer
+    fun fatoora_ProductionRequest_decode_response(handle: Pointer, response: Pointer): ResultPointerPointer
 }
 /**
  * Owned request and decoding context; contains credentials.
@@ -114,6 +116,24 @@ class ProductionRequest internal constructor (
         }
     }
 
+    /**
+     * The environment of this request. Store it with the response to decode that later
+     * with `ProductionCsid`.
+     */
+    fun env(): Result<Environment> {
+
+        val returnVal = lib.fatoora_ProductionRequest_env(handle);
+        val nativeOkVal = returnVal.getNativeOk();
+        if (nativeOkVal != null) {
+            return (Environment.fromNative(nativeOkVal)).ok()
+        } else {
+            val selfEdges: List<Any> = listOf()
+            val handle = returnVal.getNativeErr()!!
+            val returnOpaque = BindingError(handle, selfEdges, true)
+            return returnOpaque.err()
+        }
+    }
+
     fun decode(status: UShort, body: UByteArray): Result<ProductionCsid> {
         val bodySliceMemory = PrimitiveArrayTools.borrow(body)
 
@@ -133,6 +153,27 @@ class ProductionRequest internal constructor (
             }
         } finally {
             bodySliceMemory.close()
+        }
+    }
+
+    /**
+     * Decode a response from `ZatcaClient.send`. A body that is not complete is a network
+     * error, unless the status says enough.
+     */
+    fun decodeResponse(response: ZatcaHttpResponse): Result<ProductionCsid> {
+
+        val returnVal = lib.fatoora_ProductionRequest_decode_response(handle, response.handle);
+        val nativeOkVal = returnVal.getNativeOk();
+        if (nativeOkVal != null) {
+            val selfEdges: List<Any> = listOf()
+            val handle = nativeOkVal
+            val returnOpaque = ProductionCsid(handle, selfEdges, true)
+            return returnOpaque.ok()
+        } else {
+            val selfEdges: List<Any> = listOf()
+            val handle = returnVal.getNativeErr()!!
+            val returnOpaque = BindingError(handle, selfEdges, true)
+            return returnOpaque.err()
         }
     }
 

@@ -103,6 +103,28 @@ public partial class SignedInvoice: IDisposable
 
     /// <exception cref="FatooraException"></exception>
     /// <returns>
+    /// A <c>SignedInvoice</c> allocated on Rust side.
+    /// </returns>
+    public static SignedInvoice FromSubmissionJson(string json)
+    {
+        unsafe
+        {
+            if (json == null) throw new ArgumentNullException(nameof(json));
+            byte[] jsonBytes = Diplomat.Utf8.Clone(json);
+            fixed (byte* jsonPtr = jsonBytes)
+            {
+                var result = Raw.SignedInvoice.FromSubmissionJson(new DiplomatSliceU8 { Ptr = jsonPtr, Len = (nuint)jsonBytes.Length });
+                if (!result.IsOk)
+                {
+                    throw FatooraException.FromNative(new BindingError(result.Err));
+                }
+                return new SignedInvoice(result.Ok);
+            }
+        }
+    }
+
+    /// <exception cref="FatooraException"></exception>
+    /// <returns>
     /// A <c>InvoiceData</c> allocated on Rust side.
     /// </returns>
     public InvoiceData Data()
@@ -154,6 +176,99 @@ public partial class SignedInvoice: IDisposable
     }
 
     /// <exception cref="FatooraException"></exception>
+    public void EnsureChainPosition(ChainPosition position)
+    {
+        unsafe
+        {
+            if (position == null) throw new ArgumentNullException(nameof(position));
+            BorrowLease<Raw.SignedInvoice>? selfLease = null;
+            BorrowLease<Raw.ChainPosition>? positionLease = null;
+            try
+            {
+                selfLease = _diplomatHandle.Lease(BorrowKind.Shared);
+                positionLease = position._diplomatHandle.Lease(BorrowKind.Shared);
+                var result = Raw.SignedInvoice.EnsureChainPosition(selfLease!.Ptr, positionLease!.Ptr);
+                if (!result.IsOk)
+                {
+                    throw FatooraException.FromNative(new BindingError(result.Err));
+                }
+                return;
+            }
+            finally
+            {
+                selfLease?.Release();
+                positionLease?.Release();
+            }
+        }
+    }
+
+    /// <exception cref="FatooraException"></exception>
+    /// <returns>
+    /// A <c>LocallyValidatedInvoice</c> allocated on Rust side.
+    /// </returns>
+    private LocallyValidatedInvoice ValidateForIssuanceAt(ChainPosition position, string? evaluatedAt)
+    {
+        unsafe
+        {
+            if (position == null) throw new ArgumentNullException(nameof(position));
+            byte[]? evaluatedAtBytes = evaluatedAt == null ? null : Diplomat.Utf8.Clone(evaluatedAt);
+            BorrowLease<Raw.SignedInvoice>? selfLease = null;
+            BorrowLease<Raw.ChainPosition>? positionLease = null;
+            try
+            {
+                selfLease = _diplomatHandle.Lease(BorrowKind.Shared);
+                positionLease = position._diplomatHandle.Lease(BorrowKind.Shared);
+                fixed (byte* evaluatedAtPtr = evaluatedAtBytes)
+                {
+                    var result = Raw.SignedInvoice.ValidateForIssuance(selfLease!.Ptr, positionLease!.Ptr, evaluatedAt == null ? DiplomatOptionSliceU8.None : DiplomatOptionSliceU8.Some(new DiplomatSliceU8 { Ptr = evaluatedAtPtr, Len = (nuint)evaluatedAtBytes!.Length }));
+                    if (!result.IsOk)
+                    {
+                        throw FatooraException.FromNative(new BindingError(result.Err));
+                    }
+                    return new LocallyValidatedInvoice(result.Ok);
+                }
+            }
+            finally
+            {
+                selfLease?.Release();
+                positionLease?.Release();
+            }
+        }
+    }
+
+    /// <exception cref="FatooraException"></exception>
+    public string ComputeInvoiceHash()
+    {
+        unsafe
+        {
+            BorrowLease<Raw.SignedInvoice>? selfLease = null;
+            try
+            {
+                selfLease = _diplomatHandle.Lease(BorrowKind.Shared);
+                DiplomatWrite writeable = new DiplomatWrite();
+                try
+                {
+                    var result = Raw.SignedInvoice.ComputeInvoiceHash(selfLease!.Ptr, &writeable);
+                    if (!result.IsOk)
+                    {
+                        throw FatooraException.FromNative(new BindingError(result.Err));
+                    }
+                    return writeable.ToUnicode();
+                }
+                finally
+                {
+                    writeable.Dispose();
+                }
+            }
+            finally
+            {
+                selfLease?.Release();
+            }
+        }
+    }
+
+    /// <exception cref="FatooraException"></exception>
+    [Obsolete("Renamed to ComputeInvoiceHash.")]
     public string Hash
     {
         get
@@ -370,6 +485,37 @@ public partial class SignedInvoice: IDisposable
                 try
                 {
                     var result = Raw.SignedInvoice.ToXmlBase64(selfLease!.Ptr, &writeable);
+                    if (!result.IsOk)
+                    {
+                        throw FatooraException.FromNative(new BindingError(result.Err));
+                    }
+                    return writeable.ToUnicode();
+                }
+                finally
+                {
+                    writeable.Dispose();
+                }
+            }
+            finally
+            {
+                selfLease?.Release();
+            }
+        }
+    }
+
+    /// <exception cref="FatooraException"></exception>
+    public string ToSubmissionJson()
+    {
+        unsafe
+        {
+            BorrowLease<Raw.SignedInvoice>? selfLease = null;
+            try
+            {
+                selfLease = _diplomatHandle.Lease(BorrowKind.Shared);
+                DiplomatWrite writeable = new DiplomatWrite();
+                try
+                {
+                    var result = Raw.SignedInvoice.ToSubmissionJson(selfLease!.Ptr, &writeable);
                     if (!result.IsOk)
                     {
                         throw FatooraException.FromNative(new BindingError(result.Err));

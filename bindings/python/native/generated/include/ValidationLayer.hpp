@@ -33,6 +33,8 @@ inline _native::ValidationLayer _native::ValidationLayer::FromFFI(_native::capi:
         case _native::capi::ValidationLayer_Signature:
         case _native::capi::ValidationLayer_Qr:
         case _native::capi::ValidationLayer_PreviousInvoiceHash:
+        case _native::capi::ValidationLayer_InvoiceCounter:
+        case _native::capi::ValidationLayer_Certificate:
             return static_cast<_native::ValidationLayer::Value>(c_enum);
         default:
             std::abort();

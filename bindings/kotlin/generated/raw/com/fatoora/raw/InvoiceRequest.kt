@@ -11,7 +11,9 @@ internal interface InvoiceRequestLib: Library {
     fun fatoora_InvoiceRequest_url(handle: Pointer, write: Pointer): ResultUnitPointer
     fun fatoora_InvoiceRequest_headers_json(handle: Pointer, write: Pointer): ResultUnitPointer
     fun fatoora_InvoiceRequest_body(handle: Pointer): ResultPointerPointer
+    fun fatoora_InvoiceRequest_operation(handle: Pointer): ResultIntPointer
     fun fatoora_InvoiceRequest_decode(handle: Pointer, status: FFIUint16, body: Slice): ResultPointerPointer
+    fun fatoora_InvoiceRequest_decode_response(handle: Pointer, response: Pointer): ResultPointerPointer
 }
 /**
  * Owned request and decoding context; contains credentials.
@@ -114,6 +116,24 @@ class InvoiceRequest internal constructor (
         }
     }
 
+    /**
+     * The operation of this request. Store it with the response to decode that later
+     * with `ValidationResponse`.
+     */
+    fun operation(): Result<InvoiceOperation> {
+
+        val returnVal = lib.fatoora_InvoiceRequest_operation(handle);
+        val nativeOkVal = returnVal.getNativeOk();
+        if (nativeOkVal != null) {
+            return (InvoiceOperation.fromNative(nativeOkVal)).ok()
+        } else {
+            val selfEdges: List<Any> = listOf()
+            val handle = returnVal.getNativeErr()!!
+            val returnOpaque = BindingError(handle, selfEdges, true)
+            return returnOpaque.err()
+        }
+    }
+
     fun decode(status: UShort, body: UByteArray): Result<ValidationResponse> {
         val bodySliceMemory = PrimitiveArrayTools.borrow(body)
 
@@ -133,6 +153,27 @@ class InvoiceRequest internal constructor (
             }
         } finally {
             bodySliceMemory.close()
+        }
+    }
+
+    /**
+     * Decode a response from `ZatcaClient.send`. A body that is not complete is a network
+     * error, unless the status says enough.
+     */
+    fun decodeResponse(response: ZatcaHttpResponse): Result<ValidationResponse> {
+
+        val returnVal = lib.fatoora_InvoiceRequest_decode_response(handle, response.handle);
+        val nativeOkVal = returnVal.getNativeOk();
+        if (nativeOkVal != null) {
+            val selfEdges: List<Any> = listOf()
+            val handle = nativeOkVal
+            val returnOpaque = ValidationResponse(handle, selfEdges, true)
+            return returnOpaque.ok()
+        } else {
+            val selfEdges: List<Any> = listOf()
+            val handle = returnVal.getNativeErr()!!
+            val returnOpaque = BindingError(handle, selfEdges, true)
+            return returnOpaque.err()
         }
     }
 

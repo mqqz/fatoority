@@ -104,6 +104,19 @@ final class SigningKey implements ffi.Finalizable {
     return Bytes._fromFfi(result.union.ok, []);
   }
 
+  /// The public key of this private key. It is not secret. Compare it with the public
+  /// key of a certificate request or of a certificate to see that they belong to this
+  /// key: two keys are the same when their DER bytes are.
+  ///
+  /// Throws [BindingError] on failure.
+  PublicKey publicKey() {
+    final result = _fatoora_SigningKey_public_key(_ffi);
+    if (!result.isOk) {
+      throw BindingError._fromFfi(result.union.err, []);
+    }
+    return PublicKey._fromFfi(result.union.ok, []);
+  }
+
 }
 
 // ignore: experimental_member_use
@@ -141,5 +154,11 @@ external _ResultVoidOpaque _fatoora_SigningKey_to_pem(ffi.Pointer<ffi.Opaque> se
 @ffi.Native<_ResultOpaqueOpaque Function(ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_SigningKey_to_der')
 // ignore: non_constant_identifier_names
 external _ResultOpaqueOpaque _fatoora_SigningKey_to_der(ffi.Pointer<ffi.Opaque> self);
+
+// ignore: experimental_member_use
+@meta.RecordUse()
+@ffi.Native<_ResultOpaqueOpaque Function(ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_SigningKey_public_key')
+// ignore: non_constant_identifier_names
+external _ResultOpaqueOpaque _fatoora_SigningKey_public_key(ffi.Pointer<ffi.Opaque> self);
 
 // dart format on

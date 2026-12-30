@@ -20,8 +20,7 @@ export class Xml {
 
     #internalConstructor(symbol, ptr, selfEdge) {
         if (symbol !== diplomatRuntime.internalConstructor) {
-            console.error("Xml is an Opaque type. You cannot call its constructor.");
-            return;
+            throw new TypeError("Xml has only static methods");
         }
         this.#ptr = ptr;
         this.#selfEdge = selfEdge;
@@ -40,18 +39,21 @@ export class Xml {
 
 
     /**
-     * `begin_signing` with the host's current time (RFC 3339) for the certificate
-     * validity check; JavaScript supplies it, as WASM has no clock.
+     * `begin_signing` at a time that you give (RFC 3339) instead of the time of the system
+     * clock. The certificate must be valid at that time, and it is the signing time in
+     * the invoice. For an application that decides with another clock, such as its
+     * database, and for tests. JavaScript's `begin_signing` passes the time of the host,
+     * because WASM has no clock.
      */
-    static beginSigningAt(xml, certificate, hostTime) {
+    static beginSigningAt(xml, certificate, signingTime) {
         let functionCleanupArena = new diplomatRuntime.CleanupArena();
 
         const xmlSlice = functionCleanupArena.alloc(diplomatRuntime.DiplomatBuf.sliceWrapper(wasm, diplomatRuntime.DiplomatBuf.str8(wasm, xml)));
-        const hostTimeSlice = functionCleanupArena.alloc(diplomatRuntime.DiplomatBuf.sliceWrapper(wasm, diplomatRuntime.DiplomatBuf.str8(wasm, hostTime)));
+        const signingTimeSlice = functionCleanupArena.alloc(diplomatRuntime.DiplomatBuf.sliceWrapper(wasm, diplomatRuntime.DiplomatBuf.str8(wasm, signingTime)));
         const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
 
 
-        const result = wasm.fatoora_Xml_begin_signing_at(diplomatReceive.buffer, xmlSlice.ptr, certificate instanceof Certificate ? certificate.ffiValue : typeError('certificate', 'Certificate'), hostTimeSlice.ptr);
+        const result = wasm.fatoora_Xml_begin_signing_at(diplomatReceive.buffer, xmlSlice.ptr, certificate instanceof Certificate ? certificate.ffiValue : diplomatRuntime.typeError('certificate', 'Certificate'), signingTimeSlice.ptr);
 
         try {
             if (!diplomatReceive.resultFlag) {
@@ -130,6 +132,42 @@ export class Xml {
         }
     }
 
+    /**
+     * The Base64 invoice hash of invoice XML, signed or not. This is not a
+     * checksum of the text: the signature and the QR code are left out. It does not
+     * check the signature or the hash inside the invoice.
+     */
+    static computeInvoiceHash(xml) {
+        let functionCleanupArena = new diplomatRuntime.CleanupArena();
+
+        const xmlSlice = functionCleanupArena.alloc(diplomatRuntime.DiplomatBuf.sliceWrapper(wasm, diplomatRuntime.DiplomatBuf.str8(wasm, xml)));
+        const diplomatReceive = new diplomatRuntime.DiplomatReceiveBuf(wasm, 5, 4, true);
+
+        const write = new diplomatRuntime.DiplomatWriteBuf(wasm);
+
+
+        const result = wasm.fatoora_Xml_compute_invoice_hash(diplomatReceive.buffer, xmlSlice.ptr, write.buffer);
+
+        try {
+            if (!diplomatReceive.resultFlag) {
+                const cause = new BindingError(diplomatRuntime.internalConstructor, diplomatRuntime.ptrRead(wasm, diplomatReceive.buffer), []);
+                throw new globalThis.Error('BindingError: ' + cause.toString(), { cause });
+            }
+            return write.readString8();
+        }
+
+        finally {
+            diplomatRuntime.FUNCTION_PARAM_ALLOC.clean();
+            functionCleanupArena.free();
+
+            diplomatReceive.free();
+            write.free();
+        }
+    }
+
+    /**
+     * Deprecated: the former name of `compute_invoice_hash`.
+     */
     static hash(xml) {
         let functionCleanupArena = new diplomatRuntime.CleanupArena();
 

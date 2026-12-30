@@ -31,16 +31,30 @@ theme:
 
 nav:
   - Home: index.md
+  - fatoority or ZATCA's SDK?: zatca-sdk-comparison.md
   - Benchmarks: benchmarks.md
   - Security: security.md
   - Contributing:
       - Getting started: contributing.md
-      - Binding development: development/diplomat.md
+      - Language bindings: development/diplomat.md
       - Validation tests: development/business-rules.md
       - XML model coverage: development/invoice-model.md
-      - Official SDK comparison: development/sdk-parity.md
-      - QR evidence: development/qr-correctness-evidence.md
       - Releases: development/releases.md
+  - "ZATCA behaviour: sources and open questions":
+      - SDK compatibility and limits: development/sdk-parity.md
+      - Strict check: development/issuance-evidence.md
+      - Invoice chain: development/chain-evidence.md
+      - Cleared invoices: development/cleared-invoice-evidence.md
+      - Disabled clearance: development/clearance-disabled-evidence.md
+      - Renewal: development/renewal-evidence.md
+      - Binary security token: development/binary-security-token-evidence.md
+      - QR code: development/qr-correctness-evidence.md
+
+# Background notes. The contributing page links to them.
+not_in_nav: |
+  /development/developer-experience.md
+  /development/http-client.md
+  /development/invoice-hash-evidence.md
 
 exclude_docs: |
   /sdk/

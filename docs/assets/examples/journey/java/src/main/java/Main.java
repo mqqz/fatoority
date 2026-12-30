@@ -5,10 +5,9 @@ import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
-import java.time.Instant;
-import java.time.temporal.ChronoUnit;
+import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.UUID;
-import java.util.function.Function;
 
 public class Main {
     static final Environment ENVIRONMENT = Environment.NonProduction; // Integration Sandbox only.
@@ -33,15 +32,13 @@ public class Main {
         return data.get(name).getAsString();
     }
 
-    static JsonArray messages(BigInteger count, Function<BigInteger, ValidationMessage> get) {
+    static JsonArray messages(List<ValidationMessageData> messages) {
         JsonArray result = new JsonArray();
-        for (int i = 0; i < count.intValue(); i++) {
-            try (ValidationMessage message = get.apply(BigInteger.valueOf(i))) {
-                JsonObject item = new JsonObject();
-                item.addProperty("code", message.getCode());
-                item.addProperty("message", message.getMessage());
-                result.add(item);
-            }
+        for (ValidationMessageData message : messages) {
+            JsonObject item = new JsonObject();
+            item.addProperty("code", message.getCode());
+            item.addProperty("message", message.getMessage());
+            result.add(item);
         }
         return result;
     }
@@ -53,9 +50,9 @@ public class Main {
             summary.addProperty("outcome", response.getOutcome().name());
             summary.addProperty("reporting_status", response.getReportingStatusRaw());
             summary.addProperty("validation_status", results.getStatusRaw());
-            summary.add("info", messages(results.getInfoLen(), results::infoMessage));
-            summary.add("warnings", messages(results.getWarningLen(), results::warningMessage));
-            summary.add("errors", messages(results.getErrorLen(), results::errorMessage));
+            summary.add("info", messages(results.getInfos()));
+            summary.add("warnings", messages(results.getWarnings()));
+            summary.add("errors", messages(results.getErrors()));
         }
         write(output.resolve("response.json"), GSON.toJson(summary) + "\n");
         System.out.println(GSON.toJson(summary));
@@ -63,7 +60,26 @@ public class Main {
         System.out.println("Sandbox reporting accepted. Keep any warnings in response.json.");
     }
 
-    static FinalizedInvoice buildInvoice(JsonObject data, String uuid) {
+    /** The place after the last invoice of this device. The input has null if there is none. */
+    static ChainPosition positionAfter(JsonElement last) {
+        if (last == null) throw new IllegalStateException("Missing input field: last_invoice");
+        if (last.isJsonNull()) return ChainPosition.first();
+        JsonObject invoice = last.getAsJsonObject();
+        return ChainPosition.after(new BigInteger(text(invoice, "counter")), text(invoice, "hash"));
+    }
+
+    /** Check the invoice strictly and keep its report, whether it passed or not. */
+    static void validate(SignedInvoice signed, ChainPosition position, Path file) throws java.io.IOException {
+        try (LocallyValidatedInvoice validated = signed.validateForIssuance(position);
+             IssuanceReport report = validated.report()) {
+            write(file, report.toJson());
+        } catch (IssuanceValidationException error) {
+            write(file, error.getReport().toJson());
+            throw error;
+        }
+    }
+
+    static FinalizedInvoice buildInvoice(JsonObject data, String uuid, ChainPosition position) {
         JsonObject seller = data.getAsJsonObject("seller");
         try (InvoiceBuilder builder = InvoiceBuilder.create(InvoiceTypeKind.Tax, InvoiceSubType.Simplified);
              Address address = Address.create("SA", text(seller, "city"), text(seller, "street"),
@@ -72,11 +88,9 @@ public class Main {
              PaymentMeans cash = PaymentMeans.create("10")) {
             builder.setId(text(data, "invoice_id"));
             builder.setUuid(uuid);
-            builder.setIssueDatetime(Instant.now().truncatedTo(ChronoUnit.SECONDS).toString());
+            builder.setIssueDatetime(OffsetDateTime.now());
             builder.setCurrency("SAR");
-            builder.setInvoiceCounter(new BigInteger(text(data, "invoice_counter")));
-            builder.setPreviousInvoiceHash(text(data, "previous_invoice_hash"));
-            builder.setVatCategory(VatCategory.Standard);
+            builder.setChainPosition(position);
             builder.setSeller(text(seller, "name"), address, text(seller, "vat_id"), text(seller, "crn"), "CRN");
             builder.addPaymentMeans(cash);
             builder.addLineItem("دفتر", new BigDecimal("2"), "PCE", new BigDecimal("50"),
@@ -86,7 +100,8 @@ public class Main {
     }
 
     static void run(String inputPath, boolean submit) throws Exception {
-        // Read credentials before creating an invoice; never write them into artifacts.
+        // Read credentials before creating an invoice; never
+        // write them into artifacts.
         String certificate = read(required("ZATCA_CERT_PATH"));
         String key = read(required("ZATCA_KEY_PATH"));
         String token = submit ? required("ZATCA_TOKEN") : null;
@@ -102,8 +117,10 @@ public class Main {
         state.addProperty("stage", "create");
         state.addProperty("submitted", false);
         write(output.resolve("state.json"), GSON.toJson(state) + "\n");
-        try (FinalizedInvoice invoice = buildInvoice(data, uuid);
+        try (ChainPosition position = positionAfter(data.get("last_invoice"));
+             FinalizedInvoice invoice = buildInvoice(data, uuid, position);
              InvoiceSigner signer = InvoiceSigner.fromPem(certificate, key)) {
+            state.addProperty("invoice_counter", position.getInvoiceCounter().toString());
             write(output.resolve("invoice.xml"), invoice.getXml());
             System.out.println("Created: SAR 100 net + SAR 15 VAT = SAR 115 payable");
             state.addProperty("stage", "sign");
@@ -111,15 +128,7 @@ public class Main {
                 write(output.resolve("signed.xml"), signed.getXml());
                 state.addProperty("invoice_hash", signed.getInvoiceHash());
                 state.addProperty("stage", "validate");
-                JsonObject options = new JsonObject();
-                options.add("previous_invoice_hash", data.get("previous_invoice_hash"));
-                try (ZatcaValidationReport report = Xml.validateZatca(signed.getXml(), options.toString())) {
-                    write(output.resolve("validation.json"), report.toJson());
-                    if (!report.isValid()) {
-                        throw new IllegalStateException(
-                            "Local validation failed; inspect validation.json. Nothing was submitted.");
-                    }
-                }
+                validate(signed, position, output.resolve("validation.json"));
                 System.out.println("Local validation passed; inspect validation.json for warnings");
                 if (!submit) {
                     state.addProperty("stage", "local_only");
@@ -134,7 +143,7 @@ public class Main {
                      ZatcaClient client = ZatcaClient.create(config);
                      ProductionCsid credentials = ProductionCsid.create(ENVIRONMENT, null, token, secret);
                      ValidationResponse response = client.reportSimplifiedInvoice(
-                         signed, credentials, ClearanceMode.Disabled, "en")) {
+                         signed, credentials, "en")) {
                     handleResponse(response, output);
                 }
                 state.addProperty("stage", "accepted");

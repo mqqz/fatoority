@@ -4,12 +4,26 @@
 use super::{FailureKind, xml::is_xml_space};
 use num_bigint::BigInt;
 use num_traits::{Signed, Zero};
-use std::cmp::Ordering;
+use std::{borrow::Cow, cmp::Ordering, sync::LazyLock};
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// `coefficient` / 10^`scale`. The same value can have several scales.
+#[derive(Debug, Clone)]
 pub(super) struct ExactDecimal {
     coefficient: BigInt,
     scale: u32,
+}
+
+/// 10^`exponent`, from a table for each exponent that two values within the limit can need.
+fn power_of_ten(exponent: u32) -> Cow<'static, BigInt> {
+    static POWERS: LazyLock<Vec<BigInt>> = LazyLock::new(|| {
+        std::iter::successors(Some(BigInt::from(1u8)), |power| Some(power * 10u8))
+            .take(1024)
+            .collect()
+    });
+    match POWERS.get(exponent as usize) {
+        Some(power) => Cow::Borrowed(power),
+        None => Cow::Owned(BigInt::from(10u8).pow(exponent)),
+    }
 }
 
 impl ExactDecimal {
@@ -51,6 +65,9 @@ impl ExactDecimal {
         } else {
             (fraction | (1u64 << 52), exponent - 1023 - 52)
         };
+        // Without this, most of the digits below would be zeros at the end.
+        let zeros = mantissa.trailing_zeros();
+        let (mantissa, exponent) = (mantissa >> zeros, exponent + zeros as i32);
         let mut coefficient = BigInt::from(mantissa);
         let scale = if exponent < 0 {
             coefficient *= BigInt::from(5u8).pow((-exponent) as u32);
@@ -62,67 +79,93 @@ impl ExactDecimal {
         if value.is_sign_negative() {
             coefficient = -coefficient;
         }
-        Self::normalized(coefficient, scale).bounded(digits)
+        Self { coefficient, scale }.bounded(digits)
     }
 
     pub fn parse(input: &str, digits: usize) -> Result<Self, FailureKind> {
         let value = input.trim_matches(is_xml_space);
         let unsigned = value.strip_prefix(['+', '-']).unwrap_or(value);
-        if !crate::invoice::validation::decimal_lexical::unsigned(unsigned) {
+        if !is_unsigned_decimal(unsigned) {
             return Err(FailureKind::InvalidDecimal);
         }
         let count = unsigned.bytes().filter(u8::is_ascii_digit).count();
         if count > digits {
             return Err(FailureKind::Limit("decimal digits"));
         }
-        let scale = unsigned.split_once('.').map_or(0, |(_, f)| f.len());
+        if !unsigned.bytes().any(|byte| matches!(byte, b'1'..=b'9')) {
+            return Ok(Self::zero());
+        }
+        // Zeros at the end of the fraction do not count for the scale.
+        let value = match value.split_once('.') {
+            Some((_, fraction)) => {
+                let zeros = fraction.len() - fraction.trim_end_matches('0').len();
+                &value[..value.len() - zeros]
+            }
+            None => value,
+        };
+        let scale = value.split_once('.').map_or(0, |(_, f)| f.len());
         let scale = u32::try_from(scale).map_err(|_| FailureKind::Limit("decimal digits"))?;
         let coefficient = BigInt::parse_bytes(value.replace('.', "").as_bytes(), 10)
             .ok_or(FailureKind::InvalidDecimal)?;
-        Ok(Self::normalized(coefficient, scale))
+        Ok(Self { coefficient, scale })
     }
 
-    fn normalized(mut coefficient: BigInt, mut scale: u32) -> Self {
-        if coefficient.is_zero() {
+    /// The value without zeros at the end of the fraction.
+    fn normalized(self) -> Self {
+        if self.coefficient.is_zero() {
             return Self::zero();
         }
-        while scale > 0 && (&coefficient % 10u8).is_zero() {
-            coefficient /= 10u8;
-            scale -= 1;
+        let text = self.coefficient.to_str_radix(10);
+        let zeros = text.len() - text.trim_end_matches('0').len();
+        let zeros = (zeros as u32).min(self.scale);
+        Self {
+            coefficient: self.coefficient / &*power_of_ten(zeros),
+            scale: self.scale - zeros,
         }
-        Self { coefficient, scale }
+    }
+
+    fn is_within(&self, digits: usize) -> bool {
+        let Ok(digits) = u32::try_from(digits) else {
+            return true;
+        };
+        self.scale <= digits && self.coefficient.magnitude() < power_of_ten(digits).magnitude()
     }
 
     fn bounded(self, digits: usize) -> Result<Self, FailureKind> {
-        if self
-            .coefficient
-            .to_str_radix(10)
-            .trim_start_matches('-')
-            .len()
-            .max(self.scale as usize)
-            > digits
-        {
-            return Err(FailureKind::Limit("decimal digits"));
+        if self.is_within(digits) {
+            return Ok(self);
         }
-        Ok(self)
+        let value = self.normalized();
+        if value.is_within(digits) {
+            Ok(value)
+        } else {
+            Err(FailureKind::Limit("decimal digits"))
+        }
     }
 
     fn aligned_coefficients(&self, other: &Self) -> (BigInt, BigInt, u32) {
         let scale = self.scale.max(other.scale);
-        let ten = BigInt::from(10);
-        let a = &self.coefficient * ten.pow(scale - self.scale);
-        let b = &other.coefficient * ten.pow(scale - other.scale);
+        let a = &self.coefficient * &*power_of_ten(scale - self.scale);
+        let b = &other.coefficient * &*power_of_ten(scale - other.scale);
         (a, b, scale)
     }
 
     pub fn add(&self, other: &Self, digits: usize) -> Result<Self, FailureKind> {
         let (a, b, scale) = self.aligned_coefficients(other);
-        Self::normalized(a + b, scale).bounded(digits)
+        Self {
+            coefficient: a + b,
+            scale,
+        }
+        .bounded(digits)
     }
 
     pub fn subtract(&self, other: &Self, digits: usize) -> Result<Self, FailureKind> {
         let (a, b, scale) = self.aligned_coefficients(other);
-        Self::normalized(a - b, scale).bounded(digits)
+        Self {
+            coefficient: a - b,
+            scale,
+        }
+        .bounded(digits)
     }
 
     pub fn multiply(&self, other: &Self, digits: usize) -> Result<Self, FailureKind> {
@@ -133,7 +176,11 @@ impl ExactDecimal {
             .scale
             .checked_add(other.scale)
             .ok_or(FailureKind::Limit("decimal digits"))?;
-        Self::normalized(&self.coefficient * &other.coefficient, scale).bounded(digits)
+        Self {
+            coefficient: &self.coefficient * &other.coefficient,
+            scale,
+        }
+        .bounded(digits)
     }
 
     /// Decimal division used by the pinned SDK's line-net calculation.
@@ -157,13 +204,13 @@ impl ExactDecimal {
         let exponent = other.scale as i64 + scale as i64 - self.scale as i64;
         let (numerator, denominator) = if exponent >= 0 {
             (
-                &self.coefficient * BigInt::from(10u8).pow(exponent as u32),
+                &self.coefficient * &*power_of_ten(exponent as u32),
                 other.coefficient.clone(),
             )
         } else {
             (
                 self.coefficient.clone(),
-                &other.coefficient * BigInt::from(10u8).pow((-exponent) as u32),
+                &other.coefficient * &*power_of_ten((-exponent) as u32),
             )
         };
         let mut quotient = &numerator / &denominator;
@@ -175,7 +222,11 @@ impl ExactDecimal {
                 -1
             };
         }
-        Self::normalized(quotient, scale).bounded(digits)
+        Self {
+            coefficient: quotient,
+            scale,
+        }
+        .bounded(digits)
     }
 
     #[cfg(test)]
@@ -190,12 +241,15 @@ impl ExactDecimal {
         if self.scale == 0 {
             return self.clone();
         }
-        let divisor = BigInt::from(10).pow(self.scale);
-        let mut quotient = &self.coefficient / &divisor;
+        let divisor = &*power_of_ten(self.scale);
+        let mut quotient = &self.coefficient / divisor;
         if self.coefficient.is_negative() && !(&self.coefficient % divisor).is_zero() {
             quotient -= 1;
         }
-        Self::normalized(quotient, 0)
+        Self {
+            coefficient: quotient,
+            scale: 0,
+        }
     }
 
     /// Divide exactly by 10^places, retaining all fractional digits.
@@ -207,7 +261,11 @@ impl ExactDecimal {
             .scale
             .checked_add(places)
             .ok_or(FailureKind::Limit("decimal digits"))?;
-        Self::normalized(self.coefficient.clone(), scale).bounded(digits)
+        Self {
+            coefficient: self.coefficient.clone(),
+            scale,
+        }
+        .bounded(digits)
     }
 
     /// Equivalent to round(value * 10^places) div 10^places for decimals.
@@ -215,16 +273,19 @@ impl ExactDecimal {
         if self.scale <= places {
             return self.clone();
         }
-        let divisor = BigInt::from(10).pow(self.scale - places);
-        let mut quotient = &self.coefficient / &divisor;
-        let remainder = &self.coefficient % &divisor;
-        let twice = remainder.abs() * 2u8;
+        let divisor = &*power_of_ten(self.scale - places);
+        let mut quotient = &self.coefficient / divisor;
+        let remainder = &self.coefficient % divisor;
+        let twice = &(remainder.abs() * 2u8);
         if (remainder.is_positive() && twice >= divisor)
             || (remainder.is_negative() && twice > divisor)
         {
             quotient += remainder.signum();
         }
-        Self::normalized(quotient, places)
+        Self {
+            coefficient: quotient,
+            scale: places,
+        }
     }
 
     /// XPath fn:round-half-to-even, distinct from fn:round's midpoint rule.
@@ -232,16 +293,27 @@ impl ExactDecimal {
         if self.scale <= places {
             return self.clone();
         }
-        let divisor = BigInt::from(10).pow(self.scale - places);
-        let mut quotient = &self.coefficient / &divisor;
-        let remainder = &self.coefficient % &divisor;
-        let twice = remainder.abs() * 2u8;
+        let divisor = &*power_of_ten(self.scale - places);
+        let mut quotient = &self.coefficient / divisor;
+        let remainder = &self.coefficient % divisor;
+        let twice = &(remainder.abs() * 2u8);
         if twice > divisor || (twice == divisor && !(&quotient % 2u8).is_zero()) {
             quotient += remainder.signum();
         }
-        Self::normalized(quotient, places)
+        Self {
+            coefficient: quotient,
+            scale: places,
+        }
     }
 }
+
+impl PartialEq for ExactDecimal {
+    fn eq(&self, other: &Self) -> bool {
+        self.cmp(other).is_eq()
+    }
+}
+
+impl Eq for ExactDecimal {}
 
 impl Ord for ExactDecimal {
     fn cmp(&self, other: &Self) -> Ordering {
@@ -259,6 +331,22 @@ impl PartialOrd for ExactDecimal {
     }
 }
 
+/// The `xs:decimal` lexical form without a sign.
+fn is_unsigned_decimal(value: &str) -> bool {
+    let mut point = false;
+    let mut digit = false;
+    for byte in value.bytes() {
+        if byte.is_ascii_digit() {
+            digit = true;
+        } else if byte == b'.' && !point {
+            point = true;
+        } else {
+            return false;
+        }
+    }
+    digit
+}
+
 /// Explicit xs:double conversion; never used implicitly for decimal predicates.
 pub(super) fn parse_double(input: &str) -> Result<f64, FailureKind> {
     let value = input.trim_matches(is_xml_space);
@@ -272,7 +360,7 @@ pub(super) fn parse_double(input: &str) -> Result<f64, FailureKind> {
     let (mantissa, exponent) = unsigned.find(['e', 'E']).map_or((unsigned, None), |i| {
         (&unsigned[..i], Some(&unsigned[i + 1..]))
     });
-    if !crate::invoice::validation::decimal_lexical::unsigned(mantissa)
+    if !is_unsigned_decimal(mantissa)
         || exponent.is_some_and(|exponent| {
             let exponent = exponent.strip_prefix(['+', '-']).unwrap_or(exponent);
             exponent.is_empty() || !exponent.bytes().all(|b| b.is_ascii_digit())

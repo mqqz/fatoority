@@ -30,8 +30,7 @@ def test_full_billing_reference_and_language_less_note(kind):
     b = InvoiceBuilder(InvoiceTypeKind(kind), InvoiceSubType.SIMPLIFIED,
                        original_invoice=reference, original_invoice_reason="تصحيح &",
                        id="note", uuid="note-uuid", issue_datetime="2024-01-01T12:30:00Z",
-                       currency="SAR", previous_invoice_hash="hash", invoice_counter=1,
-                       vat_category=VatCategory.STANDARD)
+                       currency="SAR", previous_invoice_hash="hash", invoice_counter=1)
     (b.add_payment_means(PaymentMeans("10"))
       .set_seller("Acme", country_code="SA", city="Riyadh", street="King Fahd",
                   building_number="1234", postal_code="12222", vat_id="399999999900003")

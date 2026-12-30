@@ -2,77 +2,90 @@
 import com.fatoora.*
 import java.io.File
 import java.math.BigDecimal
-import java.math.BigInteger
-import java.time.Instant
-import java.time.temporal.ChronoUnit
+import java.time.OffsetDateTime
 import java.util.UUID
 import kotlin.system.exitProcess
 
-// Hash of the previous invoice from this device. A device's first invoice uses
-// this fixed value; afterwards, store each invoice hash and pass it to the next.
-const val PREVIOUS_HASH =
-    "NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ=="
-
 // 1. Build the invoice. Totals and VAT are calculated for you.
-fun buildInvoice(): FinalizedInvoice =
-    InvoiceBuilder.create(InvoiceTypeKind.Tax, InvoiceSubType.Simplified).use { builder ->
+fun buildInvoice(position: ChainPosition): FinalizedInvoice =
+    InvoiceBuilder.create(
+        InvoiceTypeKind.Tax, InvoiceSubType.Simplified,
+    ).use { builder ->
         builder.setId("INV-1001")
         builder.setUuid(UUID.randomUUID().toString())
-        builder.setIssueDatetime(Instant.now().truncatedTo(ChronoUnit.SECONDS).toString())
+        builder.setIssueDatetime(OffsetDateTime.now())
         builder.setCurrency("SAR")
-        builder.setInvoiceCounter(BigInteger.ONE)
-        builder.setPreviousInvoiceHash(PREVIOUS_HASH)
-        builder.setVatCategory(VatCategory.Standard)
-        Address.create("SA", "Riyadh", "King Fahd Road", "1234", "12222",
-            additionalNumber = "5678", district = "Olaya").use { address ->
-            builder.setSeller("Example Store", address, "399999999900003", "7003339333", "CRN")
+        builder.setChainPosition(position)
+        Address.create(
+            "SA", "Riyadh", "King Fahd Road", "1234", "12222",
+            additionalNumber = "5678", district = "Olaya",
+        ).use { address ->
+            builder.setSeller(
+                "Example Store", address,
+                "399999999900003", "7003339333", "CRN",
+            )
         }
-        PaymentMeans.create("10").use { builder.addPaymentMeans(it) } // 10 = cash
-        builder.addLineItem("Notebook", BigDecimal("2"), "PCE", BigDecimal("50"), BigDecimal("15"),
-            VatCategory.Standard)
+        // 10 = cash
+        PaymentMeans.create("10").use { builder.addPaymentMeans(it) }
+        builder.addLineItem(
+            "Notebook", BigDecimal("2"), "PCE",
+            BigDecimal("50"), BigDecimal("15"), VatCategory.Standard,
+        )
         builder.build()
     }
 
-// 3. Validate locally: UBL schema, ZATCA business rules, signature, QR and hash chain.
-fun isValid(signedXml: String): Boolean =
-    Xml.validateZatca(signedXml, """{"previous_invoice_hash":"$PREVIOUS_HASH"}""").use { report ->
-        var stageIndex = BigInteger.ZERO
-        while (stageIndex < report.stagesLen) {
-            report.stage(stageIndex).use { stage ->
-                var index = BigInteger.ZERO
-                while (index < stage.findingsLen) {
-                    stage.finding(index).use { println("${it.severity}: ${it.code} ${it.message}") }
-                    index++
-                }
-            }
-            stageIndex++
+// 3. Validate locally: UBL schema, ZATCA business rules, signature, QR,
+// hash chain and certificate. It throws if a check fails, and returns the
+// XML to store and send.
+fun validate(signed: SignedInvoice, position: ChainPosition): String =
+    signed.validateForIssuance(position).use { validated ->
+        for (warning in validated.warnings) {
+            println("Warning: ${warning.code} ${warning.message}")
         }
-        report.isValid
+        validated.invoice().use { it.xml }
     }
 
 fun main() {
+    // The place of this invoice in the chain of the device. After the first
+    // one, store the counter and hash of each invoice, and use
+    // ChainPosition.after(counter, hash).
+    val position = ChainPosition.first()
     try {
-        buildInvoice().use { invoice ->
+        buildInvoice(position).use { invoice ->
             invoice.totals().use {
-                println("Net: ${it.lineExtension} SAR, VAT: ${it.taxAmount} SAR, payable: ${it.payableAmount} SAR")
+                println(
+                    "Net: ${it.lineExtension} SAR, " +
+                        "VAT: ${it.taxAmount} SAR, " +
+                        "payable: ${it.payableAmount} SAR"
+                )
             }
-            // 2. Sign it. This adds the cryptographic stamp, the invoice hash and the QR code.
-            InvoiceSigner.fromPem(File("certificate.pem").readText(), File("private-key.pem").readText()).use { signer ->
+            // 2. Sign it. This adds the cryptographic stamp, the
+            // invoice hash and the QR code.
+            InvoiceSigner.fromPem(
+                File("certificate.pem").readText(),
+                File("private-key.pem").readText(),
+            ).use { signer ->
                 signer.sign(invoice).use { signed ->
                     println("Invoice hash: ${signed.invoiceHash}")
                     println("QR payload: ${signed.qrCode.take(32)}...")
-                    if (!isValid(signed.xml)) {
-                        System.err.println("Local ZATCA validation failed; nothing was saved")
-                        exitProcess(1)
-                    }
+                    val signedXml = validate(signed, position)
                     println("Local ZATCA validation: passed")
-                    File("signed.xml").writeText(signed.xml)
+                    File("signed.xml").writeText(signedXml)
                     println("Saved signed.xml")
                 }
             }
         }
+    } catch (error: IssuanceValidationException) {
+        for (finding in error.findings) {
+            System.err.println(
+                "${finding.severity}: ${finding.code} ${finding.message}"
+            )
+        }
+        System.err.println("Local ZATCA validation failed; nothing was saved")
+        exitProcess(1)
     } catch (error: FatooraException) {
-        System.err.println("${error.javaClass.simpleName} (code ${error.code}): ${error.message}")
+        val name = error.javaClass.simpleName
+        System.err.println("$name (code ${error.code}): ${error.message}")
         exitProcess(1)
     }
 }

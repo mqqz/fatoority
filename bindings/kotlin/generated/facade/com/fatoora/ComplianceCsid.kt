@@ -14,6 +14,21 @@ class ComplianceCsid internal constructor(internal val raw: com.fatoora.raw.Comp
         fun create(environment: Environment, requestId: String?, token: String, secret: String): ComplianceCsid = nativeCall(listOfNotNull()) {
             ComplianceCsid(unwrap(com.fatoora.raw.ComplianceCsid.new_(com.fatoora.raw.Environment.valueOf(environment.name), requestId?.let(::checkedText), checkedText(token), checkedText(secret))))
         }
+
+        /**
+         * Decode the response to a request for compliance credentials, for example one stored before a
+         * restart, with [ZatcaHttpResponse.create].
+         *
+         * The result is the same as from the client or the prepared request. [environment] is the one
+         * the request went to: the response does not say it. The body has the token and secret, so
+         * protect it like the credentials.
+         *
+         * @throws NetworkException if the body has the credentials and is not complete.
+         */
+        @JvmStatic
+        fun decodeResponse(environment: Environment, response: ZatcaHttpResponse): ComplianceCsid = nativeCall(listOfNotNull(response)) {
+            ComplianceCsid(unwrap(com.fatoora.raw.ComplianceCsid.decodeResponse(com.fatoora.raw.Environment.valueOf(environment.name), response.raw)))
+        }
     }
 
     val env: Environment
@@ -35,4 +50,11 @@ class ComplianceCsid internal constructor(internal val raw: com.fatoora.raw.Comp
         get() = nativeCall(listOfNotNull(this)) {
             unwrap(raw.secret())
         }
+
+    /**
+     * The certificate in the binary security token, to sign invoices with or to check its expiry.
+     */
+    fun certificate(): Certificate = nativeCall(listOfNotNull(this)) {
+        Certificate(unwrap(raw.certificate()))
+    }
 }

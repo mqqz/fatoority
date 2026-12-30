@@ -157,32 +157,29 @@ Local run complete. No reporting request sent. Use --submit with sandbox credent
 
 The invoice is in `runs/<uuid>/signed.xml`.
 
+If a check fails, for example because the VAT number is not the one in the certificate, the program
+stops and prints the code of each error. `runs/<uuid>/validation.json` has
+{{ "the details of the error, with every finding and the report" if slug == "c" else "the same report as for an invoice that passed, now with the `outcome` `rejected`" }}.
+
 ## 3. Get sandbox credentials
 
 Follow [get credentials](api.md#get-credentials) with the sandbox. You end up with:
 
 | You need | Where it comes from |
 | --- | --- |
-| `private-key.pem` | The key you created with your CSR |
-| `certificate.pem` | The certificate in the final answer from ZATCA |
-| Token | `binarySecurityToken` in the final answer |
-| Secret | `secret` in the final answer |
+| Token | `binarySecurityToken` in the final response |
+| Secret | `secret` in the final response |
 
 ZATCA's [Developer Portal manual](https://www.zatca.gov.sa/en/E-Invoicing/SystemsDevelopers/ComplianceEnablementToolbox/Documents/Developer%20Portal%20User%20Manual.pdf)
 (PDF) shows the portal's screens.
 
-The token is the certificate, encoded twice. To get `certificate.pem` from it:
-
-```sh
-{ echo '-----BEGIN CERTIFICATE-----'; echo "$ZATCA_TOKEN" | base64 -d | fold -w 64; echo; echo '-----END CERTIFICATE-----'; } > certificate.pem
-```
-
-Then change the seller to the one in your CSR,
-{{ "at the top of `main.c`, and run `make` again" if slug == "c" else "in `input.json`" }}.
+Keep the practice certificate and key. The sandbox does not issue a final certificate for your own
+key: everyone gets this sample, so only its key can sign. In simulation and production you
+[sign with the certificate in your credentials](api.md#use-the-certificate).
 
 ## 4. Send it to ZATCA
 
-Replace the two practice files with yours, and set the token and secret:
+Set the token and secret:
 
 === "Linux, macOS"
 
@@ -209,7 +206,7 @@ When ZATCA accepts the invoice, the last line is:
 Sandbox reporting accepted. Keep any warnings in response.json.
 ```
 
-ZATCA's full answer is in `response.json`, next to the invoice. For anything else,
+ZATCA's full response is in `response.json`, next to the invoice. For anything else,
 see [what each result means](api.md#read-the-result) and
 [common errors](troubleshooting.md).
 
@@ -220,19 +217,40 @@ see [what each result means](api.md#read-the-result) and
     Before the next run, change these at the top of `main.c`:
 
     - `INVOICE_ID`: a new number
-    - `INVOICE_COUNTER`: one higher
-    - `PREVIOUS_HASH`: the hash of the last invoice, from
-      `fatoora_signed_invoice_invoice_hash`
+    - `LAST_COUNTER`: the counter of the last invoice, `1` for the second run
+    - `LAST_HASH`: its hash, from `fatoora_signed_invoice_invoice_hash`
 
 === "Other languages"
 
     Before the next run, change `input.json`:
 
     - `invoice_id`: a new number
-    - `invoice_counter`: one higher
-    - `previous_invoice_hash`: `invoice_hash` from the last run's `state.json`
+    - `last_invoice`: the counter and hash of the last invoice, from `state.json` of the last run:
+
+        ```json
+        "last_invoice": { "counter": "1", "hash": "..." }
+        ```
 
 In a real application your database does this for you.
+
+## What the sandbox cannot show { #sandbox-limits }
+
+The sandbox checks the form of your requests but keeps no state about your devices or invoices, so
+some of your code never runs there. Test these parts in [simulation](go-live.md) before production.
+
+| | The sandbox | Expected in simulation and production | So you cannot test here |
+| --- | --- | --- | --- |
+| The same invoice twice | Accepts it again, as if it were new | Return HTTP 208 for a clearance and HTTP 409 for a report of a simplified invoice, for 24 hours | What your code does with a [duplicate](../reference/send-again.md), and sending an invoice again after a lost response |
+| The cleared invoice | Has the public sample certificate, and a signature that is not from its key | Has ZATCA's signature | [Checking the signature](../reference/cleared-invoices.md) of a cleared invoice. It always fails here. Matching it with your invoice works. |
+| The production certificate | The same sample for everyone, whatever key your CSR has | A certificate for the key of your CSR | Signing with your own key and the certificate from your credentials |
+| A renewal | Returns the final credentials at once | Returns HTTP 428 with compliance credentials. You run the compliance checks and then ask for the final ones. | The [steps of a renewal](../reference/credentials.md#renewal) |
+| An old invoice | A simplified invoice with an issue time 30 hours ago got no warning | Warn with `BR-KSA-98` after 24 hours | That your invoices arrive in time |
+
+The first column is what we saw in sandbox calls with synthetic data in December 2026. ZATCA can change
+the sandbox, and does not document these points. The second column is from ZATCA's documents and
+announcements, not from calls of our own. The announcement about duplicates only names production. The pages on
+[cleared invoices](/development/cleared-invoice-evidence/), [renewals](/development/renewal-evidence/)
+and [credentials](/development/binary-security-token-evidence/) have the sources.
 
 ## Next
 

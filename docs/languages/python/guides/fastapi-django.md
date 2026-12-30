@@ -5,10 +5,9 @@ description: Issue signed ZATCA Phase 2 invoices from a FastAPI endpoint or a Dj
 
 # FastAPI and Django
 
-Issue a signed invoice from a web request. In both frameworks:
-
-- create the `InvoiceSigner` **once**, when the application starts
-- lock the device while you issue an invoice, so two requests cannot get the same counter
+Issue a signed invoice from a web request. In both frameworks you create the `InvoiceSigner`
+once, when the application starts, and lock the device while you issue an invoice, so two
+requests cannot get the same counter.
 
 Start with [a project](../index.md#set-up-a-project) that has the two practice files in it.
 
@@ -35,47 +34,94 @@ curl -X POST localhost:8000/invoices -H 'content-type: application/json' \
   -d '{"invoice_id": "INV-1", "lines": [{"description": "Notebook", "quantity": "2", "unit_price": "50"}]}'
 ```
 
-The answer has the hash, the QR code, the total of 115 and the signed XML. Wrong data gets
+The response has the hash, the QR code, the total of 115 and the signed XML. Wrong data gets
 status 422 and a message that names the field.
 
 The endpoint is a plain `def`, because signing is CPU work. FastAPI runs it in a
 thread, so other requests are not held up. To call ZATCA from `async` code, use the
 [asynchronous client](../reference/package.md#asynchronous-client).
 
-This example keeps the counter in memory. Use a database, as below, before you rely on it.
+This example keeps the counter in memory, so a restart begins a second chain, and so does
+every extra worker process. Before you rely on it, keep the chain in a database, as in the
+Django example below.
 
 ## Django
 
-Keep the counter and the last hash on a model, and lock its row:
+This example is an app named `invoices`, with the chain in the database:
 
-```python
-from django.db import transaction
-from fatoora import validate_zatca
-
-from .models import Device, IssuedInvoice
-from .zatca import build_invoice, signer   # Your InvoiceBuilder code and InvoiceSigner.
-
-
-def issue_invoice(device_id, sale):
-    with transaction.atomic():
-        device = Device.objects.select_for_update().get(pk=device_id)
-        invoice = build_invoice(sale, counter=device.invoice_counter + 1,
-                                previous_hash=device.previous_invoice_hash)
-        signed = invoice.sign(signer)
-        report = validate_zatca(signed.xml, previous_invoice_hash=device.previous_invoice_hash)
-        if not report.is_valid:
-            raise ValueError([f"{f.code}: {f.message}" for f in report.errors])
-        device.invoice_counter += 1
-        device.previous_invoice_hash = signed.invoice_hash
-        device.save()
-        return IssuedInvoice.objects.create(
-            device=device, uuid=signed.uuid, invoice_hash=signed.invoice_hash,
-            qr_code=signed.qr_code, xml=signed.xml,
-        )
+```sh
+pip install django
+django-admin startproject shop .
+python manage.py startapp invoices
 ```
 
-Send the invoice to ZATCA later, from a Celery task or another queue, so a slow
-network does not slow down the sale.
+Add the app and the paths of the two files to `shop/settings.py`:
+
+```python
+import os
+
+INSTALLED_APPS += ["invoices"]
+ZATCA_CERT_PATH = os.environ.get("ZATCA_CERT_PATH", "certificate.pem")
+ZATCA_KEY_PATH = os.environ.get("ZATCA_KEY_PATH", "private-key.pem")
+```
+
+`invoices/models.py` has the devices and their invoices
+([download](/assets/examples/sdk/python/django/models.py)):
+
+```python
+--8<-- "docs/assets/examples/sdk/python/django/models.py"
+```
+
+`invoices/zatca.py` holds the signer and builds the invoice
+([download](/assets/examples/sdk/python/django/zatca.py)):
+
+```python
+--8<-- "docs/assets/examples/sdk/python/django/zatca.py"
+```
+
+`invoices/issuing.py` locks the device, and saves the invoice and the new end of the chain in
+one transaction ([download](/assets/examples/sdk/python/django/issuing.py)):
+
+```python
+--8<-- "docs/assets/examples/sdk/python/django/issuing.py"
+```
+
+Create the tables and open a shell:
+
+```sh
+python manage.py makemigrations invoices
+python manage.py migrate
+python manage.py shell
+```
+
+Then issue an invoice. This prints `1` and the hash:
+
+```python
+from invoices.issuing import issue_invoice
+from invoices.models import Device
+
+till = Device.objects.create(name="Till 1")
+line = {"description": "Notebook", "quantity": "2", "unit_price": "50"}
+issued = issue_invoice(till.pk, "INV-1", [line])
+print(issued.counter, issued.invoice_hash)
+```
+
+Call `issue_invoice` from your view in the same way. Wrong data raises a `FatooraError`, whose
+`code` and `message` you can return with status 422. Nothing is saved then, and the next invoice
+takes the same place in the chain.
+
+## Before production
+
+- Use a database that locks rows, such as PostgreSQL or MySQL. SQLite ignores
+  `select_for_update()`.
+- Load the certificate and private key from a secret store, such as AWS Secrets Manager or
+  HashiCorp Vault, or from files that your platform mounts. Keep them out of `settings.py`, your
+  repository and your container image. If the key must not reach the application at all,
+  [sign with an HSM or KMS](external-signing.md).
+- Send invoices to ZATCA from a Celery task or another queue, so a slow network does not slow
+  down the sale. Send the text in `xml` as it is.
+- Register each device with ZATCA by itself, with its own key. This example has one signer, so
+  it is for one device.
 
 ## Next
 

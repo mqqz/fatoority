@@ -80,6 +80,28 @@ public partial class Csr: IDisposable
 
     /// <exception cref="FatooraException"></exception>
     /// <returns>
+    /// A <c>Csr</c> allocated on Rust side.
+    /// </returns>
+    public static Csr FromPem(string pem)
+    {
+        unsafe
+        {
+            if (pem == null) throw new ArgumentNullException(nameof(pem));
+            byte[] pemBytes = Diplomat.Utf8.Clone(pem);
+            fixed (byte* pemPtr = pemBytes)
+            {
+                var result = Raw.Csr.FromPem(new DiplomatSliceU8 { Ptr = pemPtr, Len = (nuint)pemBytes.Length });
+                if (!result.IsOk)
+                {
+                    throw FatooraException.FromNative(new BindingError(result.Err));
+                }
+                return new Csr(result.Ok);
+            }
+        }
+    }
+
+    /// <exception cref="FatooraException"></exception>
+    /// <returns>
     /// A <c>Bytes</c> allocated on Rust side.
     /// </returns>
     public Bytes ToDer()
@@ -249,6 +271,55 @@ public partial class Csr: IDisposable
                     throw FatooraException.FromNative(new BindingError(result.Err));
                 }
                 return new BytesList(result.Ok);
+            }
+            finally
+            {
+                selfLease?.Release();
+            }
+        }
+    }
+
+    /// <exception cref="FatooraException"></exception>
+    /// <returns>
+    /// A <c>PublicKey</c> allocated on Rust side.
+    /// </returns>
+    public PublicKey PublicKey()
+    {
+        unsafe
+        {
+            BorrowLease<Raw.Csr>? selfLease = null;
+            try
+            {
+                selfLease = _diplomatHandle.Lease(BorrowKind.Shared);
+                var result = Raw.Csr.PublicKey(selfLease!.Ptr);
+                if (!result.IsOk)
+                {
+                    throw FatooraException.FromNative(new BindingError(result.Err));
+                }
+                return new PublicKey(result.Ok);
+            }
+            finally
+            {
+                selfLease?.Release();
+            }
+        }
+    }
+
+    /// <exception cref="FatooraException"></exception>
+    public void Verify()
+    {
+        unsafe
+        {
+            BorrowLease<Raw.Csr>? selfLease = null;
+            try
+            {
+                selfLease = _diplomatHandle.Lease(BorrowKind.Shared);
+                var result = Raw.Csr.Verify(selfLease!.Ptr);
+                if (!result.IsOk)
+                {
+                    throw FatooraException.FromNative(new BindingError(result.Err));
+                }
+                return;
             }
             finally
             {

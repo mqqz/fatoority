@@ -20,7 +20,11 @@ enum ValidationLayer {
   /// QR payload consistency.
   qr,
   /// Previous invoice hash comparison.
-  previousInvoiceHash;
+  previousInvoiceHash,
+  /// Invoice counter comparison, only before issuance.
+  invoiceCounter,
+  /// The signing certificate against the invoice, only before issuance.
+  certificate;
 
 }
 

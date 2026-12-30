@@ -6,12 +6,12 @@ description: Which fatoority versions get security updates, and how to report a 
 # Security Policy
 
 ## Supported Versions
-Security updates are provided for the latest `main` branch and the most recent published releases.
+The most recent published release and the `main` branch get security updates.
 
 ## Reporting a Vulnerability
 If you discover a security issue, please report it privately (i.e. don't open an issue).
 
-- Contact: open a GitHub Security Advisory or email the maintainer.
+- Contact: [open a private report on GitHub](https://github.com/mqqz/fatoority/security/advisories/new).
 - Include: a clear description, steps to reproduce, affected versions, and any potential impact.
 
 Please do not disclose the issue publicly until it has been addressed.

@@ -81,33 +81,21 @@ InvoiceBuilder prepayment() {
   final builder = newInvoice();
   addNotebooks(builder);
   // --8<-- [start:prepayment]
-  final advance = LineItemBuilder()
-    ..setItemName('Advance payment')
-    ..setInvoicedQuantity(Decimal.zero)
-    ..setInvoicedQuantityUnitCode('PCE')
-    ..setItemNetPrice(Decimal.zero)
-    ..setVatCategory(VatCategory.standard)
-    ..setVatRate(Decimal.fromInt(15))
-    ..addDocumentReference(
-      OriginalInvoiceRef(
-        'PRE-1001',
-        uuid: 'b2a43c49-3aab-4e3b-9d67-0da45a5e33cc',
-        issueDate: '2026-10-25',
-        issueTime: '09:00:00Z',
-        documentTypeCode: '386',
-      ),
-    )
-    ..addTaxSubtotal(
-      VatBreakdown(
-        category: VatCategory.standard,
-        rate: Decimal.fromInt(15),
-        taxableAmount: Decimal.fromInt(20),
-        taxAmount: Decimal.fromInt(3),
-      ),
-    );
-  builder
-    ..addItem(advance.build())
-    ..setPrepaidAmount(Decimal.fromInt(23));
+  final original = OriginalInvoiceRef(
+    'PRE-1001',
+    uuid: 'b2a43c49-3aab-4e3b-9d67-0da45a5e33cc',
+    issueDate: '2026-10-25',
+    issueTime: '09:00:00Z',
+  );
+  final paid = VatBreakdown(
+    category: VatCategory.standard,
+    rate: Decimal.fromInt(15),
+    taxableAmount: Decimal.fromInt(20),
+    taxAmount: Decimal.fromInt(3),
+  );
+  builder.addItem(
+    InvoiceLineItem.prepayment('Advance payment', original, paid),
+  );
   // --8<-- [end:prepayment]
   return builder;
 }
@@ -126,11 +114,11 @@ void setHeader(InvoiceBuilder builder) => builder
   ..setUuid('0a1f4f6e-6c0a-4b0f-9b53-6a3f0f6f2c11')
   ..setIssueDateTime(DateTime.utc(2026, 10, 26, 9, 30))
   ..setCurrency('SAR')
-  ..setInvoiceCounter(2)
-  ..setPreviousInvoiceHash(
-    'NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ==',
+  // INV-1001 from creation.dart came before this one. Use the
+  // counter and hash you stored.
+  ..setChainPosition(
+    ChainPosition.after(1, 'nLj2Twaqy+N9jwxfSZSpu6e/UpdJu+06nwp/rk9hY84='),
   )
-  ..setVatCategory(VatCategory.standard)
   ..setSeller(
     name: 'Example Store',
     vatId: '399999999900003',

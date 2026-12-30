@@ -5,6 +5,7 @@
 int main(void) {
     FatooraError *error = NULL;
     FatooraInvoiceBuilder *builder = NULL;
+    FatooraChainPosition *position = NULL;
     FatooraPaymentMeans *means = NULL;
     FatooraAddress *address = NULL;
     FatooraFinalizedInvoice *invoice = NULL;
@@ -23,11 +24,10 @@ int main(void) {
     CHECK(fatoora_invoice_builder_set_issue_datetime(builder,
         "2024-01-01T12:30:00Z", &error));
     CHECK(fatoora_invoice_builder_set_currency(builder, "SAR", &error));
-    CHECK(fatoora_invoice_builder_set_previous_invoice_hash(builder, "hash", &error));
-    CHECK(fatoora_invoice_builder_set_invoice_counter(builder, 1, &error));
+    CHECK(fatoora_chain_position_first(&position, &error));
+    CHECK(fatoora_invoice_builder_set_chain_position(builder, position, &error));
     CHECK(fatoora_payment_means_new("10", NULL, &means, &error));
     CHECK(fatoora_invoice_builder_add_payment_means(builder, means, &error));
-    CHECK(fatoora_invoice_builder_set_vat_category(builder, FATOORA_VAT_STANDARD, &error));
 
     FatooraAddressOptions address_options = {
         .country_code = "SA", .city = "Riyadh", .street = "King Fahd",
@@ -56,6 +56,7 @@ cleanup:
     fatoora_finalized_invoice_free(invoice);
     fatoora_address_free(address);
     fatoora_payment_means_free(means);
+    fatoora_chain_position_free(position);
     fatoora_invoice_builder_free(builder);
     fatoora_error_free(error);
     return exit_code;

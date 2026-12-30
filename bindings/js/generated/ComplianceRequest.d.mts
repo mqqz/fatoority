@@ -2,6 +2,8 @@
 import type { BindingError } from "./BindingError.mjs"
 import type { Bytes } from "./Bytes.mjs"
 import type { ComplianceCsid } from "./ComplianceCsid.mjs"
+import type { Environment } from "./Environment.mjs"
+import type { HttpResponse } from "./HttpResponse.mjs"
 import type { pointer, codepoint } from "./diplomat-runtime.mjs";
 
 
@@ -13,16 +15,33 @@ export class ComplianceRequest {
     /** @internal */
     get ffiValue(): pointer;
     /** @internal */
-    constructor();
+    private constructor();
 
 
     method(): string;
 
     url(): string;
 
+    /**
+     * For `ZatcaClient::ensure_endpoint`.
+     */
+    endpoint(): string;
+
     headersJson(): string;
 
     body(): Bytes;
 
+    /**
+     * The environment of this request. Store it with the response to decode that later
+     * with `ComplianceCsid`.
+     */
+    env(): Environment;
+
     decode(status: number, body: Array<number>): ComplianceCsid;
+
+    /**
+     * Decode a response from `ZatcaClient.send`. A body that is not complete is a network
+     * error, unless the status says enough.
+     */
+    decodeResponse(response: HttpResponse): ComplianceCsid;
 }

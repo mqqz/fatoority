@@ -1,6 +1,6 @@
 ---
 title: ZATCA Schemas and Licenses
-description: The UBL schema and ZATCA rules that come with fatoority, how the invoice hash is made, and the license terms.
+description: The UBL schema and ZATCA rules that come with fatoority, how large an amount can be, and the license terms.
 canonical: python
 ---
 
@@ -16,12 +16,8 @@ amounts or ZATCA's rules. See [validation](invoice-validation.md) for each check
 
 ## The invoice hash
 
-The hash is not the hash of the file. The signature, the QR code and a few other parts
-are left out first, and the rest is brought into a standard form (C14N 1.1). That is
-why two files that look different can have the same hash.
-
-Do not rely on that when you store an invoice. Keep signed XML exactly as it is, because
-reformatting it breaks the signature.
+[The invoice hash](invoice-hash.md) has a page of its own: how it is made, what changes it, and the fixed hash
+before the first invoice.
 
 ## Very large numbers
 

@@ -85,17 +85,28 @@ List<Adjustment> _lineAdjustments(
 
 FatooraException _exception(raw.BindingError error) {
   try {
-    Object? details;
+    Object? decoded;
     try {
-      details = jsonDecode(error.detailsJson());
+      decoded = jsonDecode(error.detailsJson());
     } on FormatException {
       // Details only add to the code and message.
     }
-    return FatooraException.fromCode(
-      error.code(),
-      error.message(),
-      details: details is Map<String, Object?> ? details : const {},
-    );
+    final details = decoded is Map<String, Object?>
+        ? decoded
+        : const <String, Object?>{};
+    final message = error.message();
+    if (error.issuanceReport() case final report?) {
+      return IssuanceValidationException._(
+        message,
+        findings: _list(
+          error.issuanceFindingsLen(),
+          (i) => ZatcaFinding._from(error.issuanceFinding(i)!),
+        ),
+        report: IssuanceReport._from(report),
+        details: details,
+      );
+    }
+    return FatooraException.fromCode(error.code(), message, details: details);
   } finally {
     error.dispose();
   }
@@ -154,12 +165,19 @@ Decimal? _optionalDecimal(String? value) =>
 int _unsigned(int value, int? max, String name) =>
     RangeError.checkValueInInterval(value, 0, max ?? 0x7FFFFFFFFFFFFFFF, name);
 
-/// `YYYY-MM-DDTHH:MM:SSZ`, dropping fractions of a second.
+/// The exact time in UTC. Rust drops the fraction of a second where XML has none.
 String _timestamp(DateTime value) {
   final utc = value.toUtc();
   RangeError.checkValueInInterval(utc.year, 0, 9999, 'year');
-  return '${utc.toIso8601String().substring(0, 19)}Z';
+  return utc.toIso8601String();
 }
+
+/// Riyadh time as `YYYY-MM-DDTHH:MM:SS`, dropping fractions of a second.
+String _riyadhTime(DateTime value) =>
+    _timestamp(value.toUtc().add(const Duration(hours: 3))).substring(0, 19);
+
+String? _optionalTimestamp(DateTime? value) =>
+    value == null ? null : _timestamp(value);
 
 const _flagBits = {
   InvoiceFlag.thirdParty: 1,
@@ -180,14 +198,14 @@ Set<InvoiceFlag> _flagsFromBits(int bits) => Set.unmodifiable({
 const _maxTimeoutMs = 0xFFFFFFFF;
 
 /// Whole milliseconds, rounded up, within the range every binding accepts.
-Duration? _checkedTimeout(Duration? timeout) {
+Duration? _checkedTimeout(Duration? timeout, [String name = 'timeout']) {
   if (timeout == null) return null;
   final ms = (timeout.inMicroseconds / Duration.microsecondsPerMillisecond)
       .ceil();
   if (timeout <= Duration.zero || ms > _maxTimeoutMs) {
     throw ArgumentError.value(
       timeout,
-      'timeout',
+      name,
       'must be positive and at most $_maxTimeoutMs milliseconds',
     );
   }

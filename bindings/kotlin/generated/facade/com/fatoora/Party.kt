@@ -10,6 +10,18 @@ class Party internal constructor(internal val raw: com.fatoora.raw.Party) : Nati
         attach { com.fatoora.raw.Party.lib.fatoora_Party_destroy(handle) }
     }
 
+    /**
+     * Identifiers other than the VAT number.
+     *
+     * The items are copies: they stay valid after [close], and have nothing to close.
+     */
+    val identifiers: List<OtherIdData>
+        get() = nativeCall(listOf(this)) {
+            identifiersCopy ?: plainList(raw.identifiersLen()) { OtherId(unwrap(raw.identifier(it))).use(::OtherIdData) }.also { identifiersCopy = it }
+        }
+    private var identifiersCopy: List<OtherIdData>? = null
+
+    @Deprecated("Use identifiers")
     val identifiersLen: java.math.BigInteger
         get() = nativeCall(listOfNotNull(this)) {
             java.math.BigInteger(raw.identifiersLen().toString())
@@ -20,6 +32,7 @@ class Party internal constructor(internal val raw: com.fatoora.raw.Party) : Nati
             unwrap(raw.name())
         }
 
+    @Deprecated("Use identifiers")
     fun identifier(index: java.math.BigInteger): OtherId = nativeCall(listOfNotNull(this)) {
         OtherId(unwrap(raw.identifier(checkedCounter(index))))
     }

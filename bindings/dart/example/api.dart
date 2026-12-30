@@ -7,21 +7,35 @@ import 'package:fatoority/fatoority.dart';
 Future<ProductionCsid> onboard(
   ZatcaClient client,
   Csr csr,
+  SigningKey key,
   String otp,
-  Iterable<SignedInvoice> complianceInvoices,
+  Iterable<FinalizedInvoice> samples,
 ) async {
   final compliance = await client.requestComplianceCsid(csr, otp);
-  for (final invoice in complianceInvoices) {
-    final response = await client.checkInvoiceCompliance(invoice, compliance);
+  final signer = InvoiceSigner(compliance.certificate(), key);
+  for (final sample in samples) {
+    final response = await client.checkInvoiceCompliance(
+      signer.sign(sample),
+      compliance,
+    );
     response.ensureAccepted();
   }
   return client.requestProductionCsid(compliance);
 }
 // --8<-- [end:onboard]
 
+// --8<-- [start:signer]
+/// Signs real invoices with the certificate in the final credentials.
+InvoiceSigner createSigner(ProductionCsid credentials, SigningKey key) {
+  final certificate = credentials.certificate();
+  print('Renew before ${certificate.notAfter}');
+  return InvoiceSigner(certificate, key);
+}
+// --8<-- [end:signer]
+
 // --8<-- [start:report]
 /// Returns whether the invoice is settled. If not, send the same signed XML
-/// again later. Never sign it again: ZATCA recognizes a repeat by its hash.
+/// again later. Never build it again: ZATCA would see a new invoice.
 Future<bool> reportInvoice(
   ZatcaClient client,
   SignedInvoice invoice,
@@ -35,7 +49,7 @@ Future<bool> reportInvoice(
     response.ensureAccepted();
     return true;
   } on FatooraException catch (error) {
-    if (!error.isTransient) rethrow;
+    if (!error.shouldResendToConfirm && !error.isTransient) rethrow;
     stderr.writeln(error.message);
     return false;
   }
@@ -44,22 +58,43 @@ Future<bool> reportInvoice(
 
 // --8<-- [start:clear]
 /// Returns the cleared XML, which is the invoice to give the buyer.
-Future<String> clearInvoice(
+///
+/// Null means that ZATCA accepted the invoice, but did not return it. Look
+/// for the cleared invoice in an earlier response. Do not give the buyer the
+/// XML you sent. Any other problem throws.
+Future<String?> clearInvoice(
   ZatcaClient client,
   SignedInvoice invoice,
   ProductionCsid credentials,
 ) async {
   final response = await client.clearStandardInvoice(invoice, credentials);
-  response.ensureAccepted();
-  final cleared = response.clearedInvoiceXml;
-  if (cleared == null) {
-    throw StateError(
-      'ZATCA returned no cleared invoice: use the one stored the first time',
-    );
+  final cleared = response.matchClearedInvoice(invoice);
+  try {
+    return cleared?.xml;
+  } finally {
+    cleared?.dispose();
   }
-  return cleared;
 }
 // --8<-- [end:clear]
+
+// --8<-- [start:clear-or-report]
+/// Clears a standard invoice, or reports the same one if ZATCA says that
+/// clearance is disabled.
+Future<ValidationResponse> clearOrReport(
+  ZatcaClient client,
+  SignedInvoice invoice,
+  ProductionCsid credentials,
+) async {
+  ValidationResponse response;
+  try {
+    response = await client.clearStandardInvoice(invoice, credentials);
+  } on ClearanceDisabledException {
+    response = await client.reportStandardInvoice(invoice, credentials);
+  }
+  response.ensureAccepted();
+  return response;
+}
+// --8<-- [end:clear-or-report]
 
 Future<void> main() async {
   final token = Platform.environment['ZATCA_TOKEN'];

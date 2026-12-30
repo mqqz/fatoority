@@ -13,7 +13,9 @@
 #include <cstdlib>
 #include "../diplomat_runtime.hpp"
 #include "BindingError.hpp"
+#include "Certificate.hpp"
 #include "Environment.hpp"
+#include "HttpResponse.hpp"
 
 
 namespace fatoora {
@@ -22,6 +24,9 @@ namespace capi {
 
     typedef struct fatoora_ComplianceCsid_new_result {union {fatoora::capi::ComplianceCsid* ok; fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_ComplianceCsid_new_result;
     fatoora_ComplianceCsid_new_result fatoora_ComplianceCsid_new(fatoora::capi::Environment environment, diplomat::capi::OptionStringView request_id, diplomat::capi::DiplomatStringView token, diplomat::capi::DiplomatStringView secret);
+
+    typedef struct fatoora_ComplianceCsid_decode_response_result {union {fatoora::capi::ComplianceCsid* ok; fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_ComplianceCsid_decode_response_result;
+    fatoora_ComplianceCsid_decode_response_result fatoora_ComplianceCsid_decode_response(fatoora::capi::Environment environment, const fatoora::capi::HttpResponse* response);
 
     typedef struct fatoora_ComplianceCsid_env_result {union {fatoora::capi::Environment ok; fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_ComplianceCsid_env_result;
     fatoora_ComplianceCsid_env_result fatoora_ComplianceCsid_env(const fatoora::capi::ComplianceCsid* self);
@@ -35,6 +40,9 @@ namespace capi {
     typedef struct fatoora_ComplianceCsid_secret_result {union { fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_ComplianceCsid_secret_result;
     fatoora_ComplianceCsid_secret_result fatoora_ComplianceCsid_secret(const fatoora::capi::ComplianceCsid* self, diplomat::capi::DiplomatWrite* write);
 
+    typedef struct fatoora_ComplianceCsid_certificate_result {union {fatoora::capi::Certificate* ok; fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_ComplianceCsid_certificate_result;
+    fatoora_ComplianceCsid_certificate_result fatoora_ComplianceCsid_certificate(const fatoora::capi::ComplianceCsid* self);
+
     void fatoora_ComplianceCsid_destroy(ComplianceCsid* self);
 
     } // extern "C"
@@ -46,6 +54,12 @@ inline diplomat::result<std::unique_ptr<fatoora::ComplianceCsid>, std::unique_pt
         request_id.has_value() ? (diplomat::capi::OptionStringView{ { {request_id.value().data(), request_id.value().size()} }, true }) : (diplomat::capi::OptionStringView{ {}, false }),
         {token.data(), token.size()},
         {secret.data(), secret.size()});
+    return result.is_ok ? diplomat::result<std::unique_ptr<fatoora::ComplianceCsid>, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::unique_ptr<fatoora::ComplianceCsid>>(std::unique_ptr<fatoora::ComplianceCsid>(fatoora::ComplianceCsid::FromFFI(result.ok)))) : diplomat::result<std::unique_ptr<fatoora::ComplianceCsid>, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
+}
+
+inline diplomat::result<std::unique_ptr<fatoora::ComplianceCsid>, std::unique_ptr<fatoora::BindingError>> fatoora::ComplianceCsid::decode_response(fatoora::Environment environment, const fatoora::HttpResponse& response) {
+    auto result = fatoora::capi::fatoora_ComplianceCsid_decode_response(environment.AsFFI(),
+        response.AsFFI());
     return result.is_ok ? diplomat::result<std::unique_ptr<fatoora::ComplianceCsid>, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::unique_ptr<fatoora::ComplianceCsid>>(std::unique_ptr<fatoora::ComplianceCsid>(fatoora::ComplianceCsid::FromFFI(result.ok)))) : diplomat::result<std::unique_ptr<fatoora::ComplianceCsid>, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
 }
 
@@ -97,6 +111,11 @@ inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> 
     auto result = fatoora::capi::fatoora_ComplianceCsid_secret(this->AsFFI(),
         &write);
     return result.is_ok ? diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::monostate>()) : diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
+}
+
+inline diplomat::result<std::unique_ptr<fatoora::Certificate>, std::unique_ptr<fatoora::BindingError>> fatoora::ComplianceCsid::certificate() const {
+    auto result = fatoora::capi::fatoora_ComplianceCsid_certificate(this->AsFFI());
+    return result.is_ok ? diplomat::result<std::unique_ptr<fatoora::Certificate>, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::unique_ptr<fatoora::Certificate>>(std::unique_ptr<fatoora::Certificate>(fatoora::Certificate::FromFFI(result.ok)))) : diplomat::result<std::unique_ptr<fatoora::Certificate>, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
 }
 
 inline const fatoora::capi::ComplianceCsid* fatoora::ComplianceCsid::AsFFI() const {

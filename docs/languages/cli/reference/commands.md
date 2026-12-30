@@ -57,7 +57,7 @@ fatoora csr --csr-config csr.properties --generated-csr csr.pem --private-key ke
 | --- | --- |
 | `--csr-config <file>` | The [properties file](../guides/csr.md#describe-your-own-device). Required. |
 | `--generated-csr <file>` | Where to save the CSR. Without it, the CSR is printed. |
-| `--private-key <file>` | Where to save the new private key. Without it, the key is printed. |
+| `--private-key <file>` | Where to save the new private key. Without it, the key is printed. Only you can read the file, except on Windows, where it has the permissions of its folder. |
 | `--pem` | Write PEM text. Without it, the output is base64 DER. |
 | `--env` | `non-production` (default), `simulation` or `production`. |
 | `--public-key <file>` | The public key in your HSM or KMS, instead of a new key. |
@@ -86,8 +86,26 @@ Shows who a certificate belongs to, when it expires, its VAT number and the invo
 fatoora cert-info --cert certificate.pem
 ```
 
-Add `--format json` for JSON, and `--cert-format der` for a binary certificate. It
-does not check whether ZATCA trusts the certificate.
+It does not check whether ZATCA trusts the certificate. The certificate can also come from ZATCA's response to a
+[request for credentials](../guides/api.md#get-credentials). This saves it for `sign`:
+
+```sh
+fatoora cert-info --credentials credentials.json --format pem > certificate.pem
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--cert <file>` | The certificate. |
+| `--credentials <file>` | In place of `--cert`: ZATCA's JSON response, with the certificate in its `binarySecurityToken`. The response to a renewal works too, but with two tokens it is an error. |
+| `--cert-format` | `pem` (default) or `der`, for `--cert`. |
+| `--format` | `text` (default), `json`, or `pem` for the certificate itself. |
+
+If the response to a renewal has `"dispositionMessage": "NOT_COMPLIANT"`, its certificate belongs to temporary
+compliance credentials, and the command warns you. Only sign your sample invoices with it. To sign real ones, get the
+production credentials first.
+
+The command never prints the token or the secret, not in an error either. So its errors leave out paths and wrong
+values. Protect `credentials.json` like a password. The certificate is not secret.
 
 ## qr-read
 
@@ -110,7 +128,11 @@ Add `--fail-on-signed` to refuse signed invoices.
 
 ## generate-hash
 
-Prints the hash of an invoice, signed or not. The next invoice needs it.
+Prints the hash of an invoice, signed or not. The next invoice needs it as its previous hash.
+
+It is not a checksum of the file, so `sha256sum` gives a different value. Signing an invoice does not
+[change its hash](invoice-hash.md#the-invoice-hash). The command does not check the signature or
+the hash inside the invoice; `validate --profile zatca` does.
 
 ```sh
 fatoora generate-hash --invoice signed.xml
@@ -118,8 +140,9 @@ fatoora generate-hash --invoice signed.xml
 
 ## invoice-request
 
-Writes the JSON body that ZATCA's API expects. It does not send anything. See
-[report and clear invoices](../guides/api.md).
+Writes the JSON body that ZATCA's API expects: the invoice hash, the UUID and the exact signed XML in
+Base64. It is the same for reporting, clearance and the compliance check. The JSON has no credentials, but it does have
+the whole invoice. Nothing is sent. See [report and clear invoices](../guides/api.md).
 
 ```sh
 fatoora invoice-request --invoice signed.xml --api-request request.json

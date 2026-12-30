@@ -20,6 +20,18 @@ class InvoiceData internal constructor(internal val raw: com.fatoora.raw.Invoice
             unwrap(raw.issueDate())
         }
 
+    /**
+     * The means of payment, in order.
+     *
+     * The items are copies: they stay valid after [close], and have nothing to close.
+     */
+    val paymentMeans: List<PaymentMeansData>
+        get() = nativeCall(listOf(this)) {
+            paymentMeansCopy ?: plainList(raw.paymentMeansLen()) { PaymentMeans(unwrap(raw.paymentMeans(it))).use(::PaymentMeansData) }.also { paymentMeansCopy = it }
+        }
+    private var paymentMeansCopy: List<PaymentMeansData>? = null
+
+    @Deprecated("Use paymentMeans")
     val paymentMeansLen: java.math.BigInteger
         get() = nativeCall(listOfNotNull(this)) {
             java.math.BigInteger(raw.paymentMeansLen().toString())
@@ -60,6 +72,18 @@ class InvoiceData internal constructor(internal val raw: com.fatoora.raw.Invoice
             raw.taxCurrencyAmount()?.let(::decimalOf)
         }
 
+    /**
+     * Document-level discounts and charges.
+     *
+     * The items are copies: they stay valid after [close], and have nothing to close.
+     */
+    val adjustments: List<AllowanceChargeData>
+        get() = nativeCall(listOf(this)) {
+            adjustmentsCopy ?: plainList(raw.adjustmentsLen()) { AllowanceCharge(unwrap(raw.adjustment(it))).use(::AllowanceChargeData) }.also { adjustmentsCopy = it }
+        }
+    private var adjustmentsCopy: List<AllowanceChargeData>? = null
+
+    @Deprecated("Use adjustments")
     val adjustmentsLen: java.math.BigInteger
         get() = nativeCall(listOfNotNull(this)) {
             java.math.BigInteger(raw.adjustmentsLen().toString())
@@ -90,6 +114,12 @@ class InvoiceData internal constructor(internal val raw: com.fatoora.raw.Invoice
             unwrap(raw.currency())
         }
 
+    /**
+     * The issue time on the clock that the invoice states, as RFC 3339 text:
+     * `2026-03-01T00:30:00+03:00` for Riyadh time, or with a final `Z` for UTC. The builder
+     * takes this text, so a new invoice can state the same date and time. An imported time of
+     * 24:00:00 reads as 00:00:00 on the next day.
+     */
     val issueDatetime: String
         get() = nativeCall(listOfNotNull(this)) {
             unwrap(raw.issueDatetime())
@@ -115,6 +145,8 @@ class InvoiceData internal constructor(internal val raw: com.fatoora.raw.Invoice
             java.math.BigInteger(raw.invoiceCounter().toString())
         }
 
+    /** Deprecated: Read the VAT breakdown of the totals. This is only the category of the first line. */
+    @Deprecated("Read the VAT breakdown of the totals. This is only the category of the first line.")
     val vatCategory: VatCategory
         get() = nativeCall(listOfNotNull(this)) {
             VatCategory.valueOf(raw.vatCategory().name)
@@ -135,6 +167,18 @@ class InvoiceData internal constructor(internal val raw: com.fatoora.raw.Invoice
             InvoiceSubType.valueOf(raw.invoiceSubType().name)
         }
 
+    /**
+     * The invoice lines, in order.
+     *
+     * The items are copies: they stay valid after [close], and have nothing to close.
+     */
+    val lineItems: List<InvoiceLineItemData>
+        get() = nativeCall(listOf(this)) {
+            lineItemsCopy ?: plainList(raw.lineItemsLen()) { InvoiceLineItem(unwrap(raw.lineItem(it))).use(::InvoiceLineItemData) }.also { lineItemsCopy = it }
+        }
+    private var lineItemsCopy: List<InvoiceLineItemData>? = null
+
+    @Deprecated("Use lineItems")
     val lineItemsLen: java.math.BigInteger
         get() = nativeCall(listOfNotNull(this)) {
             java.math.BigInteger(raw.lineItemsLen().toString())
@@ -145,20 +189,46 @@ class InvoiceData internal constructor(internal val raw: com.fatoora.raw.Invoice
             raw.originalInvoiceReason()
         }
 
+    /**
+     * The invoice notes, in order.
+     *
+     * The items are copies: they stay valid after [close], and have nothing to close.
+     */
+    val notes: List<InvoiceNoteData>
+        get() = nativeCall(listOf(this)) {
+            notesCopy ?: plainList(raw.notesLen()) { InvoiceNote(unwrap(raw.noteAt(it))).use(::InvoiceNoteData) }.also { notesCopy = it }
+        }
+    private var notesCopy: List<InvoiceNoteData>? = null
+
+    @Deprecated("Use notes")
     val notesLen: java.math.BigInteger
         get() = nativeCall(listOfNotNull(this)) {
             java.math.BigInteger(raw.notesLen().toString())
         }
 
+    /**
+     * The earlier invoices this one refers to. A note starts with the invoice it corrects.
+     *
+     * The items are copies: they stay valid after [close], and have nothing to close.
+     */
+    val billingReferences: List<OriginalInvoiceRefData>
+        get() = nativeCall(listOf(this)) {
+            billingReferencesCopy ?: plainList(raw.billingReferencesLen()) { OriginalInvoiceRef(unwrap(raw.billingReference(it))).use(::OriginalInvoiceRefData) }.also { billingReferencesCopy = it }
+        }
+    private var billingReferencesCopy: List<OriginalInvoiceRefData>? = null
+
+    @Deprecated("Use billingReferences")
     val billingReferencesLen: java.math.BigInteger
         get() = nativeCall(listOfNotNull(this)) {
             java.math.BigInteger(raw.billingReferencesLen().toString())
         }
 
+    @Deprecated("Use paymentMeans")
     fun paymentMeans(index: java.math.BigInteger): PaymentMeans = nativeCall(listOfNotNull(this)) {
         PaymentMeans(unwrap(raw.paymentMeans(checkedCounter(index))))
     }
 
+    @Deprecated("Use adjustments")
     fun adjustment(index: java.math.BigInteger): AllowanceCharge = nativeCall(listOfNotNull(this)) {
         AllowanceCharge(unwrap(raw.adjustment(checkedCounter(index))))
     }
@@ -175,6 +245,7 @@ class InvoiceData internal constructor(internal val raw: com.fatoora.raw.Invoice
         unwrap(raw.note())?.let(::InvoiceNote)
     }
 
+    @Deprecated("Use lineItems")
     fun lineItem(index: java.math.BigInteger): InvoiceLineItem = nativeCall(listOfNotNull(this)) {
         InvoiceLineItem(unwrap(raw.lineItem(checkedCounter(index))))
     }
@@ -183,10 +254,12 @@ class InvoiceData internal constructor(internal val raw: com.fatoora.raw.Invoice
         unwrap(raw.originalInvoiceRef())?.let(::OriginalInvoiceRef)
     }
 
+    @Deprecated("Use notes")
     fun noteAt(index: java.math.BigInteger): InvoiceNote = nativeCall(listOfNotNull(this)) {
         InvoiceNote(unwrap(raw.noteAt(checkedCounter(index))))
     }
 
+    @Deprecated("Use billingReferences")
     fun billingReference(index: java.math.BigInteger): OriginalInvoiceRef = nativeCall(listOfNotNull(this)) {
         OriginalInvoiceRef(unwrap(raw.billingReference(checkedCounter(index))))
     }

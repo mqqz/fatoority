@@ -56,6 +56,21 @@ final class ProductionCsid implements ffi.Finalizable {
     return ProductionCsid._fromFfi(result.union.ok, []);
   }
 
+  /// Decode the response to a first production credential request, for example one stored
+  /// before a restart. Decode a renewal with `RenewalOutcome` instead.
+  /// `environment` is the one the request went to: the response does not say it. An error
+  /// status is read from the status alone if the body is not complete. The body has the
+  /// token and secret, so protect it like the credentials.
+  ///
+  /// Throws [BindingError] on failure.
+  static ProductionCsid decodeResponse(Environment environment, HttpResponse response) {
+    final result = _fatoora_ProductionCsid_decode_response(environment.index, response._ffi);
+    if (!result.isOk) {
+      throw BindingError._fromFfi(result.union.err, []);
+    }
+    return ProductionCsid._fromFfi(result.union.ok, []);
+  }
+
   ///
   ///
   /// Throws [BindingError] on failure.
@@ -103,6 +118,17 @@ final class ProductionCsid implements ffi.Finalizable {
     return write.finalize();
   }
 
+  /// The certificate in the binary security token, to sign invoices with or to check its expiry.
+  ///
+  /// Throws [BindingError] on failure.
+  Certificate certificate() {
+    final result = _fatoora_ProductionCsid_certificate(_ffi);
+    if (!result.isOk) {
+      throw BindingError._fromFfi(result.union.err, []);
+    }
+    return Certificate._fromFfi(result.union.ok, []);
+  }
+
 }
 
 // ignore: experimental_member_use
@@ -116,6 +142,12 @@ external void _internal_fatoora_ProductionCsid_destroy(ffi.Pointer<ffi.Void> sel
 @ffi.Native<_ResultOpaqueOpaque Function(ffi.Int32, _ResultSliceUtf8Void, _SliceUtf8, _SliceUtf8)>(isLeaf: false, symbol: 'fatoora_ProductionCsid_new')
 // ignore: non_constant_identifier_names
 external _ResultOpaqueOpaque _fatoora_ProductionCsid_new(int environment, _ResultSliceUtf8Void requestId, _SliceUtf8 token, _SliceUtf8 secret);
+
+// ignore: experimental_member_use
+@meta.RecordUse()
+@ffi.Native<_ResultOpaqueOpaque Function(ffi.Int32, ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_ProductionCsid_decode_response')
+// ignore: non_constant_identifier_names
+external _ResultOpaqueOpaque _fatoora_ProductionCsid_decode_response(int environment, ffi.Pointer<ffi.Opaque> response);
 
 // ignore: experimental_member_use
 @meta.RecordUse()
@@ -140,5 +172,11 @@ external _ResultVoidOpaque _fatoora_ProductionCsid_binary_security_token(ffi.Poi
 @ffi.Native<_ResultVoidOpaque Function(ffi.Pointer<ffi.Opaque>, ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_ProductionCsid_secret')
 // ignore: non_constant_identifier_names
 external _ResultVoidOpaque _fatoora_ProductionCsid_secret(ffi.Pointer<ffi.Opaque> self, ffi.Pointer<ffi.Opaque> write);
+
+// ignore: experimental_member_use
+@meta.RecordUse()
+@ffi.Native<_ResultOpaqueOpaque Function(ffi.Pointer<ffi.Opaque>)>(isLeaf: false, symbol: 'fatoora_ProductionCsid_certificate')
+// ignore: non_constant_identifier_names
+external _ResultOpaqueOpaque _fatoora_ProductionCsid_certificate(ffi.Pointer<ffi.Opaque> self);
 
 // dart format on

@@ -19,7 +19,7 @@ SELLER = Party("Acme", ADDRESS, vat_id="399999999900003",
 
 def header(**kwargs) -> InvoiceBuilder:
     values = dict(id="INV-1", uuid="uuid-1", issue_datetime="2024-01-01T12:30:00Z", currency="SAR",
-                  previous_invoice_hash="hash", invoice_counter=1, vat_category=VatCategory.STANDARD)
+                  previous_invoice_hash="hash", invoice_counter=1)
     values.update(kwargs)
     return InvoiceBuilder(InvoiceTypeKind.TAX, InvoiceSubType.STANDARD, **values)
 
@@ -132,10 +132,41 @@ def test_party_setters():
         header().set_seller(Party("Acme", vat_id="399999999900003"))
 
 
+def _two_ids(name: str, role: str) -> Party:
+    address = ADDRESS if role == "seller" else None
+    vat_id = "399999999900003" if role == "seller" else None
+    return Party(name, address, vat_id=vat_id,
+                 identifiers=(Identifier(f"{name}1", "OTH"), Identifier(f"{name}2", "OTH")))
+
+
+def _party_ids(builder: InvoiceBuilder, role: str) -> list[str]:
+    invoice = builder.add_payment_means(PaymentMeans("10")).add_line_item(
+        "Item", 1, "PCE", 100, 15, VatCategory.STANDARD)
+    if role == "buyer":
+        invoice.set_seller(SELLER)
+    built = invoice.build()
+    restored = FinalizedInvoice.from_xml(built.xml)
+    assert getattr(restored, role) == getattr(built, role)
+    return [built.seller.name if role == "seller" else built.buyer.name,
+            *(i.value for i in getattr(built, role).identifiers)]
+
+
+@pytest.mark.parametrize("role", ["seller", "buyer"])
+def test_setting_a_party_replaces_it_with_its_identifiers(role):
+    a, b = _two_ids("A", role), _two_ids("B", role)
+    setter = f"set_{role}"
+    replaced = getattr(getattr(header(), setter)(a), setter)(b)
+    assert _party_ids(replaced, role) == ["B", "B1", "B2"]
+    twice = getattr(getattr(header(), setter)(a), setter)(a)
+    assert _party_ids(twice, role) == ["A", "A1", "A2"]
+    in_constructor = getattr(header(**{role: a}), setter)(b)
+    assert _party_ids(in_constructor, role) == ["B", "B1", "B2"]
+
+
 def test_document_adjustment_category_from_the_value():
     entry = Adjustment(10, category=VatCategory.EXEMPT, rate=0,
                        exemption=TaxExemption("VATEX-SA-29", "exempt"))
-    invoice = (header(vat_category=VatCategory.EXEMPT).set_seller(SELLER)
+    invoice = (header().set_seller(SELLER)
                .add_payment_means(PaymentMeans("10"))
                .add_line_item("Item", 1, "PCE", 100, 0, VatCategory.EXEMPT,
                               exemption=TaxExemption("VATEX-SA-29", "exempt"))
@@ -144,3 +175,26 @@ def test_document_adjustment_category_from_the_value():
     assert invoice.adjustments == [entry]
     with pytest.raises(TypeError, match="category and rate"):
         header().add_charge(Adjustment(1))
+
+
+def test_a_read_line_with_vat_in_a_category_without_vat_is_refused_when_it_is_added():
+    source = (header().set_seller(SELLER).set_buyer("Buyer", address=ADDRESS)
+              .add_payment_means(PaymentMeans("10"))
+              .add_line_item("Item", 1, "PCE", 100, 0, VatCategory.ZERO).build())
+    start = source.xml.index("<cac:InvoiceLine>")
+    line = source.xml[start:]
+    for name, before, after in (("TaxAmount", "0", "5"), ("RoundingAmount", "100", "105")):
+        old, new = (f'<cbc:{name} currencyID="SAR">{value}<' for value in (f"{before}.00", f"{after}.00"))
+        assert line.count(old) == 1
+        line = line.replace(old, new)
+    item = FinalizedInvoice.from_xml(source.xml[:start] + line).line_item(0)
+    assert (item.vat_amount, item.gross_amount) == (5, 105)
+
+    with pytest.raises(FatooraError) as error:
+        header().add_item(item)
+    assert "LineItemVatAmount: Mismatch, supplied 5, expected 0" in str(error.value)
+    assert error.value.details["issues"][0]["field"] == "line_item_vat_amount"
+    copy = (header().set_seller(SELLER).set_buyer("Buyer", address=ADDRESS)
+            .add_payment_means(PaymentMeans("10"))
+            .add_item(dataclasses.replace(item, vat_amount=None)).build())
+    assert copy.line_item(0).vat_amount == 0

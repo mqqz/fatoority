@@ -15,6 +15,21 @@ fn exact_string_contract() {
         Decimal::parse("1").unwrap()
     );
     assert_eq!(Decimal::parse("-0.00").unwrap().to_string(), "0");
+    // Zeros at the end of the fraction are not kept, so they take no space either.
+    for (text, value) in [
+        (
+            "79228162514264337593543950335.00",
+            "79228162514264337593543950335",
+        ),
+        (
+            "-7922816251426433759354395033.50",
+            "-7922816251426433759354395033.5",
+        ),
+        ("100.00", "100"),
+        ("+0.0000000000000000000000000000000", "0"),
+    ] {
+        assert_eq!(Decimal::parse(text).unwrap().to_string(), value);
+    }
     for invalid in [
         "",
         " 1",

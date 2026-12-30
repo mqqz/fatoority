@@ -21,6 +21,8 @@ class FinalizedInvoice internal constructor(internal val raw: com.fatoora.raw.Fi
         }
     }
 
+    /** The former name of [computeInvoiceHash]. */
+    @Deprecated("Renamed to computeInvoiceHash", ReplaceWith("computeInvoiceHash()"))
     val hash: String
         get() = nativeCall(listOfNotNull(this)) {
             unwrap(raw.hash())
@@ -40,9 +42,39 @@ class FinalizedInvoice internal constructor(internal val raw: com.fatoora.raw.Fi
     }
 
     /**
+     * Fail unless the invoice has the position's counter and previous hash.
+     *
+     * The error has an issue for each value that differs. Nothing else is checked.
+     */
+    fun ensureChainPosition(position: ChainPosition): Unit = nativeCall(listOfNotNull(this, position)) {
+        unwrap(raw.ensureChainPosition(position.raw))
+    }
+
+    /**
+     * The Base64 invoice hash of this invoice's XML, calculated on each call. Signing does
+     * not change it. For an invoice read from XML, this is the hash of the XML written
+     * again, which can differ from the hash of the source text.
+     */
+    fun computeInvoiceHash(): String = nativeCall(listOfNotNull(this)) {
+        unwrap(raw.computeInvoiceHash())
+    }
+
+    /**
      * Prepare the invoice for an external signer (HSM, KMS, ...). The invoice stays usable.
      */
     fun beginSigning(certificate: Certificate): PendingInvoiceSignature = nativeCall(listOfNotNull(this, certificate)) {
         PendingInvoiceSignature(unwrap(raw.beginSigning(certificate.raw)))
+    }
+
+    /**
+     * [beginSigning] at a time that you give instead of the time of the system clock, for an
+     * application that decides with another clock, such as its database, and for tests.
+     *
+     * @param signingTime The certificate must be valid then, and it is the signing time in the
+     *   invoice, which states it in UTC and whole seconds.
+     * @throws FatooraException if the certificate is not valid at [signingTime], and as [beginSigning].
+     */
+    fun beginSigningAt(certificate: Certificate, signingTime: java.time.OffsetDateTime): PendingInvoiceSignature = nativeCall(listOfNotNull(this, certificate)) {
+        PendingInvoiceSignature(unwrap(raw.beginSigningAt(certificate.raw, timeText(signingTime))))
     }
 }

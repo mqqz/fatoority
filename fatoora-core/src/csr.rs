@@ -33,6 +33,10 @@ use x509_cert::{
     spki::{AlgorithmIdentifier, SignatureAlgorithmIdentifier},
 };
 
+/// ecdsa-with-SHA256, the signature algorithm of a request.
+const ECDSA_WITH_SHA256: x509_cert::der::asn1::ObjectIdentifier =
+    x509_cert::der::asn1::ObjectIdentifier::new_unwrap("1.2.840.10045.4.3.2");
+
 /// Errors that can occur while generating or validating CSRs.
 #[derive(Debug, Error)]
 #[non_exhaustive]
@@ -117,10 +121,14 @@ pub enum CsrError {
         message: String,
     },
 
+    /// A saved certificate request could not be read from DER or PEM.
+    #[error("failed to read certificate request: {0}")]
+    Decode(#[source] crate::Diagnostic),
+
     #[error("failed DER encoding for {context}: {source}")]
-    /// DER/PEM encoding or decoding of a certificate request failed.
+    /// DER/PEM encoding of a certificate request failed.
     DerEncode {
-        /// What was being encoded or decoded.
+        /// What was being encoded.
         context: &'static str,
         /// Encoder diagnostic.
         #[source]
@@ -159,6 +167,7 @@ impl CsrError {
             Self::AddExtension { .. } => crate::ErrorKind::Crypto,
             Self::CsrBuild { .. } => crate::ErrorKind::Crypto,
             Self::DerEncode { .. } => crate::ErrorKind::Crypto,
+            Self::Decode(_) => crate::ErrorKind::InvalidInput,
             Self::KeyDecode { .. } => crate::ErrorKind::InvalidInput,
             Self::KeyEncode { .. } => crate::ErrorKind::Crypto,
             Self::Validation { .. } => crate::ErrorKind::Validation,
@@ -190,25 +199,24 @@ impl Criticality for TemplateNameExtension {
 }
 
 impl Environment {
-    const fn as_template_bytes(&self) -> &'static [u8] {
-        match self {
-            Environment::NonProduction => b"TSTZATCA-Code-Signing",
-            Environment::Simulation => b"PREZATCA-Code-Signing",
-            Environment::Production => b"ZATCA-Code-Signing",
-        }
-    }
-
-    fn to_extension(self) -> Result<TemplateNameExtension, CsrError> {
-        let bytes = self.as_template_bytes();
+    fn template_name_extension(self) -> TemplateNameExtension {
+        let name = match self {
+            Environment::NonProduction => "TSTZATCA-Code-Signing",
+            Environment::Simulation => "PREZATCA-Code-Signing",
+            Environment::Production => "ZATCA-Code-Signing",
+        };
         // The SDK encodes the template's inner value as ASN.1 UTF8String.
         // Extension itself supplies the surrounding OCTET STRING.
-        Ok(TemplateNameExtension(
-            String::from_utf8(bytes.to_vec()).expect("ASCII template name"),
-        ))
+        TemplateNameExtension(name.to_owned())
     }
 }
 
 /// Wrapper for CSR signing keys.
+///
+/// The key in this value is erased from memory when the value is dropped. What
+/// [`to_der`](Self::to_der) and [`to_pem`](Self::to_pem) return is not: it is an ordinary
+/// `Vec<u8>` or `String` with the private key, and erasing it, for example with the
+/// `zeroize` crate, is up to you.
 #[derive(Debug, Clone)]
 pub struct SigningKey {
     inner: K256SigningKey,
@@ -274,6 +282,25 @@ impl SigningKey {
         Ok(pem.to_string())
     }
 
+    /// The public key of this private key. It is not secret.
+    ///
+    /// Compare it with [`Csr::public_key`] or with
+    /// [`Certificate::public_key`](crate::certificate::Certificate::public_key) to see that a
+    /// key that you saved belongs to a request or to a certificate.
+    ///
+    /// ```
+    /// use fatoora_core::csr::SigningKey;
+    ///
+    /// let key = SigningKey::generate();
+    /// let saved = SigningKey::from_pem(&key.to_pem()?)?;
+    /// assert_eq!(saved.public_key(), key.public_key());
+    /// assert_ne!(SigningKey::generate().public_key(), key.public_key());
+    /// # Ok::<(), fatoora_core::csr::CsrError>(())
+    /// ```
+    pub fn public_key(&self) -> PublicKey {
+        PublicKey::from_verifying_key(*self.inner.verifying_key())
+    }
+
     pub(crate) fn inner(&self) -> &K256SigningKey {
         &self.inner
     }
@@ -294,14 +321,23 @@ impl Csr {
     /// Decode a PKCS#10 certificate request from DER bytes.
     ///
     /// # Errors
-    /// Returns [`CsrError::DerEncode`] if the bytes are not a valid DER
+    /// Returns [`CsrError::Decode`] if the bytes are not a valid DER
     /// certificate request.
     pub fn from_der(der: &[u8]) -> Result<Self, CsrError> {
-        let inner = CertReq::from_der(der).map_err(|e| CsrError::DerEncode {
-            context: "certificate request (DER)",
-            source: crate::Diagnostic::new(e.to_string()),
-        })?;
+        let inner = CertReq::from_der(der)
+            .map_err(|e| CsrError::Decode(crate::Diagnostic::new(e.to_string())))?;
         Ok(Self { inner })
+    }
+
+    /// Decode a certificate request from PEM text (`BEGIN CERTIFICATE REQUEST`), such as the
+    /// one [`to_pem`](Self::to_pem) gives. Surrounding whitespace is ignored.
+    ///
+    /// # Errors
+    /// Returns [`CsrError::Decode`] if the text is not a PEM certificate request.
+    pub fn from_pem(pem: &str) -> Result<Self, CsrError> {
+        let der = crate::certificate::decode_pem(pem, "CERTIFICATE REQUEST")
+            .map_err(|message| CsrError::Decode(crate::Diagnostic::new(message)))?;
+        Self::from_der(&der)
     }
 
     /// Encode the certificate request as DER bytes.
@@ -367,9 +403,71 @@ impl Csr {
             .collect()
     }
 
-    #[allow(dead_code)]
-    pub(crate) fn inner(&self) -> &CertReq {
-        &self.inner
+    /// The public key that the request asks a certificate for.
+    ///
+    /// Compare it with [`SigningKey::public_key`] before you send a request that you saved:
+    /// ZATCA issues the certificate for this key, and a one-time password is used up by the
+    /// request. [`from_der`](Self::from_der) and [`from_pem`](Self::from_pem) do not check
+    /// the key or the signature; see [`verify`](Self::verify).
+    ///
+    /// # Errors
+    /// Returns [`CertificateError::UnsupportedKey`](crate::certificate::CertificateError::UnsupportedKey)
+    /// if the key is not secp256k1, and
+    /// [`CertificateError::Invalid`](crate::certificate::CertificateError::Invalid) if it is
+    /// malformed.
+    pub fn public_key(&self) -> Result<PublicKey, crate::certificate::CertificateError> {
+        use x509_cert::der::referenced::OwnedToRef;
+        VerifyingKey::try_from(self.inner.info.public_key.owned_to_ref())
+            .map(PublicKey::from_verifying_key)
+            .map_err(crate::certificate::spki_error)
+    }
+
+    /// Checks that the request is signed by the private key of its
+    /// [public key](Self::public_key), with ECDSA and SHA-256.
+    ///
+    /// A request that this library made always passes. A request that you read with
+    /// [`from_der`](Self::from_der) or [`from_pem`](Self::from_pem) is not checked there, and
+    /// fails here if it was changed, cut or signed with another key. It does not say that the
+    /// fields are those that ZATCA wants.
+    ///
+    /// ```
+    /// use fatoora_core::csr::{Csr, SigningKey};
+    /// # fn check(saved_request: &str, saved_key: &str) -> Result<bool, fatoora_core::Error> {
+    /// let request = Csr::from_pem(saved_request)?;
+    /// let key = SigningKey::from_pem(saved_key)?;
+    /// request.verify()?;
+    /// let belong_together = request.public_key()? == key.public_key();
+    /// # Ok(belong_together) }
+    /// ```
+    ///
+    /// # Errors
+    /// Returns [`CsrError::InvalidSignature`] if the signature does not verify, has another
+    /// algorithm, or the public key cannot be used.
+    pub fn verify(&self) -> Result<(), CsrError> {
+        use k256::ecdsa::signature::Verifier;
+        let invalid = |message: String| CsrError::InvalidSignature { message };
+        let key = self
+            .public_key()
+            .map_err(|error| invalid(format!("the public key of the request: {error}")))?;
+        if self.inner.algorithm.oid != ECDSA_WITH_SHA256 {
+            return Err(invalid(format!(
+                "the request is signed with the algorithm {}, not with ECDSA and SHA-256",
+                self.inner.algorithm.oid
+            )));
+        }
+        let signed = self.inner.info.to_der();
+        let signed = signed.map_err(|error| invalid(error.to_string()))?;
+        let signature = self
+            .inner
+            .signature
+            .as_bytes()
+            .and_then(|der| k256::ecdsa::Signature::from_der(der).ok())
+            .ok_or_else(|| invalid("the signature of the request is malformed".to_owned()))?;
+        // Another signer, such as ZATCA's SDK, can write the high form of `s`, which is as
+        // valid in a request and which k256 only accepts in the low form.
+        key.verifying_key()
+            .verify(&signed, &signature.normalize_s())
+            .map_err(|_| invalid("the request is not signed by the key that it names".to_owned()))
     }
 }
 
@@ -568,6 +666,66 @@ fn check_invoice_type(field: &'static str, value: &str) -> Result<(), CsrError> 
             format!("{field} must contain exactly four binary digits"),
         ));
     }
+    // The first digit permits standard documents, the second simplified ones.
+    if !value.starts_with('1') && !value[1..].starts_with('1') {
+        return Err(invalid(
+            field,
+            format!("{field} permits no invoice: the first or the second digit must be 1"),
+        ));
+    }
+    Ok(())
+}
+
+/// The VAT registration number: 15 digits that start and end with 3.
+fn check_vat_number(field: &'static str, value: &str) -> Result<(), CsrError> {
+    check_text(field, value)?;
+    if !crate::identifier::is_vat_number(value) {
+        return Err(invalid(
+            field,
+            format!(
+                "{field} must be the 15-digit VAT registration number, which starts and ends with 3"
+            ),
+        ));
+    }
+    Ok(())
+}
+
+/// `1-<solution>|2-<model>|3-<serial>`, with something in each part.
+fn check_serial_number(field: &'static str, value: &str) -> Result<(), CsrError> {
+    check_text(field, value)?;
+    let parts = value
+        .strip_prefix("1-")
+        .and_then(|rest| rest.split_once("|2-"))
+        .and_then(|(solution, rest)| Some((solution, rest.split_once("|3-")?)));
+    let filled = |part: &str| !part.trim().is_empty();
+    match parts {
+        Some((solution, (model, serial)))
+            if filled(solution) && filled(model) && filled(serial) =>
+        {
+            Ok(())
+        }
+        _ => Err(invalid(
+            field,
+            format!(
+                "{field} must have the form 1-<solution name>|2-<model or version>|3-<serial number>"
+            ),
+        )),
+    }
+}
+
+/// A member of a VAT group, whose VAT number has 1 as its 11th digit, states its own
+/// 10-digit TIN as the unit.
+fn check_unit_name(field: &'static str, value: &str, vat_number: &str) -> Result<(), CsrError> {
+    check_text(field, value)?;
+    let in_group = vat_number.as_bytes()[10] == b'1';
+    if in_group && !crate::identifier::is_tin(value) {
+        return Err(invalid(
+            field,
+            format!(
+                "{field} must be the 10-digit TIN of the group member, because the 11th digit of the VAT number is 1"
+            ),
+        ));
+    }
     Ok(())
 }
 
@@ -585,8 +743,18 @@ fn dn_value(value: &str) -> String {
 impl CsrProperties {
     /// Validate named CSR inputs.
     ///
-    /// Text fields must be non-empty and free of `!@#$%&*_<`; `country_name`
-    /// must be two ASCII letters; `invoice_type` must be four binary digits.
+    /// Text fields must be non-empty and free of `!@#$%&*_<`, and these have a format,
+    /// from section 3.3.3 of ZATCA's Detailed Technical Guideline:
+    ///
+    /// | Field | Rule |
+    /// | --- | --- |
+    /// | `country_name` | Two ASCII letters |
+    /// | `invoice_type` | Four binary digits, of which the first (standard) or the second (simplified) is 1 |
+    /// | `organization_identifier` | The VAT registration number: 15 digits that start and end with 3 |
+    /// | `serial_number` | `1-<solution>\|2-<model>\|3-<serial>`, with something in each part |
+    /// | `organization_unit_name` | The 10-digit TIN of the group member, if the 11th digit of the VAT number is 1 |
+    ///
+    /// ZATCA refuses a request that breaks one of them, which costs a one-time password.
     ///
     /// # Errors
     /// Returns [`CsrError::Validation`] naming the first field that fails.
@@ -603,9 +771,13 @@ impl CsrProperties {
             industry_business_category,
         } = fields;
         check_text("common_name", &common_name)?;
-        check_text("serial_number", &serial_number)?;
-        check_text("organization_identifier", &organization_identifier)?;
-        check_text("organization_unit_name", &organization_unit_name)?;
+        check_serial_number("serial_number", &serial_number)?;
+        check_vat_number("organization_identifier", &organization_identifier)?;
+        check_unit_name(
+            "organization_unit_name",
+            &organization_unit_name,
+            &organization_identifier,
+        )?;
         check_text("organization_name", &organization_name)?;
         check_country("country_name", &country_name)?;
         check_invoice_type("invoice_type", &invoice_type)?;
@@ -635,13 +807,6 @@ impl CsrProperties {
         .map_err(|e| CsrError::InvalidSubject {
             message: e.to_string(),
         })
-    }
-
-    fn generate_template_name_extension(
-        &self,
-        env: Environment,
-    ) -> Result<TemplateNameExtension, CsrError> {
-        env.to_extension()
     }
 
     fn generate_san_extension(&self) -> Result<SubjectAltName, CsrError> {
@@ -704,7 +869,7 @@ impl CsrProperties {
         env: Environment,
     ) -> Result<PendingCsrSignature, CsrError> {
         let subject = self.generate_subject()?;
-        let asn1_extension = self.generate_template_name_extension(env)?;
+        let asn1_extension = env.template_name_extension();
         let san_extension = self.generate_san_extension()?;
 
         let mut csr_builder = RequestBuilder::new(subject).map_err(|e| CsrError::RequestBuild {

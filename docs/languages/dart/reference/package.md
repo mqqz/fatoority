@@ -66,7 +66,7 @@ never print their contents.
 
 | Objects | What to do |
 | --- | --- |
-| `SigningKey`, `InvoiceSigner`, `Certificate`, `InvoiceBuilder`, `LineItemBuilder`, `FinalizedInvoice`, `SignedInvoice`, `PreparedRequest`, `ZatcaClient` and pending signatures | Call `dispose()`, usually in `finally` |
+| `SigningKey`, `InvoiceSigner`, `Certificate`, `InvoiceBuilder`, `LineItemBuilder`, `FinalizedInvoice`, `SignedInvoice`, `ClearedInvoice`, `LocallyValidatedInvoice`, `PreparedRequest`, `ZatcaClient` and pending signatures | Call `dispose()`, usually in `finally` |
 | `Csr`, `CsrProperties`, `PublicKey`, `ComplianceCsid`, `ProductionCsid` | Nothing. They are small. |
 | Values, reports, responses and exceptions | Nothing. They are plain Dart data. |
 
@@ -80,7 +80,8 @@ To try again, start with a new one.
 ## Isolates
 
 Validation can take long enough to make the screen stutter, most of all the first time.
-`Xml.validateAsync` and `Xml.validateZatcaAsync` run on another isolate. API requests never
+`Xml.validateAsync` and `Xml.validateZatcaAsync` run on another isolate. For
+`SignedInvoice.validateForIssuance`, [do that yourself](../guides/flutter.md#strict-check). API requests never
 block. Building and signing run where you call them.
 
 Plain Dart data can go to another isolate, but the objects in the first two rows above cannot.
@@ -93,13 +94,14 @@ final data = await Isolate.run(() => SignedInvoice.fromXml(xml).data);
 ## API requests
 
 `ZatcaClient(environment, timeout: const Duration(seconds: 30))` limits each request to 30
-seconds. Without `timeout` there is no limit. `client.dispose()` stops the requests that are
+seconds. The default is 60. For your own test server and more, see
+[client settings](api-client.md#client-settings). `client.dispose()` stops the requests that are
 still running. ZATCA may already have received them.
 
 ### Your own HTTP client
 
 The client uses `dart:io`, and the certificates that Dart trusts on the device. Android's network
-security configuration does not change that. For a proxy or your own certificates, pass any
+security configuration does not change that. For a [proxy](api-client.md#proxies) or your own certificates, pass any
 [`package:http`](https://pub.dev/packages/http) client as `httpClient`. You close it yourself.
 It should not send requests again by itself, or log the headers: they contain your credentials.
 
@@ -111,14 +113,15 @@ To send a request with something else, use the method that starts with `prepare`
 final request = client.prepareReportSimplifiedInvoice(invoice, credentials);
 try {
   // `send` is your own function. It must not follow redirects.
-  final (status, body) = await send(request.method, request.url, request.headers, request.body);
-  request.decode(status, body).ensureAccepted();
+  final (status, headers, body) = await send(request.method, request.url, request.headers, request.body);
+  final response = ZatcaHttpResponse(status: status, headers: headers, body: body);
+  request.decodeResponse(response).ensureAccepted();
 } finally {
   request.dispose();
 }
 ```
 
-Pass every answer to `decode`, failures too. It returns what the normal method returns, or
+Pass every response to `decodeResponse`, failures too. It returns what the normal method returns, or
 throws the same exception.
 
 ## Keep private keys safe

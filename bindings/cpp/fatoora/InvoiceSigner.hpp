@@ -37,8 +37,14 @@ namespace capi {
     typedef struct fatoora_InvoiceSigner_sign_result {union {fatoora::capi::SignedInvoice* ok; fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_InvoiceSigner_sign_result;
     fatoora_InvoiceSigner_sign_result fatoora_InvoiceSigner_sign(const fatoora::capi::InvoiceSigner* self, fatoora::capi::FinalizedInvoice* invoice);
 
+    typedef struct fatoora_InvoiceSigner_sign_at_result {union {fatoora::capi::SignedInvoice* ok; fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_InvoiceSigner_sign_at_result;
+    fatoora_InvoiceSigner_sign_at_result fatoora_InvoiceSigner_sign_at(const fatoora::capi::InvoiceSigner* self, fatoora::capi::FinalizedInvoice* invoice, diplomat::capi::DiplomatStringView signing_time);
+
     typedef struct fatoora_InvoiceSigner_sign_xml_result {union { fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_InvoiceSigner_sign_xml_result;
     fatoora_InvoiceSigner_sign_xml_result fatoora_InvoiceSigner_sign_xml(const fatoora::capi::InvoiceSigner* self, diplomat::capi::DiplomatStringView xml, diplomat::capi::DiplomatWrite* write);
+
+    typedef struct fatoora_InvoiceSigner_sign_xml_at_result {union { fatoora::capi::BindingError* err;}; bool is_ok;} fatoora_InvoiceSigner_sign_xml_at_result;
+    fatoora_InvoiceSigner_sign_xml_at_result fatoora_InvoiceSigner_sign_xml_at(const fatoora::capi::InvoiceSigner* self, diplomat::capi::DiplomatStringView xml, diplomat::capi::DiplomatStringView signing_time, diplomat::capi::DiplomatWrite* write);
 
     void fatoora_InvoiceSigner_destroy(InvoiceSigner* self);
 
@@ -75,6 +81,13 @@ inline diplomat::result<std::unique_ptr<fatoora::SignedInvoice>, std::unique_ptr
     return result.is_ok ? diplomat::result<std::unique_ptr<fatoora::SignedInvoice>, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::unique_ptr<fatoora::SignedInvoice>>(std::unique_ptr<fatoora::SignedInvoice>(fatoora::SignedInvoice::FromFFI(result.ok)))) : diplomat::result<std::unique_ptr<fatoora::SignedInvoice>, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
 }
 
+inline diplomat::result<std::unique_ptr<fatoora::SignedInvoice>, std::unique_ptr<fatoora::BindingError>> fatoora::InvoiceSigner::sign_at(fatoora::FinalizedInvoice& invoice, std::string_view signing_time) const {
+    auto result = fatoora::capi::fatoora_InvoiceSigner_sign_at(this->AsFFI(),
+        invoice.AsFFI(),
+        {signing_time.data(), signing_time.size()});
+    return result.is_ok ? diplomat::result<std::unique_ptr<fatoora::SignedInvoice>, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::unique_ptr<fatoora::SignedInvoice>>(std::unique_ptr<fatoora::SignedInvoice>(fatoora::SignedInvoice::FromFFI(result.ok)))) : diplomat::result<std::unique_ptr<fatoora::SignedInvoice>, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
+}
+
 inline diplomat::result<std::string, std::unique_ptr<fatoora::BindingError>> fatoora::InvoiceSigner::sign_xml(std::string_view xml) const {
     std::string output;
     diplomat::capi::DiplomatWrite write = diplomat::WriteFromString(output);
@@ -88,6 +101,25 @@ inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> 
     diplomat::capi::DiplomatWrite write = diplomat::WriteTrait<W>::Construct(writeable);
     auto result = fatoora::capi::fatoora_InvoiceSigner_sign_xml(this->AsFFI(),
         {xml.data(), xml.size()},
+        &write);
+    return result.is_ok ? diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::monostate>()) : diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
+}
+
+inline diplomat::result<std::string, std::unique_ptr<fatoora::BindingError>> fatoora::InvoiceSigner::sign_xml_at(std::string_view xml, std::string_view signing_time) const {
+    std::string output;
+    diplomat::capi::DiplomatWrite write = diplomat::WriteFromString(output);
+    auto result = fatoora::capi::fatoora_InvoiceSigner_sign_xml_at(this->AsFFI(),
+        {xml.data(), xml.size()},
+        {signing_time.data(), signing_time.size()},
+        &write);
+    return result.is_ok ? diplomat::result<std::string, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::string>(std::move(output))) : diplomat::result<std::string, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
+}
+template<typename W>
+inline diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>> fatoora::InvoiceSigner::sign_xml_at_write(std::string_view xml, std::string_view signing_time, W& writeable) const {
+    diplomat::capi::DiplomatWrite write = diplomat::WriteTrait<W>::Construct(writeable);
+    auto result = fatoora::capi::fatoora_InvoiceSigner_sign_xml_at(this->AsFFI(),
+        {xml.data(), xml.size()},
+        {signing_time.data(), signing_time.size()},
         &write);
     return result.is_ok ? diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>>(diplomat::Ok<std::monostate>()) : diplomat::result<std::monostate, std::unique_ptr<fatoora::BindingError>>(diplomat::Err<std::unique_ptr<fatoora::BindingError>>(std::unique_ptr<fatoora::BindingError>(fatoora::BindingError::FromFFI(result.err))));
 }

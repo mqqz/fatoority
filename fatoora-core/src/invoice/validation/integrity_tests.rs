@@ -42,8 +42,7 @@ fn replace_text(input: &str, path: &str, value: &str) -> String {
 
 fn refresh_properties_digest(input: &str) -> String {
     let preimage = independent::properties_preimage(input).unwrap();
-    let digest =
-        Base64::encode_string(format!("{:x}", Sha256::digest(preimage.as_bytes())).as_bytes());
+    let digest = Base64::encode_string(sha256_hex(preimage.as_bytes()).as_bytes());
     replace_text(
         input,
         "//ds:Reference[@URI='#xadesSignedProperties']/ds:DigestValue",
@@ -223,8 +222,7 @@ fn signature_namespace_aliases_preserve_reference_and_certificate_binding() {
     .replace("xmlns:ds=", "xmlns:sigds=")
     .replace("xades:", "properties:")
     .replace("xmlns:xades=", "xmlns:properties=");
-    let digest =
-        Base64::encode_string(format!("{:x}", Sha256::digest(preimage.as_bytes())).as_bytes());
+    let digest = Base64::encode_string(sha256_hex(preimage.as_bytes()).as_bytes());
     let aliased = replace_text(
         &aliased,
         "//ds:Reference[@URI='#xadesSignedProperties']/ds:DigestValue",
@@ -291,8 +289,8 @@ fn qr_values_reject_float_collisions_nonfinite_and_malformed_timestamps() {
         (5, b"\xff", Some("QR_VAT")),
         (3, b"2024-01-01T12:30:00ZZ", Some("QR_TIMESTAMP")),
         (3, b"2024-01-01T12:30:00garbage", Some("QR_TIMESTAMP")),
-        (3, b"2024-01-01T12:30:00+03:00", Some("QR_TIMESTAMP")),
-        (3, b"2024-01-01T15:30:00+03:00", None),
+        (3, b"2024-01-01T12:30:00+03:00", None),
+        (3, b"2024-01-01T15:30:00+03:00", Some("QR_TIMESTAMP")),
         (3, b"\xff", Some("QR_TIMESTAMP")),
     ] {
         let input = qr_with_tag(SIMPLIFIED, tag, value);
@@ -304,6 +302,68 @@ fn qr_values_reject_float_collisions_nonfinite_and_malformed_timestamps() {
             qr(&xml, &verified).unwrap();
         }
     }
+}
+
+#[test]
+fn the_qr_timestamp_states_the_moment_of_the_issue_time() {
+    let issue_time = "<cbc:IssueTime>12:30:00</cbc:IssueTime>";
+    for (issued, qr_time, accepted) in [
+        // Riyadh time.
+        ("12:30:00", "2024-01-01T12:30:00", true),
+        ("12:30:00", "2024-01-01T12:30:00+03:00", true),
+        ("12:30:00", "2024-01-01T09:30:00Z", true),
+        // The same date and time with a `Z` that one place leaves out: SDK-QR-002.
+        ("12:30:00", "2024-01-01T12:30:00Z", true),
+        ("12:30:00Z", "2024-01-01T12:30:00", true),
+        // Three hours apart.
+        ("12:30:00", "2024-01-01T15:30:00", false),
+        ("12:30:00", "2024-01-01T15:30:00+03:00", false),
+        ("12:30:00", "2024-01-01T09:30:00", false),
+        // UTC. The SDK and ZATCA write Riyadh time into the QR code.
+        ("12:30:00Z", "2024-01-01T12:30:00Z", true),
+        ("12:30:00Z", "2024-01-01T15:30:00", true),
+        ("12:30:00Z", "2024-01-01T15:30:00+03:00", true),
+        ("12:30:00Z", "2024-01-01T12:30:00+03:00", false),
+        ("12:30:00Z", "2024-01-01T15:30:00Z", false),
+        ("12:30:00Z", "2024-01-01T09:30:00", false),
+        // The date in Riyadh is the next day.
+        ("21:30:00Z", "2024-01-02T00:30:00", true),
+        ("21:30:00Z", "2024-01-01T00:30:00", false),
+        ("00:30:00", "2023-12-31T21:30:00Z", true),
+    ] {
+        let input = replace(
+            &qr_with_tag(SIMPLIFIED, 3, qr_time.as_bytes()),
+            issue_time,
+            &format!("<cbc:IssueTime>{issued}</cbc:IssueTime>"),
+        );
+        let xml = Xml::parse(&input).unwrap();
+        let hash = text(
+            SIMPLIFIED,
+            "//ds:Reference[@Id='invoiceSignedData']/ds:DigestValue",
+        );
+        for profile in [QrProfile::Sdk, QrProfile::Signing, QrProfile::Cleared] {
+            let result = qr_invoice_values(&xml, &hash, profile).map(|_| ());
+            if accepted {
+                assert!(result.is_ok(), "{issued} {qr_time}: {result:?}");
+            } else {
+                violation(result, "QR_TIMESTAMP");
+            }
+        }
+    }
+}
+
+#[test]
+fn an_invoice_signed_by_the_sdk_with_a_utc_issue_time_loads() {
+    let path = fixtures().join("sdk-parity-typed/cases/simplified-invoice/sdk-signed.xml");
+    let input = fs::read_to_string(path).unwrap();
+    assert!(input.contains("<cbc:IssueTime>12:30:00Z</cbc:IssueTime>"));
+    let signed = crate::invoice::SignedInvoice::from_xml(&input).unwrap();
+    let tags = crate::invoice::qr::decode_tlv(signed.qr_code()).unwrap();
+    assert_eq!(tags[&3], b"2024-01-01T15:30:00");
+    assert_eq!(
+        signed.data().issue_datetime().to_string(),
+        "2024-01-01T12:30:00Z"
+    );
 }
 
 #[test]
@@ -351,11 +411,7 @@ fn frozen_official_sdk_integrity_mutations_match_declared_native_policy() {
     );
     for (relative, digest) in manifest["artifacts"].as_object().unwrap() {
         let bytes = fs::read(corpus.join(relative)).unwrap();
-        assert_eq!(
-            format!("{:x}", Sha256::digest(bytes)),
-            digest.as_str().unwrap(),
-            "{relative}"
-        );
+        assert_eq!(sha256_hex(&bytes), digest.as_str().unwrap(), "{relative}");
     }
     let cases = manifest["cases"].as_array().unwrap();
     assert_eq!(cases.len(), 40);
@@ -456,7 +512,7 @@ fn oversized_qr_timestamp_is_rejected_without_truncation() {
 
 #[test]
 fn generated_qr_uses_payable_for_rounding_and_prepayments() {
-    use crate::invoice::{sign::InvoiceSigner, xml::parse::parse_finalized_invoice_xml};
+    use crate::invoice::{FinalizedInvoice, sign::InvoiceSigner};
     let root = fixtures().join("sdk-parity");
     let signer = InvoiceSigner::from_der(
         &fs::read(root.join("credentials/certificate.der")).unwrap(),
@@ -484,7 +540,7 @@ fn generated_qr_uses_payable_for_rounding_and_prepayments() {
                 ">1000.00</cbc:PayableAmount>",
                 &format!(">{payable}</cbc:PayableAmount>"),
             );
-        let invoice = parse_finalized_invoice_xml(&input).unwrap();
+        let invoice = FinalizedInvoice::from_xml(&input).unwrap();
         let typed = invoice.sign(&signer).unwrap();
         let accessor_tags =
             independent::tlv(&Base64::decode_vec(typed.qr_code()).unwrap()).unwrap();
@@ -606,4 +662,15 @@ fn qr_payable_missing_or_over_limit_is_rejected() {
         qr(&Xml::parse(&altered).unwrap(), &verified),
         Err(CheckError::Backend(_))
     ));
+}
+
+#[test]
+fn a_check_that_cannot_run_is_not_a_finding() {
+    use crate::invoice::xml::parse::ParseError;
+    let error = CheckError::Backend("limit".into()).at(ValidationLayer::Signature);
+    let error = ParseError::from(error);
+    assert!(
+        matches!(&error, ParseError::XmlParse(m) if m == "limit"),
+        "{error:?}"
+    );
 }

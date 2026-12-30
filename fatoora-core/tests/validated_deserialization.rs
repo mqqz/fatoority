@@ -1,4 +1,4 @@
-use fatoora_core::invoice::{CountryCode, CurrencyCode, InvoiceDate, InvoiceTimestamp, VatId};
+use fatoora_core::invoice::{CountryCode, CurrencyCode, InvoiceDate, VatId};
 use serde::{Serialize, de::DeserializeOwned};
 
 fn check<T>(invalid: &[&str], input: &str, normalized: &str)
@@ -68,11 +68,6 @@ where
 fn deserialization_enforces_constructor_validation_and_normalization() {
     check::<CountryCode>(&["", "ZZ", "bogus"], " sa ", "SAU");
     check::<CurrencyCode>(&["", "ZZZ", "bogus"], " sar ", "SAR");
-    check::<InvoiceTimestamp>(
-        &["", "x", "2026-02-30T12:00:00Z", "2026-09-13T25:00:00Z"],
-        " 2026-09-13T12:00:00Z ",
-        "2026-09-13T12:00:00Z",
-    );
     check::<InvoiceDate>(&["", "x", "2026-02-30"], " 2026-09-13 ", "2026-09-13");
     // Preserve the constructor's current nonempty-only contract.
     check::<VatId>(&["", "   "], " example ", "example");
@@ -85,7 +80,7 @@ fn nested_wrappers_are_validated_too() {
         #[allow(dead_code)]
         country: CountryCode,
         #[allow(dead_code)]
-        timestamp: InvoiceTimestamp,
+        timestamp: fatoora_core::Timestamp,
     }
     for input in [
         serde_json::json!({"country": "ZZ", "timestamp": "2026-09-13T12:00:00Z"}),

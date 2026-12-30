@@ -225,6 +225,10 @@ final class Certificate {
   /// Reads a DER certificate.
   factory Certificate.fromDer(List<int> der) => Certificate._(_native(() => raw.Certificate.fromDer(_bytes(der))));
 
+  /// Read the certificate in a stored `binarySecurityToken`, which ZATCA encodes in
+  /// Base64 twice. Any other form is an error. With credentials, use their `certificate`.
+  factory Certificate.fromBinarySecurityToken(String token) => Certificate._(_native(() => raw.Certificate.fromBinarySecurityToken(_text(token))));
+
   /// The certificate as DER.
   Uint8List toDer() => _native(() => _takeBytes(_raw.toDer()));
 
@@ -258,6 +262,95 @@ final class Certificate {
   /// Whether the certificate may sign simplified invoices. False when it does not say.
   bool get permitsSimplifiedInvoices => _native(() => _raw.permitsSimplifiedInvoices());
 
+  /// The DER `SubjectPublicKeyInfo` of the key, whatever kind of key it is. Two
+  /// certificates have the same key when these bytes are the same. `publicKey` only
+  /// reads a secp256k1 key; the certificate on a cleared invoice can have another kind.
+  Uint8List publicKeySpkiDer() => _native(() => _takeBytes(_raw.publicKeySpkiDer()));
+
+  /// The public key. An error if it is not a secp256k1 key.
+  PublicKey publicKey() => _native(() => PublicKey._(_raw.publicKey()));
+
+  /// Releases the native object. Calling this again does nothing; any other
+  /// use afterwards throws a [StateError].
+  void dispose() => _raw.dispose();
+}
+
+/// The invoice counter and previous invoice hash that an invoice must have.
+///
+/// Each device numbers its invoices from 1 and puts the hash of the invoice before
+/// into every new one. All its documents share this chain, credit and debit notes
+/// too, and a rejected document keeps its place.
+///
+/// Nothing is stored here: save the counter and hash of each invoice you issue,
+/// and lock them while you issue the next one.
+final class ChainPosition {
+  ChainPosition._(this._raw);
+
+  final raw.ChainPosition _raw;
+
+  /// The position of a device's first invoice: counter 1 and the fixed initial hash.
+  factory ChainPosition.first() => ChainPosition._(_native(() => raw.ChainPosition.first()));
+
+  /// The position after the invoice with this counter and hash.
+  ///
+  /// Pass the last invoice the device issued, even if it was rejected. Fails if
+  /// the counter is zero or has no successor, or if the hash is not the Base64 of
+  /// a 32-byte SHA-256 digest.
+  factory ChainPosition.after(int previousCounter, String previousHash) => ChainPosition._(_native(() => raw.ChainPosition.after(_unsigned(previousCounter, null, 'previousCounter'), _text(previousHash))));
+
+  /// The position after a signed invoice.
+  ///
+  /// Fails if its counter is zero or has no successor.
+  factory ChainPosition.afterInvoice(SignedInvoice previous) => ChainPosition._(_native(() => raw.ChainPosition.afterInvoice(previous._raw)));
+
+  /// The invoice counter value (ICV) of the invoice at this position.
+  ///
+  /// Throws a [StateError] if it is above 2^63 - 1, the largest Dart integer.
+  int get invoiceCounter {
+    final counter = _native(() => _raw.invoiceCounter());
+    return counter >= 0 ? counter : throw StateError('The invoice counter does not fit a Dart int');
+  }
+
+  /// The previous invoice hash (PIH) of the invoice at this position.
+  String get previousInvoiceHash => _native(() => _raw.previousInvoiceHash());
+}
+
+/// The invoice that ZATCA returned for a clearance request, matched with the submitted
+/// one: the same content, with a new signature and QR code. Give the buyer this one.
+///
+/// It is not proven to come from ZATCA, and matching does not check the new signature.
+final class ClearedInvoice {
+  ClearedInvoice._(this._raw);
+
+  final raw.ClearedInvoice _raw;
+
+  /// The exact XML that ZATCA returned. Store it without changes.
+  String get xml => _native(() => _raw.xml());
+
+  /// The UUID, the same as in the submitted invoice.
+  String get uuid => _native(() => _raw.uuid());
+
+  /// The invoice hash of the returned XML, the same as of the submitted invoice.
+  String get invoiceHash => _native(() => _raw.invoiceHash());
+
+  /// The QR code to print on the invoice, in Base64.
+  String get qrCode => _native(() => _raw.qrCode());
+
+  /// Verify the new signature with the certificate inside the XML.
+  ///
+  /// Success does not mean that the certificate is from ZATCA: its issuer, expiry and
+  /// revocation are not checked. This always fails for an invoice from the developer
+  /// sandbox, whose sample certificate does not belong to the signature.
+  void verifySignature() => _native(() => _raw.verifySignature());
+
+  /// The certificate that is next to the new signature in the XML, to record who signed
+  /// or to notice that the key changed. It is read and not checked: `verifySignature`
+  /// says whether its key made the signature, and nothing says that it is ZATCA's.
+  /// Compare `publicKeySpkiDer` of the certificates: the simulation signs with a
+  /// P-256 key, for which `publicKey` is an error. An error if the XML does not have
+  /// exactly one certificate that can be read.
+  Certificate signerCertificate() => _native(() => Certificate._(_raw.signerCertificate()));
+
   /// Releases the native object. Calling this again does nothing; any other
   /// use afterwards throws a [StateError].
   void dispose() => _raw.dispose();
@@ -272,6 +365,20 @@ final class ComplianceCsid {
   /// Restores credentials saved from an earlier request.
   factory ComplianceCsid({required Environment environment, required String binarySecurityToken, required String secret, String? requestId}) => ComplianceCsid._(_native(() => raw.ComplianceCsid.new_(raw.Environment.values[environment.index], _text(binarySecurityToken), _text(secret), _optionalText(requestId))));
 
+  /// Decodes the [response] to a request for compliance credentials, for example one
+  /// stored before a restart.
+  ///
+  /// The result is the same as from [PreparedRequest.decodeResponse]. [environment] is
+  /// the one the request went to: the response does not say it. The body has the token
+  /// and secret, so protect it like the credentials.
+  ///
+  /// Throws the [FatooraException] that describes an unsuccessful response, or a
+  /// [NetworkException] if the body is not complete and had the credentials.
+  factory ComplianceCsid.decodeResponse(
+    Environment environment,
+    ZatcaHttpResponse response,
+  ) => ComplianceCsid._(response._decode((native) => raw.ComplianceCsid.decodeResponse(raw.Environment.values[environment.index], native)));
+
   /// The environment that issued these credentials.
   Environment get environment => _native(() => Environment.values[_raw.env().index]);
 
@@ -283,6 +390,9 @@ final class ComplianceCsid {
 
   /// The API secret. Store it as carefully as a password.
   String get secret => _native(() => _raw.secret());
+
+  /// The certificate in the binary security token, to sign invoices with or to check its expiry.
+  Certificate certificate() => _native(() => Certificate._(_raw.certificate()));
 }
 
 /// A certificate signing request, sent to ZATCA to obtain a certificate.
@@ -293,6 +403,9 @@ final class Csr {
 
   /// Reads a DER request.
   factory Csr.fromDer(List<int> der) => Csr._(_native(() => raw.Csr.fromDer(_bytes(der))));
+
+  /// Read a certificate request from PEM text (`BEGIN CERTIFICATE REQUEST`).
+  factory Csr.fromPem(String pem) => Csr._(_native(() => raw.Csr.fromPem(_text(pem))));
 
   /// The request as DER.
   Uint8List toDer() => _native(() => _takeBytes(_raw.toDer()));
@@ -311,6 +424,16 @@ final class Csr {
 
   /// The DER value of each attribute in the request.
   late final List<Uint8List> extensionValuesDer = _native(() => _takeBytesList(_raw.extensionValuesDer()));
+
+  /// The public key that the request asks a certificate for. Compare it with the public
+  /// key of your signing key before you send a request that you saved: a one-time
+  /// password is used up by the request. An error if it is not a secp256k1 key.
+  PublicKey publicKey() => _native(() => PublicKey._(_raw.publicKey()));
+
+  /// Checks that the request is signed by the private key of its public key. Reading a
+  /// request from DER or PEM does not check this. An error if the request was changed,
+  /// cut or signed with another key. It does not check the fields.
+  void verify() => _native(() => _raw.verify());
 }
 
 /// The device and organization details for a [Csr].
@@ -371,7 +494,18 @@ final class FinalizedInvoice {
   /// The calculated totals.
   late final InvoiceTotals totals = _native(() => InvoiceTotals._from(_raw.totals()));
 
-  /// The invoice hash in Base64. The next invoice needs it as its previous invoice hash.
+  /// Fail unless the invoice has the position's counter and previous hash.
+  ///
+  /// The error has an issue for each value that differs. Nothing else is checked.
+  void ensureChainPosition(ChainPosition position) => _native(() => _raw.ensureChainPosition(position._raw));
+
+  /// The Base64 invoice hash of this invoice's XML, calculated on each call. Signing does
+  /// not change it. For an invoice read from XML, this is the hash of the XML written
+  /// again, which can differ from the hash of the source text.
+  String computeInvoiceHash() => _native(() => _raw.computeInvoiceHash());
+
+  /// The former name of [computeInvoiceHash].
+  @Deprecated('Renamed to computeInvoiceHash')
   String get hash => _native(() => _raw.hash());
 
   /// The unsigned invoice XML.
@@ -379,6 +513,13 @@ final class FinalizedInvoice {
 
   /// Prepare the invoice for an external signer (HSM, KMS, ...). The invoice stays usable.
   PendingInvoiceSignature beginSigning(Certificate certificate) => _native(() => PendingInvoiceSignature._(_raw.beginSigning(certificate._raw)));
+
+  /// [beginSigning] at a time that you give instead of the time of the system clock, for an
+  /// application that decides with another clock, such as its database, and for tests.
+  ///
+  /// The certificate must be valid at [signingTime], and it is the signing time in the
+  /// invoice, which states it in UTC and whole seconds.
+  PendingInvoiceSignature beginSigningAt(Certificate certificate, DateTime signingTime) => _native(() => PendingInvoiceSignature._(_raw.beginSigningAt(certificate._raw, _timestamp(signingTime))));
 
   /// Releases the native object. Calling this again does nothing; any other
   /// use afterwards throws a [StateError].
@@ -431,10 +572,10 @@ final class InvoiceBuilder {
     return builder;
   }
 
-  /// Adds another seller identifier.
+  /// Adds another identifier to the seller that is set. Setting the seller again replaces it too. Throws if no seller is set yet.
   void addSellerIdentifier(String value, {String? scheme}) => _native(() => _raw.addSellerIdentifier(_text(value), _optionalText(scheme)));
 
-  /// Adds another buyer identifier. Needs a buyer.
+  /// Adds another identifier to the buyer that is set. Setting the buyer again replaces it too. Throws if no buyer is set yet.
   void addBuyerIdentifier(String value, {String? scheme}) => _native(() => _raw.addBuyerIdentifier(_text(value), _optionalText(scheme)));
 
   /// Adds a VAT subtotal to state as given, after checking its arithmetic.
@@ -455,7 +596,11 @@ final class InvoiceBuilder {
   /// Sets a buyer whose address is unknown.
   void setBuyerWithoutAddress(String name, {String? vatId, String? otherId, String? scheme}) => _native(() => _raw.setBuyerWithoutAddress(_text(name), vatId: _optionalText(vatId), otherId: _optionalText(otherId), scheme: _optionalText(scheme)));
 
-  /// Sets the note on the first means of payment, such as the reason for a credit note.
+  /// Sets the reason for a credit or debit note: the first note of every means of payment.
+  ///
+  /// ZATCA wants a note on each one (BR-KSA-17). In other invoices it only goes on the first means of payment.
+  ///
+  /// The means of payment can be added before or after this call, and their own notes follow. If one already starts with the same text, it is not repeated there. Replaces the note of an earlier call and the reason given to the constructor, but no note of a means of payment.
   void setPaymentInstruction(String instruction) => _native(() => _raw.setPaymentInstruction(_text(instruction)));
 
   /// Sets the amount already paid.
@@ -494,19 +639,27 @@ final class InvoiceBuilder {
   /// Sets the invoice UUID.
   void setUuid(String value) => _native(() => _raw.setUuid(_text(value)));
 
-  /// Sets the issue time, stored in UTC without fractions of a second.
-  void setIssueDateTime(DateTime value) => _native(() => _raw.setIssueDatetime(_timestamp(value)));
+  /// Sets the issue time, written in Riyadh time without fractions of a second.
+  void setIssueDateTime(DateTime value) => _native(() => _raw.setIssueDatetime(_riyadhTime(value)));
 
   /// Sets the document currency, an ISO 4217 code such as `SAR`.
   void setCurrency(String value) => _native(() => _raw.setCurrency(_text(value)));
 
-  /// Sets the hash of the previous invoice, which links the invoices in a chain.
+  /// Sets the hash of the invoice issued before this one, in Base64.
+  ///
+  /// Take it from [SignedInvoice.invoiceHash] of that invoice. It is not a checksum of the XML file, and the builder does not check it.
   void setPreviousInvoiceHash(String value) => _native(() => _raw.setPreviousInvoiceHash(_text(value)));
 
   /// Sets the invoice counter value (ICV).
   void setInvoiceCounter(int value) => _native(() => _raw.setInvoiceCounter(_unsigned(value, null, 'value')));
 
-  /// Sets the VAT category of the document.
+  /// Set the invoice counter and the previous invoice hash together.
+  ///
+  /// Building fails if either was also set on its own to another value.
+  void setChainPosition(ChainPosition value) => _native(() => _raw.setChainPosition(value._raw));
+
+  /// Deprecated: Remove the call. It has no effect: every line has its own VAT category.
+  @Deprecated('Remove the call. It has no effect: every line has its own VAT category.')
   void setVatCategory(VatCategory value) => _native(() => _raw.setVatCategory(raw.VatCategory.values[value.index]));
 
   /// Sets the invoice flags, replacing any set earlier.
@@ -555,7 +708,7 @@ final class InvoiceData with _Value {
       invoiceLevelDiscount = Decimal.parse(native.invoiceLevelDiscount()),
       allowanceReason = native.allowanceReason(),
       _invoiceCounter = native.invoiceCounter(),
-      vatCategory = VatCategory.values[native.vatCategory().index],
+      _vatCategory = VatCategory.values[native.vatCategory().index],
       flags = _flagsFromBits(native.flags()),
       invoiceTypeKind = InvoiceTypeKind.values[native.invoiceTypeKind().index],
       invoiceSubType = InvoiceSubType.values[native.invoiceSubType().index],
@@ -567,6 +720,10 @@ final class InvoiceData with _Value {
       billingReferences = _list(native.billingReferencesLen(), (i) => OriginalInvoiceRef._from(native.billingReference(i)));
 
   static InvoiceData _from(raw.InvoiceData native) => _copy(native, native.dispose, InvoiceData._);
+
+  /// Deprecated: Read the VAT breakdown of the totals. This is only the category of the first line.
+  @Deprecated('Read the VAT breakdown of the totals. This is only the category of the first line.')
+  VatCategory get vatCategory => _vatCategory;
 
   /// The issue time of day exactly as in the XML.
   final String issueTime;
@@ -638,8 +795,7 @@ final class InvoiceData with _Value {
       ? _invoiceCounter
       : throw StateError('The invoice counter does not fit a Dart int');
 
-  /// The VAT category of the document.
-  final VatCategory vatCategory;
+  final VatCategory _vatCategory;
 
   /// The invoice's characteristics.
   final Set<InvoiceFlag> flags;
@@ -672,7 +828,7 @@ final class InvoiceData with _Value {
   String get _name => 'InvoiceData';
 
   @override
-  Map<String, Object?> get _fields => {'issueTime': issueTime, 'issueDate': issueDate, 'paymentMeans': paymentMeans, 'purchaseOrderId': purchaseOrderId, 'contractId': contractId, 'paymentInstruction': paymentInstruction, 'actualDeliveryDate': actualDeliveryDate, 'latestDeliveryDate': latestDeliveryDate, 'taxCurrency': taxCurrency, 'taxCurrencyAmount': taxCurrencyAmount, 'adjustments': adjustments, 'id': id, 'uuid': uuid, 'previousInvoiceHash': previousInvoiceHash, 'paymentMeansCode': paymentMeansCode, 'currency': currency, 'issueDateTime': issueDateTime, 'invoiceLevelCharge': invoiceLevelCharge, 'invoiceLevelDiscount': invoiceLevelDiscount, 'allowanceReason': allowanceReason, 'invoiceCounter': _invoiceCounter, 'vatCategory': vatCategory, 'flags': flags, 'invoiceTypeKind': invoiceTypeKind, 'invoiceSubType': invoiceSubType, 'seller': seller, 'buyer': buyer, 'lineItems': lineItems, 'originalInvoiceReason': originalInvoiceReason, 'notes': notes, 'billingReferences': billingReferences};
+  Map<String, Object?> get _fields => {'issueTime': issueTime, 'issueDate': issueDate, 'paymentMeans': paymentMeans, 'purchaseOrderId': purchaseOrderId, 'contractId': contractId, 'paymentInstruction': paymentInstruction, 'actualDeliveryDate': actualDeliveryDate, 'latestDeliveryDate': latestDeliveryDate, 'taxCurrency': taxCurrency, 'taxCurrencyAmount': taxCurrencyAmount, 'adjustments': adjustments, 'id': id, 'uuid': uuid, 'previousInvoiceHash': previousInvoiceHash, 'paymentMeansCode': paymentMeansCode, 'currency': currency, 'issueDateTime': issueDateTime, 'invoiceLevelCharge': invoiceLevelCharge, 'invoiceLevelDiscount': invoiceLevelDiscount, 'allowanceReason': allowanceReason, 'invoiceCounter': _invoiceCounter, 'vatCategory': _vatCategory, 'flags': flags, 'invoiceTypeKind': invoiceTypeKind, 'invoiceSubType': invoiceSubType, 'seller': seller, 'buyer': buyer, 'lineItems': lineItems, 'originalInvoiceReason': originalInvoiceReason, 'notes': notes, 'billingReferences': billingReferences};
 }
 
 /// One line of an invoice.
@@ -701,17 +857,27 @@ final class InvoiceLineItem with _Value {
       hasVatRate = native.hasVatRate(),
       hasTaxTotal = native.hasTaxTotal(),
       hasGrossAmount = native.hasGrossAmount(),
+      grossAmount = _optionalDecimal(native.grossAmount()),
       vatCategory = VatCategory.values[native.vatCategory().index],
       _state = native.toJson();
 
   static InvoiceLineItem _from(raw.InvoiceLineItem native) => _copy(native, native.dispose, InvoiceLineItem._);
+
+  /// Creates the line that deducts an invoice for an advance payment. ZATCA requires the ID,
+  /// issue date and issue time of that invoice; its document type code is set to `386`.
+  /// `paid` is the amount before VAT and the VAT that it states; a rate that it omits is
+  /// stated as zero. The line itself is zero, and has the VAT category and rate of `paid`. If
+  /// the advance invoice has more VAT categories or rates, start with one that this invoice
+  /// also sells, and add the others as further tax subtotals of the line. Building the
+  /// invoice adds up the prepaid amount.
+  factory InvoiceLineItem.prepayment(String description, OriginalInvoiceRef reference, VatBreakdown paid) => _lending((scope) => InvoiceLineItem._from(raw.InvoiceLineItem.prepayment(_text(description), reference._lend(scope), paid._lend(scope))));
 
   /// Creates a line, calculating its net and VAT amounts.
   ///
   /// [unitPrice] excludes VAT. Use a [LineItemBuilder] for discounts, price bases or amounts you calculated yourself.
   factory InvoiceLineItem({required String description, required Decimal quantity, required String unitCode, required Decimal unitPrice, required Decimal vatRate, required VatCategory category}) => _native(() => InvoiceLineItem._from(raw.InvoiceLineItem.new_(_text(description), _decimalText(quantity), _text(unitCode), _decimalText(unitPrice), _decimalText(vatRate), raw.VatCategory.values[category.index])));
 
-  /// Returns a copy that also refers to [reference], such as a prepayment invoice.
+  /// Returns a copy that also refers to [reference].
   InvoiceLineItem withDocumentReference(OriginalInvoiceRef reference) => _lending((scope) => InvoiceLineItem._from(_lend(scope).withDocumentReference(reference._lend(scope))));
 
   /// Returns a copy with another VAT subtotal, used for prepayments.
@@ -789,6 +955,9 @@ final class InvoiceLineItem with _Value {
   /// Whether the XML states the line amount including VAT.
   final bool hasGrossAmount;
 
+  /// The amount with VAT (KSA-12), as the XML states it: [totalAmount] plus [vatAmount]. Null if the line leaves it out of the XML.
+  final Decimal? grossAmount;
+
   /// The VAT category.
   final VatCategory vatCategory;
 
@@ -805,7 +974,7 @@ final class InvoiceLineItem with _Value {
   String get _name => 'InvoiceLineItem';
 
   @override
-  Map<String, Object?> get _fields => {'itemGrossPrice': itemGrossPrice, 'itemPriceDiscount': itemPriceDiscount, 'itemPriceBaseQuantity': itemPriceBaseQuantity, 'itemPriceBaseQuantityUnitCode': itemPriceBaseQuantityUnitCode, 'allowances': allowances, 'charges': charges, 'itemSellerIdentifier': itemSellerIdentifier, 'itemBuyerIdentifier': itemBuyerIdentifier, 'itemStandardIdentifier': itemStandardIdentifier, 'documentReferences': documentReferences, 'taxSubtotals': taxSubtotals, 'id': id, 'exemption': exemption, 'description': description, 'unitCode': unitCode, 'quantity': quantity, 'unitPrice': unitPrice, 'totalAmount': totalAmount, 'vatRate': vatRate, 'vatAmount': vatAmount, 'hasVatRate': hasVatRate, 'hasTaxTotal': hasTaxTotal, 'hasGrossAmount': hasGrossAmount, 'vatCategory': vatCategory};
+  Map<String, Object?> get _fields => {'itemGrossPrice': itemGrossPrice, 'itemPriceDiscount': itemPriceDiscount, 'itemPriceBaseQuantity': itemPriceBaseQuantity, 'itemPriceBaseQuantityUnitCode': itemPriceBaseQuantityUnitCode, 'allowances': allowances, 'charges': charges, 'itemSellerIdentifier': itemSellerIdentifier, 'itemBuyerIdentifier': itemBuyerIdentifier, 'itemStandardIdentifier': itemStandardIdentifier, 'documentReferences': documentReferences, 'taxSubtotals': taxSubtotals, 'id': id, 'exemption': exemption, 'description': description, 'unitCode': unitCode, 'quantity': quantity, 'unitPrice': unitPrice, 'totalAmount': totalAmount, 'vatRate': vatRate, 'vatAmount': vatAmount, 'hasVatRate': hasVatRate, 'hasTaxTotal': hasTaxTotal, 'hasGrossAmount': hasGrossAmount, 'grossAmount': grossAmount, 'vatCategory': vatCategory};
 }
 
 /// A note on an invoice.
@@ -854,8 +1023,22 @@ final class InvoiceSigner {
   /// Signs [invoice] and adds its QR code. Uses the invoice up, even when signing fails.
   SignedInvoice sign(FinalizedInvoice invoice) => _native(() => invoice._consume((native) => SignedInvoice._(_raw.sign(native))));
 
+  /// [sign] at a time that you give instead of the time of the system clock, for an
+  /// application that decides with another clock, such as its database, and for tests.
+  ///
+  /// The certificate must be valid at [signingTime], and it is the signing time in the
+  /// invoice, which states it in UTC and whole seconds.
+  SignedInvoice signAt(FinalizedInvoice invoice, DateTime signingTime) => _native(() => invoice._consume((native) => SignedInvoice._(_raw.signAt(native, _timestamp(signingTime)))));
+
   /// Signs invoice XML and returns the signed XML, with its QR code.
   String signXml(String xml) => _native(() => _raw.signXml(_text(xml)));
+
+  /// [signXml] at a time that you give instead of the time of the system clock, for an
+  /// application that decides with another clock, such as its database, and for tests.
+  ///
+  /// The certificate must be valid at [signingTime], and it is the signing time in the
+  /// invoice, which states it in UTC and whole seconds.
+  String signXmlAt(String xml, DateTime signingTime) => _native(() => _raw.signXmlAt(_text(xml), _timestamp(signingTime)));
 
   /// Releases the native object. Calling this again does nothing; any other
   /// use afterwards throws a [StateError].
@@ -915,6 +1098,43 @@ final class InvoiceTotals with _Value {
   Map<String, Object?> get _fields => {'vatBreakdown': vatBreakdown, 'taxInclusive': taxInclusive, 'taxAmount': taxAmount, 'lineExtension': lineExtension, 'allowanceTotal': allowanceTotal, 'chargeTotal': chargeTotal, 'taxableAmount': taxableAmount, 'prepaidAmount': prepaidAmount, 'payableRoundingAmount': payableRoundingAmount, 'payableAmount': payableAmount};
 }
 
+/// Everything one run of the checks before issuance established, whether it passed or not.
+///
+/// This is the record to store. Its outcome is the verdict on the whole run, and its
+/// findings include those about the counter and the certificate, which the profile report
+/// alone does not have.
+final class IssuanceReport with _Value {
+  IssuanceReport._(raw.IssuanceReport native)
+    : outcome = IssuanceOutcome.values[native.outcome().index],
+      profileReport = ZatcaValidationReport._from(native.profileReport()),
+      additionalFindings = _list(native.additionalFindingsLen(), (i) => ZatcaFinding._from(native.additionalFinding(i))),
+      _json = native.toJson();
+
+  static IssuanceReport _from(raw.IssuanceReport native) => _copy(native, native.dispose, IssuanceReport._);
+
+  /// The verdict on the whole run.
+  final IssuanceOutcome outcome;
+
+  /// The report of the ZATCA profile alone, with the profile, the evaluation time and the
+  /// coverage of each stage. It is not the verdict: it can be valid in a rejected run,
+  /// when only the counter or the certificate is wrong.
+  final ZatcaValidationReport profileReport;
+
+  /// Findings of the checks that the profile does not have, about the counter and the certificate.
+  final List<ZatcaFinding> additionalFindings;
+
+  final String _json;
+
+  /// The report in the library's stable JSON form, to store.
+  Map<String, Object?> toJson() => jsonDecode(_json) as Map<String, Object?>;
+
+  @override
+  String get _name => 'IssuanceReport';
+
+  @override
+  Map<String, Object?> get _fields => {'outcome': outcome, 'profileReport': profileReport, 'additionalFindings': additionalFindings};
+}
+
 /// Builds a line item from explicit values, for amounts [InvoiceLineItem.new] would calculate.
 ///
 /// [build] consumes the builder, even when it fails.
@@ -950,7 +1170,7 @@ final class LineItemBuilder {
   /// Sets whether the XML states the amount including VAT. It does by default.
   void setGrossAmountPresent(bool present) => _native(() => _raw.setGrossAmountPresent(present));
 
-  /// Calculates the amounts you did not set, checks those you did and returns the line.
+  /// Calculates the amounts you did not set and returns the line. A net amount or an amount including VAT that you set is checked.
   InvoiceLineItem build() => _native(() => _consume((native) => InvoiceLineItem._from(native.build())));
 
   /// Sets the item name. Required.
@@ -983,7 +1203,7 @@ final class LineItemBuilder {
   /// Sets the net amount, which must be within 0.01 of the calculated one.
   void setLineNetAmount(Decimal value) => _native(() => _raw.setLineNetAmount(_decimalText(value)));
 
-  /// Sets the VAT amount instead of calculating it.
+  /// Sets the VAT amount instead of calculating it. It is kept and not compared with the calculation, but it must be zero in a category other than standard.
   void setLineVatAmount(Decimal value) => _native(() => _raw.setLineVatAmount(_decimalText(value)));
 
   /// Sets the amount including VAT, which must equal net plus VAT.
@@ -1022,6 +1242,30 @@ final class LineItemBuilder {
   /// Releases the native object. Calling this again does nothing; any other
   /// use afterwards throws a [StateError].
   void dispose() => _handle.dispose();
+}
+
+/// A signed invoice that passed the local checks before issuance, with its evidence.
+///
+/// Only that validation creates one; it cannot be built from a report. It does not mean
+/// that ZATCA accepted or cleared the invoice, that the certificate is trusted or not
+/// revoked, or that no other invoice took the same chain position.
+final class LocallyValidatedInvoice {
+  LocallyValidatedInvoice._(this._raw);
+
+  final raw.LocallyValidatedInvoice _raw;
+
+  /// The invoice that was checked, with exactly the same XML.
+  SignedInvoice invoice() => _native(() => SignedInvoice._(_raw.invoice()));
+
+  /// The whole evidence, to store. Its outcome is always `Passed`.
+  late final IssuanceReport report = _native(() => IssuanceReport._from(_raw.report()));
+
+  /// Every warning: those of the profile report, then those about the certificate.
+  late final List<ZatcaFinding> warnings = _native(() => _list(_raw.warningsLen(), (i) => ZatcaFinding._from(_raw.warning(i))));
+
+  /// Releases the native object. Calling this again does nothing; any other
+  /// use afterwards throws a [StateError].
+  void dispose() => _raw.dispose();
 }
 
 /// A reference to an earlier document.
@@ -1297,6 +1541,21 @@ final class ProductionCsid {
   /// Restores credentials saved from an earlier request.
   factory ProductionCsid({required Environment environment, required String binarySecurityToken, required String secret, String? requestId}) => ProductionCsid._(_native(() => raw.ProductionCsid.new_(raw.Environment.values[environment.index], _text(binarySecurityToken), _text(secret), _optionalText(requestId))));
 
+  /// Decodes the [response] to a first request for production credentials, for example one
+  /// stored before a restart. Decode a renewal with
+  /// [RenewalOutcome.decodeResponse] instead.
+  ///
+  /// The result is the same as from [PreparedRequest.decodeResponse]. [environment] is
+  /// the one the request went to: the response does not say it. The body has the token
+  /// and secret, so protect it like the credentials.
+  ///
+  /// Throws the [FatooraException] that describes an unsuccessful response, or a
+  /// [NetworkException] if the body is not complete and had the credentials.
+  factory ProductionCsid.decodeResponse(
+    Environment environment,
+    ZatcaHttpResponse response,
+  ) => ProductionCsid._(response._decode((native) => raw.ProductionCsid.decodeResponse(raw.Environment.values[environment.index], native)));
+
   /// The environment that issued these credentials.
   Environment get environment => _native(() => Environment.values[_raw.env().index]);
 
@@ -1308,9 +1567,12 @@ final class ProductionCsid {
 
   /// The API secret. Store it as carefully as a password.
   String get secret => _native(() => _raw.secret());
+
+  /// The certificate in the binary security token, to sign invoices with or to check its expiry.
+  Certificate certificate() => _native(() => Certificate._(_raw.certificate()));
 }
 
-/// A secp256k1 public key, for building a CSR for an external key.
+/// A secp256k1 public key, from a certificate or for building a CSR for an external key.
 final class PublicKey {
   PublicKey._(this._raw);
 
@@ -1324,6 +1586,15 @@ final class PublicKey {
 
   /// SEC1 point, uncompressed (65 bytes) or compressed (33 bytes).
   factory PublicKey.fromSec1(List<int> point) => PublicKey._(_native(() => raw.PublicKey.fromSec1(_bytes(point))));
+
+  /// DER `SubjectPublicKeyInfo`. Two keys are the same when these bytes are.
+  Uint8List toSpkiDer() => _native(() => _takeBytes(_raw.toSpkiDer()));
+
+  /// PEM `SubjectPublicKeyInfo` (`BEGIN PUBLIC KEY`).
+  String toSpkiPem() => _native(() => _raw.toSpkiPem());
+
+  /// Uncompressed SEC1 point: the byte 4, then X and Y (65 bytes).
+  Uint8List toSec1() => _native(() => _takeBytes(_raw.toSec1()));
 }
 
 /// A signed invoice, ready to report or clear.
@@ -1332,11 +1603,18 @@ final class SignedInvoice {
 
   final raw.SignedInvoice _raw;
 
-  /// Reads signed invoice XML. Does not verify the signature.
+  /// Reads signed invoice XML.
+  ///
+  /// Throws an error unless the signature, the invoice hash and the QR code match the content. It does not check that the signing certificate is trusted.
   factory SignedInvoice.fromXml(String xml) => SignedInvoice._(_native(() => raw.SignedInvoice.fromXml(_text(xml))));
 
-  /// Reads signed invoice XML from a local file. Does not verify the signature.
+  /// Reads signed invoice XML from a local file, with the same checks as [SignedInvoice.fromXml].
   factory SignedInvoice.fromFile(String path) => SignedInvoice._(_native(() => raw.SignedInvoice.fromFile(_text(path))));
+
+  /// Reads a signed invoice from the JSON that [toSubmissionJson] or the `fatoora invoice-request` command wrote.
+  ///
+  /// The invoice keeps the exact XML and passes the same checks as in [SignedInvoice.fromXml]. Throws an error unless the UUID and the hash in the JSON are those of the XML. Changes that the invoice hash leaves out, such as other line endings or comments, are not noticed.
+  factory SignedInvoice.fromSubmissionJson(String json) => SignedInvoice._(_native(() => raw.SignedInvoice.fromSubmissionJson(_text(json))));
 
   /// The invoice's contents.
   late final InvoiceData data = _native(() => InvoiceData._from(_raw.data()));
@@ -1344,7 +1622,49 @@ final class SignedInvoice {
   /// The invoice's totals.
   late final InvoiceTotals totals = _native(() => InvoiceTotals._from(_raw.totals()));
 
-  /// The invoice hash in Base64, calculated from [xml]. The next invoice needs it as its previous invoice hash.
+  /// Fail unless the invoice has the position's counter and previous hash.
+  ///
+  /// The error has an issue for each value that differs. Nothing else is checked.
+  void ensureChainPosition(ChainPosition position) => _native(() => _raw.ensureChainPosition(position._raw));
+
+  /// Checks the invoice strictly, as the last step before you issue and send it.
+  ///
+  /// Runs every stage of the local ZATCA profile that applies, and checks that the
+  /// invoice has the counter and previous hash of [position], and that the signing
+  /// certificate has the VAT number of the seller (the buyer, if self-billed),
+  /// permits this type of invoice and is within its validity period. A certificate
+  /// that states no VAT number or no invoice types gives a warning.
+  ///
+  /// [evaluatedAt] is the time for the time-dependent rules and the certificate, now
+  /// by default.
+  ///
+  /// Throws an [IssuanceValidationException] with every finding if a check finds an
+  /// error. Success does not mean that ZATCA accepts the invoice.
+  ///
+  /// Like [Xml.validateZatca], this runs all the rules before it returns, and the
+  /// first call also loads them. In a user interface, run it on another isolate.
+  /// Native objects cannot go there, so write a function that only takes the signed
+  /// XML, and the counter and hash of the invoice before this one:
+  ///
+  /// ```dart
+  /// Future<void> checkBeforeIssuing(String xml, int previousCounter, String previousHash) =>
+  ///     Isolate.run(() {
+  ///       final invoice = SignedInvoice.fromXml(xml);
+  ///       final position = ChainPosition.after(previousCounter, previousHash);
+  ///       invoice.validateForIssuance(position).dispose();
+  ///       invoice.dispose();
+  ///     });
+  /// ```
+  ///
+  /// It throws the same exception if a check fails.
+  LocallyValidatedInvoice validateForIssuance(ChainPosition position, {DateTime? evaluatedAt}) => _native(() => LocallyValidatedInvoice._(_raw.validateForIssuance(position._raw, _optionalTimestamp(evaluatedAt))));
+
+  /// The Base64 invoice hash, calculated from the signed XML on each call. It always
+  /// equals the stored hash, which needs no calculation.
+  String computeInvoiceHash() => _native(() => _raw.computeInvoiceHash());
+
+  /// The former name of [computeInvoiceHash].
+  @Deprecated('Renamed to computeInvoiceHash')
   String get hash => _native(() => _raw.hash());
 
   /// The exact signed XML. Store and send it unchanged.
@@ -1356,16 +1676,25 @@ final class SignedInvoice {
   /// The signature, as Base64 DER.
   String get signature => _native(() => _raw.signature());
 
-  /// The public key of the signing certificate, as Base64 DER.
+  /// The public key of the signing certificate as Base64 DER text, not a [PublicKey].
   String get publicKey => _native(() => _raw.publicKey());
 
-  /// The invoice hash stated in the signature.
-  ///
-  /// It equals [hash] unless the XML changed after signing. Use [Xml.validateZatca] to verify the signature itself.
-  String get signedHash => _native(() => _raw.invoiceHash());
+  /// The Base64 invoice hash stored in the signed XML. The next invoice needs it as its
+  /// previous invoice hash. Signing and reading signed XML fail unless it matches the
+  /// content. ZATCA's clearance does not change it.
+  String get invoiceHash => _native(() => _raw.invoiceHash());
+
+  /// The former name of [invoiceHash].
+  @Deprecated('Renamed to invoiceHash')
+  String get signedHash => invoiceHash;
 
   /// The signed XML as Base64.
   String toXmlBase64() => _native(() => _raw.toXmlBase64());
+
+  /// The JSON body that ZATCA receives when the invoice is reported, cleared or checked for compliance: the invoice hash, the UUID and the exact signed XML in Base64.
+  ///
+  /// It has no credentials, but it does contain the whole invoice, so do not log it. The order of the fields and the spacing may change between versions of this package.
+  String toSubmissionJson() => _native(() => _raw.toSubmissionJson());
 
   /// The issuer of the signing certificate.
   String get issuer => _native(() => _raw.issuer());
@@ -1379,9 +1708,9 @@ final class SignedInvoice {
   /// The hash of the signature's signed properties.
   String get signedPropertiesHash => _native(() => _raw.signedPropsHash());
 
-  /// The signing time exactly as in the signature.
+  /// The time when signing began, exactly as in the signature.
   ///
-  /// It is text because ZATCA's format has no time zone. This library states the issue time as the invoice gives it.
+  /// It is in UTC, and text because ZATCA's format has no time zone.
   String get signingTime => _native(() => _raw.signingTime());
 
   /// ZATCA's signature of the signing certificate in Base64, or null when absent.
@@ -1412,6 +1741,11 @@ final class SigningKey {
 
   /// The private key as DER PKCS#8. Store it securely.
   Uint8List toDer() => _native(() => _takeBytes(_raw.toDer()));
+
+  /// The public key of this private key. It is not secret. Compare it with the public
+  /// key of a certificate request or of a certificate to see that they belong to this
+  /// key: two keys are the same when their DER bytes are.
+  PublicKey publicKey() => _native(() => PublicKey._(_raw.publicKey()));
 
   /// Releases the native object. Calling this again does nothing; any other
   /// use afterwards throws a [StateError].
@@ -1740,14 +2074,6 @@ enum AdjustmentKind {
   charge
 }
 
-/// Value of the `Clearance-Status` header sent with reporting and clearance requests.
-enum ClearanceMode {
-  /// Header value `0` (clearance is switched off for the taxpayer).
-  disabled,
-  /// Header value `1` (clearance is switched on for the taxpayer).
-  enabled
-}
-
 /// The `clearanceStatus` of a ZATCA response.
 ///
 /// [unknown] is a value this version does not recognize; its text is in the
@@ -1788,9 +2114,22 @@ enum InvoiceFlag {
   selfBilled
 }
 
+/// The kind of invoice request a response answers, which decides how to read it.
+enum InvoiceOperation {
+  /// Reporting of a simplified invoice.
+  reporting,
+  /// Clearance of a standard invoice.
+  clearance,
+  /// A compliance check.
+  compliance,
+  /// Reporting of a standard invoice while ZATCA has disabled clearance. Unlike for a
+  /// simplified invoice, HTTP 409 is an error.
+  standardReporting
+}
+
 /// Classification of a submission response. `Duplicate` means ZATCA had
 /// already accepted an invoice with the same hash (HTTP 208 from clearance,
-/// HTTP 409 from reporting); treat it as accepted and stop resending.
+/// HTTP 409 from reporting a simplified invoice); treat it as accepted and stop resending.
 enum InvoiceOutcome {
   /// The response does not say, or says something this version does not recognize.
   unknown,
@@ -1820,6 +2159,17 @@ enum InvoiceTypeKind {
   creditNote,
   /// Debit note (`383`).
   debitNote
+}
+
+/// How the checks before issuance ended.
+enum IssuanceOutcome {
+  /// Validation stopped before every check was complete, so nothing is established: the
+  /// invoice is neither passed nor rejected.
+  incomplete,
+  /// Every check completed and none found an error.
+  passed,
+  /// The checks ran and at least one found an error.
+  rejected
 }
 
 /// The type of one validation message of a ZATCA response.
@@ -1875,7 +2225,11 @@ enum ValidationLayer {
   /// QR payload consistency.
   qr,
   /// Previous invoice hash comparison.
-  previousInvoiceHash
+  previousInvoiceHash,
+  /// Invoice counter comparison, only before issuance.
+  invoiceCounter,
+  /// The signing certificate against the invoice, only before issuance.
+  certificate
 }
 
 /// Which kind of location a finding carries.

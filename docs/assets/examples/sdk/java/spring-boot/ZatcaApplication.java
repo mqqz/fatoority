@@ -6,8 +6,7 @@ import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.Instant;
-import java.time.temporal.ChronoUnit;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -24,17 +23,21 @@ public class ZatcaApplication {
         SpringApplication.run(ZatcaApplication.class, args);
     }
 
-    // Load the certificate and key once, not per request. Spring closes the signer.
+    // Load the certificate and key once, not per request.
+    // Spring closes the signer.
     @Bean
     InvoiceSigner invoiceSigner() throws Exception {
         return InvoiceSigner.fromPem(
-            Files.readString(Path.of("certificate.pem")), Files.readString(Path.of("private-key.pem")));
+            Files.readString(Path.of("certificate.pem")),
+            Files.readString(Path.of("private-key.pem")));
     }
 }
 
-record SaleLine(String description, BigDecimal quantity, BigDecimal unitPrice) {}
+record SaleLine(
+    String description, BigDecimal quantity, BigDecimal unitPrice) {}
 record Sale(String invoiceId, List<SaleLine> lines) {}
-record IssuedInvoice(String invoiceHash, String qrCode, BigDecimal payable, String xml) {}
+record IssuedInvoice(
+    String invoiceHash, String qrCode, BigDecimal payable, String xml) {}
 
 @RestController
 class InvoiceController {
@@ -48,7 +51,8 @@ class InvoiceController {
     @ExceptionHandler(FatooraException.class)
     ResponseEntity<Map<String, Object>> refused(FatooraException error) {
         return ResponseEntity.unprocessableEntity()
-            .body(Map.of("code", error.getCode(), "message", error.getMessage()));
+            .body(Map.of(
+                "code", error.getCode(), "message", error.getMessage()));
     }
 }
 
@@ -56,48 +60,51 @@ class InvoiceController {
 class InvoiceIssuer {
     private final InvoiceSigner signer;
 
-    // The counter and previous hash form a chain per device. Keep them in your
-    // database and update them in the same transaction that stores the invoice.
-    private BigInteger counter = BigInteger.ZERO;
-    private String previousHash =
-        "NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ==";
+    // The counter and hash of the last invoice of this device. Keep
+    // them in your database and update them in the same transaction
+    // that stores the invoice.
+    private BigInteger lastCounter;
+    private String lastHash;
 
     InvoiceIssuer(InvoiceSigner signer) { this.signer = signer; }
 
     synchronized IssuedInvoice issue(Sale sale) {
-        try (FinalizedInvoice invoice = build(sale);
+        try (ChainPosition position = lastHash == null
+                 ? ChainPosition.first()
+                 : ChainPosition.after(lastCounter, lastHash);
+             FinalizedInvoice invoice = build(sale, position);
              InvoiceTotals totals = invoice.totals();
              SignedInvoice signed = signer.sign(invoice)) {
-            String xml = signed.getXml();
-            String options = "{\"previous_invoice_hash\":\"" + previousHash + "\"}";
-            try (ZatcaValidationReport report = Xml.validateZatca(xml, options)) {
-                if (!report.isValid()) {
-                    throw new IllegalStateException("Local ZATCA validation failed: " + report.toJson());
-                }
-            }
-            counter = counter.add(BigInteger.ONE);
-            previousHash = signed.getInvoiceHash();
-            return new IssuedInvoice(previousHash, signed.getQrCode(), totals.getPayableAmount(), xml);
+            // An invoice that fails here was not issued, so the next
+            // one can take its place.
+            signed.validateForIssuance(position).close();
+            lastCounter = position.getInvoiceCounter();
+            lastHash = signed.getInvoiceHash();
+            return new IssuedInvoice(lastHash, signed.getQrCode(),
+                totals.getPayableAmount(), signed.getXml());
         }
     }
 
-    private FinalizedInvoice build(Sale sale) {
-        try (InvoiceBuilder builder = InvoiceBuilder.create(InvoiceTypeKind.Tax, InvoiceSubType.Simplified);
+    private FinalizedInvoice build(Sale sale, ChainPosition position) {
+        try (InvoiceBuilder builder = InvoiceBuilder.create(
+                 InvoiceTypeKind.Tax, InvoiceSubType.Simplified);
              Address address = Address.create(
-                 "SA", "Riyadh", "King Fahd Road", "1234", "12222", null, "5678", "Olaya");
+                 "SA", "Riyadh", "King Fahd Road", "1234", "12222",
+                 null, "5678", "Olaya");
              PaymentMeans cash = PaymentMeans.create("10")) {
             builder.setId(sale.invoiceId());
             builder.setUuid(UUID.randomUUID().toString());
-            builder.setIssueDatetime(Instant.now().truncatedTo(ChronoUnit.SECONDS).toString());
+            builder.setIssueDatetime(OffsetDateTime.now());
             builder.setCurrency("SAR");
-            builder.setInvoiceCounter(counter.add(BigInteger.ONE));
-            builder.setPreviousInvoiceHash(previousHash);
-            builder.setVatCategory(VatCategory.Standard);
-            builder.setSeller("Example Store", address, "399999999900003", "7003339333", "CRN");
+            builder.setChainPosition(position);
+            builder.setSeller("Example Store", address, "399999999900003",
+                "7003339333", "CRN");
             builder.addPaymentMeans(cash);
             for (SaleLine line : sale.lines()) {
-                builder.addLineItem(line.description(), line.quantity(), "PCE", line.unitPrice(),
-                    new BigDecimal("15"), VatCategory.Standard);
+                builder.addLineItem(
+                    line.description(), line.quantity(), "PCE",
+                    line.unitPrice(), new BigDecimal("15"),
+                    VatCategory.Standard);
             }
             return builder.build();
         }

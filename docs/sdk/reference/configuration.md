@@ -22,14 +22,15 @@ Validation and signing do not depend on the environment.
 === "Rust"
 
     ```rust
-    use fatoora_core::config::{Config, Environment};
+    use fatoora_core::api::ZatcaClient;
+    use fatoora_core::config::Environment;
 
-    let config = Config::new(Environment::Simulation);
+    let client = ZatcaClient::new(Environment::Simulation)?;
     ```
 
     | Call | Returns |
     | --- | --- |
-    | `Config::new(env)` | A `Config`. `Config::default()` is non-production. |
+    | `Config::new(env)` | A `Config`, which the client also takes. `Config::default()` is non-production. |
     | `config.env()` | The `Environment` |
     | `"simulation".parse::<Environment>()` | `Result<Environment, EnvironmentParseError>`. Accepts `non_production`, `simulation` and `production` in any case. |
     | `env.as_str()` | The same text, in lower case |
@@ -46,8 +47,9 @@ Validation and signing do not depend on the environment.
     ```
 
     The values are `Environment.NON_PRODUCTION`, `SIMULATION` and `PRODUCTION`. `Config()` is
-    non-production. `config.env` returns the environment. Close the configuration with
-    `with` or `close()`.
+    non-production. `config.env` returns the environment. Close a configuration that you keep with
+    `with` or `close()`. One that you pass straight to a client, as in
+    `ZatcaClient(Config(Environment.SIMULATION))`, needs no closing.
 
 === "JavaScript"
 
@@ -130,9 +132,9 @@ Validation and signing do not depend on the environment.
     `--env` takes `non-production`, `simulation` or `production`. The default is
     `non-production`. The other commands give the same result in every environment.
 
-{% if slug not in ("cli", "javascript") %}
-To test against your own server, set the `FATOORA_ZATCA_BASE_URL` environment variable to
-its address. It replaces the address above.
+{% if slug != "cli" %}
+To test against your own server, [set the endpoint of the client](api-client.md#endpoint). It
+replaces the address above.
 {% endif %}
 
 ## See also

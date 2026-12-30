@@ -9,7 +9,7 @@ export class BytesList {
     /** @internal */
     get ffiValue(): pointer;
     /** @internal */
-    constructor();
+    private constructor();
 
 
     len(): number;

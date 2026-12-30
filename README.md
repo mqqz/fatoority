@@ -1,482 +1,220 @@
-<h1 align="center">
-  🇸🇦 fatoority 🧾
-  </br>
-  <a href="https://github.com/mqqz/fatoority">
-    <img src="https://github.com/mqqz/fatoority/blob/main/docs/assets/images/crab-logo.webp" height=150px alt="fatoority-logo">
-  </a>
-</h1>
 <p align="center">
-<a target="_blank" href="#license"><img src="https://img.shields.io/badge/License-MIT%20OR%20Apache--2.0-green.svg"/></a>
-<a href="https://codecov.io/gh/mqqz/fatoority"><img src="https://codecov.io/gh/mqqz/fatoority/graph/badge.svg?token=JRI6609XU6"/></a>
-</p>
-<p align="center">
-<a href="https://docs.fatoority.com">🌐 Homepage</a> &nbsp;&bull;&nbsp;
-<a href="#-features">⚡ Features</a> &nbsp;&bull;&nbsp;
-<a href="#-installation">📥 Installation</a> &nbsp;&bull;&nbsp;
-<a href="#-examples">💡 Examples</a> &nbsp;&bull;&nbsp;
-<a href="#%EF%B8%8F-documentation">🗂️ Documentation</a>
+  <a href="https://fatoority.com"><img src="https://github.com/mqqz/fatoority/raw/main/docs/assets/images/crab-logo.webp" height="150" alt="The fatoority crab"></a>
 </p>
 
-#
+<h1 align="center">fatoority: ZATCA Phase 2 e-invoicing SDK</h1>
 
-`fatoority` is an open-source ZATCA Phase 2 SDK and CLI for Saudi e-invoicing (Fatoora). Build standard and
-simplified invoices from application data, including credit notes, debit notes,
-and prepayment invoices. Calculate totals and VAT, generate UBL XML, then sign
-and validate invoices locally before submitting them through the ZATCA APIs.
+<p align="center">
+  <a href="https://github.com/mqqz/fatoority/actions/workflows/rust.yml"><img src="https://img.shields.io/github/actions/workflow/status/mqqz/fatoority/rust.yml?branch=main&label=tests&logo=github" alt="Test status"></a>
+  <a href="https://codecov.io/gh/mqqz/fatoority"><img src="https://codecov.io/gh/mqqz/fatoority/graph/badge.svg?token=JRI6609XU6" alt="Test coverage"></a>
+  <a href="#license"><img src="https://img.shields.io/badge/license-MIT%20or%20Apache--2.0-blue" alt="License: MIT or Apache 2.0"></a>
+</p>
 
-With bindings and support for many programming languages:
-- 🦀 Rust <a href="https://crates.io/crates/fatoora-core"><img src="https://img.shields.io/crates/v/fatoora-core?logo=rust&label=fatoora-core" alt="fatoora-core Crates.io Version"/></a>
-  
-- 🐍 Python <a href="https://pypi.org/project/fatoority/"><img src="https://img.shields.io/pypi/v/fatoority?logo=python" alt="PyPi Version"/></a>
+<p align="center">
+  <a href="https://fatoority.com">Homepage</a> ·
+  <a href="https://docs.fatoority.com">Documentation</a> ·
+  <a href="https://fatoority.com/tools/">Free ZATCA tools</a> ·
+  <a href="https://fatoority.com/errors/">ZATCA errors explained</a> ·
+  <a href="https://github.com/mqqz/fatoority/blob/main/CHANGELOG.md">Changelog</a>
+</p>
 
-- 🇯‌🇸‌ JavaScript / TypeScript <a href="https://www.npmjs.com/package/fatoority"><img src="https://img.shields.io/npm/v/fatoority?logo=javascript" alt="NPM Version"/></a>
+fatoority is an open-source library and command line tool for Saudi e-invoicing (Fatoora). It builds
+standard and simplified invoices from your data, signs them, checks them against ZATCA's rules on your
+own machine, and reports or clears them through ZATCA's API. The same Rust core runs in every
+language below, and you need neither Java nor ZATCA's own SDK.
 
-- 🟣 C# / .NET <a href="https://www.nuget.org/packages/Fatoority"><img src="https://img.shields.io/nuget/v/Fatoority?logo=dotnet" alt="NuGet Version"/></a>
+<p dir="rtl" lang="ar">مكتبة برمجية مفتوحة المصدر للمرحلة الثانية (الربط والتكامل) من الفوترة الإلكترونية في السعودية: تنشئ الفواتير وتوقّعها وتتحقق منها وترسلها إلى هيئة الزكاة والضريبة والجمارك.</p>
 
-- ☕ Kotlin / Java / Android <a href="https://central.sonatype.com/artifact/com.fatoority/fatoority"><img src="https://img.shields.io/maven-central/v/com.fatoority/fatoority?logo=kotlin" alt="Maven Central Version"/></a>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/images/steps-dark.svg">
+    <img src="docs/assets/images/steps-light.svg" alt="1. Build the invoice. 2. Sign it. 3. Check it on your own machine. 4. Report or clear it with ZATCA.">
+  </picture>
+</p>
 
-- 🎯🦋 Dart/Flutter <a href="https://pub.dev/packages/fatoority"><img src="https://img.shields.io/pub/v/fatoority?logo=dart" alt="Pub Version"/></a>
+> [!NOTE]
+> fatoority is an independent project. It is not affiliated with or endorsed by ZATCA
+> (Zakat, Tax and Customs Authority).
 
-- 🌀 C/C++ (through the C FFI see [releases](https://github.com/mqqz/fatoority/releases))
+## Install
 
-- 🔌 Also, a Command Line Interface (CLI) Tool  <a href="https://crates.io/crates/fatoora-cli"><img src="https://img.shields.io/crates/v/fatoora-cli?logo=rust&label=fatoora-cli" alt="fatoora-cli Crates.io Version"/></a>
-
-> **Disclaimer**:
-> `fatoority` is not affiliated, associated, authorized, endorsed by, or in any way officially connected with ZATCA (Zakat, Tax and Customs Authority), or any of its subsidiaries or its affiliates.
-> The official ZATCA website can be found at https://zatca.gov.sa.
-
-## 🗂️ Documentation
-[Choose your language](https://docs.fatoority.com) for a quickstart, short guides and
-the reference. The [sandbox walkthrough](https://docs.fatoority.com/guides/sandbox-walkthrough/)
-is one complete program: create an invoice, sign it, validate it and report it.
-
-For local XML output, start with [invoice creation](https://docs.fatoority.com/guides/invoice-creation/), browse the
-[guides](https://docs.fatoority.com), or read the [Rust API reference](https://docs.rs/fatoora-core/latest/fatoora_core/).
-
-## ⚡ Features
-
-| Build into your application | What fatoority provides |
-| --- | --- |
-| 🧾 [Invoice creation](https://docs.fatoority.com/guides/invoice-creation/) | Typed builders for standard and simplified tax invoices, credit/debit notes, and prepayments; UBL XML output. |
-| 💰 [Pricing and VAT](https://docs.fatoority.com/guides/invoice-recipes/) | Exact decimal calculations, mixed VAT categories and rates, exemptions, line and document discounts/charges, price-base quantities, and payable totals. |
-| 💼 [Business document data](https://docs.fatoority.com/reference/invoice-model/) | Purchase orders, contracts, delivery dates, payment accounts/instructions, repeated references, and party/item identifiers. |
-| </>  [XML import](https://docs.fatoority.com/reference/xml/) | Read supported invoice fields into structured data. Signed import checks signature, digest, and QR consistency and retains the original XML. |
-| ✅ [Local validation](https://docs.fatoority.com/guides/validation/) | UBL schemas and all 257 business-rule assertions in the pinned SDK 238-R3.4.8 profile, with structured findings and explicit stage coverage. |
-| ✍️ [Invoice Signing](https://docs.fatoority.com/guides/invoice-signing/) | Sign XML with a matching certificate and key, and compute invoice hashes. |
-| 🔐 [HSM and KMS Signing](https://docs.fatoority.com/guides/external-signing/) | Generate the CSR and sign invoices with a key that never leaves an HSM, cloud KMS or other external signer. |
-| 𖣯 [QR Generation](https://docs.fatoority.com/guides/qr/) | Generate base64 QR payloads or read them from signed XML. |
-| 📩 [CSR Generation](https://docs.fatoority.com/guides/csr/) | Generate signing keys and certificate requests for device onboarding. |
-| 📨 [API Requests](https://docs.fatoority.com/guides/api/) | Obtain and renew credentials, check compliance, report simplified invoices, and request standard-invoice clearance. |
-
-Local invoice processing needs no official SDK installation or network access.
-The Rust core has no Java dependency.
-Use the JavaScript WebAssembly package in Node.js or a browser, the Dart package in
-Flutter apps for mobile and desktop, and the Kotlin/Java artifact in native Android apps. API calls require network access; prepared
-requests let you use your own HTTP transport.
-
-🚀 The recorded .NET benchmarks measured hashing at 9.1–14.4×, signing at 10.6–15.0×,
-and validation at over 200× the speed of the official .NET SDK on the tested
-fixtures. Against the official Java SDK, the recorded Java benchmarks measured
-hashing at 2.0–2.6×, signing at 3.3–4.3×, and validation at 75–85×. The
-separate CLI hashing benchmark measured about 187×, including
-process startup. See [benchmarks](https://docs.fatoority.com/benchmarks/) for
-hardware, versions, timings, and reproduction instructions.
-
-⚙️ The test suite includes property tests, fuzzing, and recorded comparisons with
-the official SDK. See [SDK compatibility](https://docs.fatoority.com/development/sdk-parity/)
-for the tested scope. Local validation does not establish certificate issuer
-trust or ZATCA gateway acceptance.
-
-## 📥 Installation
-<details>
-<summary>Rust</summary>
-  
-```sh
-cargo add fatoora-core
-```
-</details>
+| Language | Install | Package | Documentation |
+| --- | --- | --- | --- |
+| Python | `pip install fatoority` | [![PyPI version](https://img.shields.io/pypi/v/fatoority?label=PyPI&logo=pypi&logoColor=white)](https://pypi.org/project/fatoority/) | [Guide](https://docs.fatoority.com/python/) |
+| JavaScript, TypeScript | `npm install fatoority` | [![npm version](https://img.shields.io/npm/v/fatoority?label=npm&logo=npm)](https://www.npmjs.com/package/fatoority) | [Guide](https://docs.fatoority.com/javascript/) |
+| C#, .NET 8 | `dotnet add package Fatoority` | [![NuGet version](https://img.shields.io/nuget/v/Fatoority?label=NuGet&logo=nuget)](https://www.nuget.org/packages/Fatoority) | [Guide](https://docs.fatoority.com/csharp/) |
+| Java | Maven or Gradle, see below | [![Maven Central version](https://img.shields.io/maven-central/v/com.fatoority/fatoority?label=Maven%20Central&logo=apachemaven)](https://central.sonatype.com/artifact/com.fatoority/fatoority) | [Guide](https://docs.fatoority.com/java/) |
+| Kotlin, Android | Gradle, see below | [![Maven Central version for Android](https://img.shields.io/maven-central/v/com.fatoority/fatoority-android?label=Maven%20Central&logo=apachemaven)](https://central.sonatype.com/artifact/com.fatoority/fatoority-android) | [Guide](https://docs.fatoority.com/kotlin/) |
+| Flutter, Dart | `flutter pub add fatoority` | [![pub.dev version](https://img.shields.io/pub/v/fatoority?label=pub.dev&logo=dart)](https://pub.dev/packages/fatoority) | [Guide](https://docs.fatoority.com/dart/) |
+| Rust | `cargo add fatoora-core` | [![crates.io version](https://img.shields.io/crates/v/fatoora-core?label=crates.io&logo=rust)](https://crates.io/crates/fatoora-core) | [Guide](https://docs.fatoority.com/rust/) |
+| C, C++ | [Download the library](https://github.com/mqqz/fatoority/releases) | [![crates.io version of the C library](https://img.shields.io/crates/v/fatoora-ffi?label=crates.io&logo=rust)](https://crates.io/crates/fatoora-ffi) | [Guide](https://docs.fatoority.com/c/) |
+| Command line | `cargo install fatoora-cli` | [![crates.io version of the command line](https://img.shields.io/crates/v/fatoora-cli?label=crates.io&logo=rust)](https://crates.io/crates/fatoora-cli) | [Guide](https://docs.fatoority.com/cli/) |
 
 <details>
-<summary>Python</summary>
-  
-```sh
-pip install fatoority
-```
-</details>
-
-<details>
-<summary>JavaScript / TypeScript</summary>
-
-```sh
-npm install fatoority
-```
-</details>
-
-<details>
-<summary>C# / .NET 8</summary>
-
-```sh
-dotnet add package Fatoority
-```
-
-</details>
-
-<details>
-<summary>Kotlin / Java / Android</summary>
-
-Install a published release from Maven Central.
-
-**Gradle** (`build.gradle.kts`):
+<summary><b>Gradle</b>, for Kotlin and Java</summary>
 
 ```kotlin
 repositories { mavenCentral() }
 dependencies {
-    implementation("com.fatoority:fatoority:0.8.0")
+    implementation("com.fatoority:fatoority:0.9.0")
 }
 ```
 
-**Maven** (`pom.xml`):
+</details>
+
+<details>
+<summary><b>Maven</b></summary>
 
 ```xml
 <dependency>
   <groupId>com.fatoority</groupId>
   <artifactId>fatoority</artifactId>
-  <version>0.8.0</version>
+  <version>0.9.0</version>
 </dependency>
 ```
 
-For Android, use `com.fatoority:fatoority-android:0.8.0` instead of the desktop
-artifact. Java/Kotlin imports remain `com.fatoora`.
-
 </details>
 
-<details>
-<summary>Dart / Flutter</summary>
+On Android, use `com.fatoority:fatoority-android:0.9.0` instead. In both, the package to import is
+`com.fatoora`.
 
-**Dart** 3.10 or later:
+For C and C++, download the `fatoora-ffi-*` archive for your platform. The
+[fatoora-ffi README](https://github.com/mqqz/fatoority/blob/main/fatoora-ffi/README.md)
+shows how to compile and link. The
+[releases](https://github.com/mqqz/fatoority/releases) also have the command line tool as a ready program
+(`fatoora-cli-*`).
 
-```sh
-dart pub add fatoority
-```
+## Your first invoice
 
-**Flutter** 3.38.1 or later:
+This program builds a simplified invoice, signs it and runs the strict check: the schema,
+ZATCA's rules, the signature, the QR code, the certificate and the invoice's place in the chain.
+Nothing is sent. You need fatoority 0.9 or later.
 
-```sh
-flutter pub add fatoority
-```
+To try it without a ZATCA account, save
+[`certificate.pem` and `private-key.pem`](https://github.com/mqqz/fatoority/tree/main/docs/assets/examples)
+next to your program. They are public, so use them only for testing.
 
-Then import it with `import 'package:fatoority/fatoority.dart';`. The package includes
-the native libraries for Android, iOS, macOS, Windows and Linux. See the
-[Dart reference](https://docs.fatoority.com/dart/reference/package/) for supported
-architectures and the network permission that Android and macOS apps need.
-
-</details>
-
-<details>
-<summary>C/C++</summary>
-  
-Download the `fatoora-ffi-*` archive for your platform from
-[releases](https://github.com/mqqz/fatoority/releases) and extract it. The shared
-library is at the archive root. The C API header is `include/fatoora.h`,
-with its adapter in `src/fatoora.c` and generated headers in `include/generated`; C++ headers
-are in `include/diplomat-cpp` and expose types in namespace `fatoora`.
-
-For example, on Linux, compile your application from the extracted directory:
-
-```sh
-cc -std=c11 -Iinclude app.c src/fatoora.c -L. -lfatoora_ffi -Wl,-rpath,'$ORIGIN' -o app
-c++ -std=c++17 -Iinclude/diplomat-cpp app.cpp -L. -lfatoora_ffi -Wl,-rpath,'$ORIGIN' -o app-cpp
-```
-
-Include `fatoora.h` in C or `fatoora/Config.hpp` in C++. Keep the shared library
-beside these executables. On Windows, link the supplied import library and keep
-the DLLs from the archive beside your executable.
-
-To build the library from a source checkout:
-
-```sh
-cargo build -p fatoora-ffi --release --locked
-```
-
-The [C API](https://docs.fatoority.com/c/reference/package/)
-provides one `fatoora.h`, plain strings, shared errors, and named-field options.
-Compile `bindings/c/fatoora.c` once with your application, add `bindings/c` to
-your include path, and link `fatoora_ffi`. Release archives also include the C
-examples under `examples/c`.
-
-The library is written to `target/release/`. The generated headers are checked in
-under `bindings/c/generated` and `bindings/cpp`; raw ABI callers use those include paths and
-`-Ltarget/release` when compiling against a source build. Cargo does not regenerate
-headers. After changing bridge declarations, follow the
-[Diplomat generation workflow](https://github.com/mqqz/fatoority/blob/main/docs/development/diplomat.md#generate-and-verify).
-</details>
-
-<details>
-<summary>CLI</summary>
-  
-The cli tool can also be installed with `cargo`: 
-
-```
-cargo install fatoora-cli
-```
-Alternatively, you can grab the precompiled binary for your platform on the repo's [releases](https://github.com/mqqz/fatoority/releases) (`fatoora-cli-*`). Extract the archive and run `fatoora`.
-</details>
-
-## 💡 Examples
-
-<details>
-<summary>Create an invoice</summary>
-
-Build a simplified invoice with two SAR 50 items and 15% VAT. The library
-calculates SAR 15 VAT and a SAR 115 payable total, then writes `invoice.xml`.
-This example uses demonstration identity and invoice-history data; replace them
-for your integration. Running it replaces `invoice.xml` in the working folder.
-
-Install with `pip install fatoority`, save as `creation.py`, and run `python creation.py`.
+This is Python. The guides in the table above have the same program for each language.
 
 ```python
 from datetime import datetime, timezone
 from pathlib import Path
-from uuid import UUID
-from fatoora import (Address, InvoiceBuilder, InvoiceSubType, InvoiceTypeKind,
-                     PaymentMeans, VatCategory)
+from uuid import uuid4
 
-seller_address = Address(
-    "SA", "Riyadh", "King Fahd Road", "1234", "12222",
-    additional_number="5678", district="Olaya",
-)
+from fatoora import (Address, ChainPosition, InvoiceBuilder, InvoiceSigner, InvoiceSubType,
+                     InvoiceTypeKind, PaymentMeans, VatCategory)
+
+# The device's first invoice. For the next one, use ChainPosition.after(counter, hash).
+position = ChainPosition.first()
+
 invoice = (
     InvoiceBuilder(
         InvoiceTypeKind.TAX, InvoiceSubType.SIMPLIFIED,
         id="INV-1001",
-        uuid=UUID("8e6000cf-1a98-4174-b3e7-b5d5954bc10d"),
-        issue_datetime=datetime(2026, 10, 26, 9, 0, tzinfo=timezone.utc),
+        uuid=uuid4(),
+        issue_datetime=datetime.now(timezone.utc),
         currency="SAR",
-        # Demonstration predecessor; use your own invoice history in production.
-        previous_invoice_hash="NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ==",
-        invoice_counter=1,
-        vat_category=VatCategory.STANDARD,
+        chain_position=position,
     )
-    .set_seller("Example Store", address=seller_address, vat_id="399999999900003",
-                other_id="7003339333", other_id_scheme="CRN")
-    .add_payment_means(PaymentMeans("10"))
+    .set_seller(
+        "Example Store",
+        address=Address("SA", "Riyadh", "King Fahd Road", "1234", "12222",
+                        additional_number="5678", district="Olaya"),
+        vat_id="399999999900003", other_id="7003339333", other_id_scheme="CRN",
+    )
+    .add_payment_means(PaymentMeans("10"))  # 10 = cash
     .add_line_item(description="Notebook", quantity="2", unit_code="PCE", unit_price="50",
                    vat_rate="15", vat_category=VatCategory.STANDARD)
     .build()
 )
-Path("invoice.xml").write_text(invoice.xml, encoding="utf-8")
-totals = invoice.totals
-print(f"VAT: {totals.tax_amount} SAR")
-print(f"Payable: {totals.payable_amount} SAR")
-print("Saved invoice.xml")
+print(invoice.totals.tax_amount, invoice.totals.payable_amount)  # 15 115
+
+# Sign with the certificate and key of your device.
+signer = InvoiceSigner.from_pem(Path("certificate.pem").read_text(),
+                                Path("private-key.pem").read_text())
+signed = invoice.sign(signer)
+
+# The strict check raises IssuanceValidationError if anything is wrong.
+validated = signed.validate_for_issuance(position)
+for warning in validated.warnings:
+    print(warning.code, warning.message)
+Path("signed.xml").write_bytes(validated.invoice.xml.encode())
+print(signed.invoice_hash, signed.qr_code)
 ```
 
-See [invoice creation](https://docs.fatoority.com/guides/invoice-creation/) for the
-Rust example and next steps. Building checks model fields and arithmetic; run
-local validation separately before submission.
-</details>
+Next, [create a CSR](https://docs.fatoority.com/python/guides/csr/) for your device and
+[send the invoice to ZATCA](https://docs.fatoority.com/python/guides/api/). The
+[sandbox walkthrough](https://docs.fatoority.com/guides/sandbox-walkthrough/) is one complete program, from an
+invoice to a report in ZATCA's sandbox.
 
-<details>
-<summary>CSR Generation</summary>
+## What it does
 
-Rust
-```rust
-use fatoora_core::config::Environment;
-use fatoora_core::csr::{CsrProperties, SigningKey};
+The links open a page where you choose your language.
 
-let props = CsrProperties::from_file("csr.properties")?;
-let key = SigningKey::generate();
-let csr = props.build(&key, Environment::NonProduction)?;
-let csr_pem = csr.to_pem()?;
-let key_pem = key.to_pem()?;
-```
+| Task | What you get |
+| --- | --- |
+| [Create invoices](https://docs.fatoority.com/guides/invoice-creation/) | Standard and simplified invoices, credit notes, debit notes and prepayments, as UBL XML |
+| [Calculate VAT](https://docs.fatoority.com/guides/invoice-recipes/) | Exact decimal totals, with mixed rates, exemptions, discounts and charges |
+| [Read XML](https://docs.fatoority.com/reference/xml/) | The invoice as data. A signed invoice is only accepted if its signature, hash and QR code agree. |
+| [Check invoices](https://docs.fatoority.com/guides/validation/) | The UBL schema and all 257 business rules of ZATCA's SDK 238-R3.4.8, plus the signature, QR code and hash chain |
+| [Sign](https://docs.fatoority.com/guides/invoice-signing/) | The signature, invoice hash and [QR code](https://docs.fatoority.com/guides/qr/), with a PEM or DER key |
+| [Use an HSM or KMS](https://docs.fatoority.com/guides/external-signing/) | CSRs and signatures from a key that never leaves it |
+| [Onboard a device](https://docs.fatoority.com/guides/csr/) | The private key, the CSR and the credentials (CSIDs) |
+| [Use ZATCA's API](https://docs.fatoority.com/guides/api/) | Compliance checks, reporting, clearance and renewal |
 
-Python
-```python
-from fatoora import CsrProperties, Environment, SigningKey
+A check on your own machine cannot tell if ZATCA trusts your certificate or will accept the invoice.
+[What local validation proves](https://docs.fatoority.com/python/concepts/validation/) has the details.
 
-props = CsrProperties.from_file("csr.properties")
-key = SigningKey.generate()
-csr = props.build(key, Environment.NON_PRODUCTION)
-csr_pem = csr.to_pem_base64()
-key_pem = key.to_pem()
-```
+## Speed, size and tests
 
-JavaScript
-```js
-import { CsrProperties, Environment, SigningKey } from 'fatoority';
+| | fatoority | ZATCA's .NET SDK | ZATCA's Java SDK |
+| --- | --- | --- | --- |
+| Validate an invoice | 1.2 to 1.3 ms | 269 ms | 106 to 123 ms |
+| Start a .NET process and sign an invoice | 51 ms | 249 ms | |
+| Added to a .NET app for Linux | 17 MB | 105 MB | |
 
-const key = SigningKey.generate();
-const csr = CsrProperties.fromStr(propertiesText).build(key, Environment.NonProduction);
-const csrPem = csr.toPem();
-```
+So validation is over 200 times faster than with the .NET SDK, and 88 to 95 times faster than with the
+Java SDK. The times are for version 0.9.0, with two invoices on one Linux computer; version 0.8 takes
+about 6 ms for each validation. See
+[how all of this was measured](https://docs.fatoority.com/benchmarks/), and
+[fatoority or ZATCA's own SDK?](https://docs.fatoority.com/zatca-sdk-comparison/) for the other differences.
 
-Dart
-```dart
-import 'package:fatoority/fatoority.dart';
+The tests include property tests of the calculations, fuzzing of the XML, QR code and signing inputs,
+and [recorded comparisons with ZATCA's own SDK](https://docs.fatoority.com/development/sdk-parity/).
 
-final key = SigningKey.generate();
-final csr = CsrProperties.fromFile('csr.properties').build(key, Environment.nonProduction);
-final csrPem = csr.toPem();
-final keyPem = key.toPem();
-key.dispose();
-```
+## Free tools and error lookup
 
-CLI
-```bash
-fatoora csr --csr-config csr.properties --generated-csr csr.pem --private-key key.pem --pem
-```
-</details>
+These tools run in your browser, and nothing you paste is uploaded:
 
-<details>
-<summary>Invoice Signing</summary>
+- [ZATCA XML validator](https://fatoority.com/tools/xml-validator/): the UBL schema and all 257 business rules
+- [ZATCA QR code decoder](https://fatoority.com/tools/qr-decoder/): the seller, VAT number, totals, hash and signature
+- [Invoice hash calculator](https://fatoority.com/tools/invoice-hash/): compare the hash with the one in the XML
+- [All tools](https://fatoority.com/tools/): also sample invoices, an XML viewer, and CSR and certificate inspectors
 
-Rust
-```rust
-use fatoora_core::invoice::sign::InvoiceSigner;
+Did ZATCA return an error such as `invalid-invoice-hash` or `BR-KSA-27`? Look it up in
+[ZATCA errors explained](https://fatoority.com/errors/).
 
-let cert_pem = std::fs::read_to_string("cert.pem")?;
-let key_pem = std::fs::read_to_string("key.pem")?;
-let signer = InvoiceSigner::from_pem(cert_pem.trim(), key_pem.trim())?;
-let xml = std::fs::read_to_string("invoice.xml")?;
-let signed_xml = signer.sign_xml(&xml)?;
-```
+## Contributing
 
-CLI
-```bash
-fatoora sign --invoice invoice.xml --cert cert.pem --key key.pem --signed-invoice signed.xml
-```
-</details>
+Bug reports, fixes and documentation are welcome. Read
+[CONTRIBUTING.md](https://github.com/mqqz/fatoority/blob/main/CONTRIBUTING.md) first, and report a security problem [in private](https://github.com/mqqz/fatoority/security/policy).
 
-<details>
-<summary>Validation</summary>
+## Author
 
-Rust
-```rust
-use fatoora_core::invoice::validation::{Validator, ZatcaValidationOptions};
+[@mqqz](https://github.com/mqqz) started fatoority and maintains it next to other work. Need help with
+a ZATCA integration? Get in touch.
 
-let xml = std::fs::read_to_string("invoice.xml")?;
-let options = ZatcaValidationOptions {
-    previous_invoice_hash: Some(previous_hash_from_history),
-    ..Default::default()
-};
-let report = Validator::new().validate_zatca(&xml, &options)?;
-if !report.is_valid() {
-    // Inspect stages and findings; missing predecessor context is incomplete.
-}
-```
+## ZATCA's own pages
 
-CLI
-```bash
-fatoora validate --invoice invoice.xml --profile zatca --format json \
-  --previous-invoice-hash "$PREVIOUS_INVOICE_HASH"
-```
-
-The local profile implements all 257 business-rule assertions from SDK
-`238-R3.4.8`, plus applicable signature, QR and predecessor checks. It preserves
-warnings and partial reports. Standard invoices skip signature/QR checks under
-this SDK profile. Local validation does not establish issuer trust or remote
-acceptance. `Validator::validate_xml` and the default CLI profile
-continue to check XSD only.
-</details>
-
-<details>
-<summary>QR Generation & Reading</summary>
-
-Rust
-```rust
-use fatoora_core::invoice::xml::parse::parse_signed_invoice_xml;
-
-let xml = std::fs::read_to_string("signed.xml")?;
-let signed = parse_signed_invoice_xml(&xml)?;
-let qr = signed.qr_code();
-```
-
-CLI
-```bash
-fatoora qr --invoice invoice.xml
-fatoora qr --invoice signed.xml
-fatoora qr --invoice signed.xml --fail-on-signed
-fatoora qr-read --invoice signed.xml
-```
-</details>
-
-<details>
-<summary>Invoice Hash</summary>
-
-Rust
-```rust
-use fatoora_core::invoice::xml::parse::parse_finalized_invoice_xml;
-
-let xml = std::fs::read_to_string("invoice.xml")?;
-let invoice = parse_finalized_invoice_xml(&xml)?;
-let hash = invoice.hash()?;
-```
-
-CLI
-```bash
-fatoora generate-hash --invoice invoice.xml
-```
-</details>
-
-<details>
-<summary>Invoice Request Payload</summary>
-
-Rust
-```rust
-use fatoora_core::invoice::xml::parse::parse_signed_invoice_xml;
-
-let xml = std::fs::read_to_string("signed.xml")?;
-let signed = parse_signed_invoice_xml(&xml)?;
-let payload = serde_json::json!({
-    "invoiceHash": signed.invoice_hash(),
-    "uuid": signed.uuid(),
-    "invoice": signed.to_xml_base64(),
-});
-```
-
-CLI
-```bash
-fatoora invoice-request --invoice signed.xml --api-request request.json
-```
-</details>
-
-For discounts, mixed VAT, credit notes, and prepayments, see the
-[invoice recipes](https://docs.fatoority.com/guides/invoice-recipes/).
-
-## 🤝 Contributing
-
-Contributions are always welcome! See [CONTRIBUTING.md](CONTRIBUTING.md) for more details.
-
-## 🪧 Roadmap
-- Increase test coverage to 100% (Inshallah)
-- Expand bindings to other languages (subject to demand)
-- PDF invoice generation
-
-## Author 🤓
-
-This project began as a personal undertaking, and 
-continues to be developed and maintained by me [@mqqz](https://github.com/mqqz).
-
-While this means development happens alongside other commitments, I do my
-best to keep the project maintained and responsive to issues. Contributions,
-feedback, and suggestions are always welcome.
-
-If you or your team are working on fintech or ZATCA integrations and need help building
-reliable scalable infrastructure, feel free to get in touch.
-
-## 🔗 Relevant Links
-- [ZATCA E-Invoicing Homepage](https://zatca.gov.sa/en/E-Invoicing/Pages/default.aspx)
-- [ZATCA Fatoora SDK](https://sandbox.zatca.gov.sa/downloadSDK)
-- [ZATCA API Sandbox](https://sandbox.zatca.gov.sa/IntegrationSandbox)
+- [E-invoicing](https://zatca.gov.sa/en/E-Invoicing/Pages/default.aspx)
+- [SDK download](https://sandbox.zatca.gov.sa/downloadSDK)
+- [Developer sandbox](https://sandbox.zatca.gov.sa/IntegrationSandbox)
 
 ## License
 
-This project's code is licensed under either the [MIT License](LICENSE-MIT) or the
+The original code is licensed under the [MIT License](LICENSE-MIT) or the
 [Apache License, Version 2.0](LICENSE-APACHE), at your option.
 
-Third-party schemas, fixtures, templates, and dependencies retain their applicable
-upstream licenses and notices. The project license does not relicense those materials.
-
-See [third-party notices](THIRD_PARTY_NOTICES.md) for attribution, applicable
-terms, and outstanding permission questions.
+Schemas, validation rules, test files and dependencies from others keep their own licenses, and the
+project license does not replace them. Read the [third-party notices](THIRD_PARTY_NOTICES.md) for the
+sources, the terms and the open questions about permission.

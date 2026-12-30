@@ -16,6 +16,8 @@ import 'raw/lib.g.dart' as raw;
 part 'client.dart';
 part 'errors.dart';
 part 'facade.g.dart';
+part 'http_response.dart';
+part 'renewal.dart';
 part 'response.dart';
 part 'runtime.dart';
 part 'xml.dart';

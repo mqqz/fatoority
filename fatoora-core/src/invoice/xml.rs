@@ -17,6 +17,103 @@ use thiserror::Error;
 #[derive(Debug, Clone, Copy)]
 struct InvoiceXml<'a, T: InvoiceView + ?Sized>(&'a T);
 
+/// A limit on the size of the XML of one invoice.
+///
+/// The library writes, signs and validates no invoice above these limits. They are limits of
+/// the library, not of ZATCA. An invoice of about 2,000 lines reaches [`Nodes`](Self::Nodes)
+/// first; the other limits lie far above it for an invoice that the library builds.
+///
+/// ```
+/// use fatoora_core::invoice::xml::XmlLimit;
+///
+/// assert_eq!(XmlLimit::Nodes.max(), 100_000);
+/// assert_eq!(XmlLimit::Bytes.max(), 8 * 1024 * 1024);
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum XmlLimit {
+    /// The length of the XML in bytes.
+    Bytes,
+    /// The number of elements.
+    Elements,
+    /// The number of nodes: the elements, the texts (also white space between elements) and
+    /// the comments of the invoice, without its signature and QR code.
+    Nodes,
+    /// How deep the elements are nested.
+    Depth,
+    /// The number of attributes in the document, without the declarations of namespaces.
+    Attributes,
+    /// The number of attributes of one element.
+    ElementAttributes,
+    /// The namespaces in scope, counted again at each element. A declaration counts once for
+    /// each 100 bytes or part of them, and an element with several declarations or prefixed
+    /// attributes counts its namespaces once for each of these.
+    Namespaces,
+}
+
+impl XmlLimit {
+    /// The largest value that the library takes.
+    pub const fn max(self) -> usize {
+        match self {
+            Self::Bytes => constants::MAX_XML_DOCUMENT_BYTES,
+            Self::Elements => lexical::MAX_ELEMENTS,
+            Self::Nodes => canonicalize::MAX_NODES,
+            Self::Depth => lexical::MAX_DEPTH,
+            Self::Attributes => lexical::MAX_ATTRIBUTES,
+            Self::ElementAttributes => lexical::MAX_ELEMENT_ATTRIBUTES,
+            Self::Namespaces => lexical::MAX_NAMESPACE_COPIES,
+        }
+    }
+
+    /// The name of the limit in the error details of the bindings.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Bytes => "bytes",
+            Self::Elements => "elements",
+            Self::Nodes => "nodes",
+            Self::Depth => "depth",
+            Self::Attributes => "attributes",
+            Self::ElementAttributes => "element_attributes",
+            Self::Namespaces => "namespaces",
+        }
+    }
+
+    pub(crate) fn of(error: &lexical::XmlError) -> Option<Self> {
+        match error {
+            lexical::XmlError::Limit(lexical::LIMIT_BYTES) => Some(Self::Bytes),
+            lexical::XmlError::Limit(lexical::LIMIT_ELEMENTS) => Some(Self::Elements),
+            lexical::XmlError::Limit(lexical::LIMIT_DEPTH) => Some(Self::Depth),
+            lexical::XmlError::Limit(lexical::LIMIT_ATTRIBUTES) => Some(Self::Attributes),
+            lexical::XmlError::Limit(lexical::LIMIT_ELEMENT_ATTRIBUTES) => {
+                Some(Self::ElementAttributes)
+            }
+            lexical::XmlError::Limit(lexical::LIMIT_NAMESPACES) => Some(Self::Namespaces),
+            lexical::XmlError::Limit(lexical::LIMIT_NODES) => Some(Self::Nodes),
+            _ => None,
+        }
+    }
+}
+
+impl std::fmt::Display for XmlLimit {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Bytes => write!(f, "its XML is longer than {} bytes", self.max()),
+            Self::Elements => write!(f, "its XML has more than {} elements", self.max()),
+            Self::Nodes => write!(f, "its XML has more than {} nodes", self.max()),
+            Self::Depth => write!(f, "its XML is nested deeper than {} elements", self.max()),
+            Self::Attributes => write!(f, "its XML has more than {} attributes", self.max()),
+            Self::ElementAttributes => {
+                write!(f, "an element has more than {} attributes", self.max())
+            }
+            Self::Namespaces => write!(
+                f,
+                "its elements have more than {} namespaces in scope together",
+                self.max()
+            ),
+        }
+    }
+}
+
 /// XML serialization error.
 #[derive(Debug, Error)]
 #[non_exhaustive]
@@ -28,20 +125,32 @@ pub enum InvoiceXmlError {
         #[source]
         source: crate::Diagnostic,
     },
+    /// The XML of the invoice would be above a limit of the library.
+    #[error("the invoice is too large: {limit}")]
+    TooLarge {
+        /// The limit that the invoice is above.
+        limit: XmlLimit,
+    },
 }
 
 impl InvoiceXmlError {
     /// Shared classification used by bindings.
     pub fn kind(&self) -> crate::ErrorKind {
-        crate::ErrorKind::Xml
+        match self {
+            Self::Serialize { .. } => crate::ErrorKind::Xml,
+            Self::TooLarge { .. } => crate::ErrorKind::InvalidInput,
+        }
     }
 }
 
-/// XML formatting options.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+/// How [`FinalizedInvoice::to_xml_with_format`] writes the white space between elements.
+///
+/// This white space is part of the [invoice hash](super::compute_invoice_hash), so the same
+/// invoice has another hash in each format. There is no `Default`: for the format in which a
+/// [`FinalizedInvoice`] is hashed and signed, call [`FinalizedInvoice::to_xml`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum XmlFormat {
     /// No indentation or line breaks between elements.
-    #[default]
     Compact,
     /// Each element on its own line, indented per nesting level.
     Pretty {
@@ -250,7 +359,22 @@ pub fn begin_signing(
     xml: &str,
     certificate: &crate::certificate::Certificate,
 ) -> Result<super::sign::PendingXmlSignature, super::sign::SigningError> {
-    super::sign::PendingXmlSignature::prepare(xml, certificate)
+    super::sign::PendingXmlSignature::prepare(xml, certificate, None)
+}
+
+/// [`begin_signing`] at a time that you give, instead of the time of the system clock: see
+/// [`FinalizedInvoice::sign_at`].
+///
+/// # Errors
+/// Returns [`SigningError`](super::sign::SigningError) if the XML cannot be
+/// parsed, the certificate does not hold a secp256k1 key, or the certificate is
+/// outside its validity period at `at`.
+pub fn begin_signing_at(
+    xml: &str,
+    certificate: &crate::certificate::Certificate,
+    at: crate::Timestamp,
+) -> Result<super::sign::PendingXmlSignature, super::sign::SigningError> {
+    super::sign::PendingXmlSignature::prepare(xml, certificate, Some(at))
 }
 
 struct InvoiceTotalsXml<'a> {
@@ -1217,11 +1341,17 @@ impl<'a> Serialize for InvoiceLineXml<'a> {
 impl FinalizedInvoice {
     /// Serialize to XML using two-space indentation.
     ///
+    /// This is the XML that [`compute_invoice_hash`](Self::compute_invoice_hash) hashes and that
+    /// [`sign`](Self::sign) and [`begin_signing`](Self::begin_signing) sign.
+    ///
     /// No serialization trait import is needed. Signed invoices instead expose
     /// their exact stored XML through `SignedInvoice::xml()` and `into_xml()`.
     ///
+    /// [`from_xml`](Self::from_xml) reads the text as an equal invoice.
+    ///
     /// # Errors
-    /// Returns [`InvoiceXmlError`] if XML serialization fails.
+    /// Returns [`InvoiceXmlError::TooLarge`] if the XML would be too large to read again, and
+    /// another [`InvoiceXmlError`] if XML serialization fails.
     ///
     /// # Examples
     /// ```rust,no_run
@@ -1239,8 +1369,12 @@ impl FinalizedInvoice {
 
     /// Serialize unsigned invoice XML with the requested formatting.
     ///
+    /// To hash or sign the invoice, use [`to_xml`](Self::to_xml): XML in another format has
+    /// another invoice hash than [`compute_invoice_hash`](Self::compute_invoice_hash) and
+    /// [`sign`](Self::sign) give.
+    ///
     /// # Errors
-    /// Returns [`InvoiceXmlError`] if XML serialization fails.
+    /// The same as [`to_xml`](Self::to_xml).
     pub fn to_xml_with_format(&self, format: XmlFormat) -> Result<String, InvoiceXmlError> {
         to_xml_with_format(self, format)
     }
@@ -1270,17 +1404,16 @@ fn to_xml_with_format<T: InvoiceView + ?Sized>(
             })?;
     }
 
-    // XML normalizes literal CR and CRLF before parsing text. Character
-    // references preserve the caller's value (including CR followed by LF).
-    if buffer.contains('\r') {
-        buffer = buffer.replace('\r', "&#13;");
-    }
-    if buffer.len() > constants::MAX_XML_DOCUMENT_BYTES {
-        return Err(InvoiceXmlError::Serialize {
-            source: crate::Diagnostic::new("XML output exceeds document byte limit"),
-        });
-    }
-    Ok(buffer)
+    // `<` is always escaped in text. The declaration at the start is not an element.
+    let elements = buffer.matches('<').count() - buffer.matches("</").count() - 1;
+    let limit = if buffer.len() > XmlLimit::Bytes.max() {
+        XmlLimit::Bytes
+    } else if elements > XmlLimit::Elements.max() {
+        XmlLimit::Elements
+    } else {
+        return Ok(buffer);
+    };
+    Err(InvoiceXmlError::TooLarge { limit })
 }
 
 impl<'a, T: InvoiceView + ?Sized> Serialize for InvoiceXml<'a, T> {
@@ -1531,7 +1664,6 @@ mod tests {
             .invoice_counter(0)
             .seller(seller)
             .payment_means(crate::invoice::PaymentMeans::new("10"))
-            .vat_category(VatCategory::Standard)
             .line_item(line_item);
         let invoice = builder.build().expect("build invoice");
         let xml_result = invoice.to_xml().unwrap();
@@ -1569,7 +1701,7 @@ mod tests {
             }
         }
         let xml = include_str!("../../tests/fixtures/invoices/sample-simplified-invoice.xml");
-        let original = parse::parse_finalized_invoice_xml(xml).unwrap();
+        let original = FinalizedInvoice::from_xml(xml).unwrap();
         let delivery = Delivery {
             actual_date: Some(InvoiceDate::parse("2024-01-01").unwrap()),
             latest_date: Some(InvoiceDate::parse("2024-01-02").unwrap()),
@@ -1608,10 +1740,9 @@ mod tests {
             .invoice_counter(1)
             .seller(original.data().seller().clone())
             .payment_means(crate::invoice::PaymentMeans::new("10"))
-            .vat_category(VatCategory::Standard)
             .line_item(line)
             .delivery(delivery)
-            .charge(adjustment.into())
+            .adjustment(adjustment)
             .build()
             .unwrap();
         fn fails(value: impl Serialize, field: &'static str) {

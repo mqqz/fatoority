@@ -3,8 +3,7 @@ import com.fatoora.*
 import java.io.File
 import java.math.BigDecimal
 import java.math.BigInteger
-import java.time.Instant
-import java.time.temporal.ChronoUnit
+import java.time.OffsetDateTime
 import java.util.UUID
 import kotlin.system.exitProcess
 import kotlinx.serialization.json.*
@@ -21,13 +20,11 @@ fun JsonObject.text(name: String): String =
 fun saveJson(file: File, value: JsonElement) =
     file.writeText(pretty.encodeToString(JsonElement.serializer(), value) + "\n")
 
-fun messages(count: BigInteger, get: (BigInteger) -> ValidationMessage) = buildJsonArray {
-    for (index in 0 until count.toInt()) {
-        get(index.toBigInteger()).use {
-            addJsonObject {
-                put("code", it.code)
-                put("message", it.message)
-            }
+fun messages(items: List<ValidationMessageData>) = buildJsonArray {
+    for (item in items) {
+        addJsonObject {
+            put("code", item.code)
+            put("message", item.message)
         }
     }
 }
@@ -39,9 +36,9 @@ fun handleResponse(response: ValidationResponse, output: File) {
             put("outcome", response.outcome.name)
             put("reporting_status", response.reportingStatusRaw)
             put("validation_status", results.statusRaw)
-            put("info", messages(results.infoLen, results::infoMessage))
-            put("warnings", messages(results.warningLen, results::warningMessage))
-            put("errors", messages(results.errorLen, results::errorMessage))
+            put("info", messages(results.infos))
+            put("warnings", messages(results.warnings))
+            put("errors", messages(results.errors))
         }
     }
     saveJson(File(output, "response.json"), summary)
@@ -50,16 +47,34 @@ fun handleResponse(response: ValidationResponse, output: File) {
     println("Sandbox reporting accepted. Keep any warnings in response.json.")
 }
 
-fun buildInvoice(data: JsonObject, uuid: String): FinalizedInvoice {
+/** The place after the last invoice of this device. The input has null if there is none. */
+fun positionAfter(last: JsonElement?): ChainPosition =
+    when (requireNotNull(last) { "Missing input field: last_invoice" }) {
+        JsonNull -> ChainPosition.first()
+        else -> last.jsonObject.let { ChainPosition.after(BigInteger(it.text("counter")), it.text("hash")) }
+    }
+
+/** Check the invoice strictly and keep its report, whether it passed or not. */
+fun validate(signed: SignedInvoice, position: ChainPosition, output: File) {
+    val file = File(output, "validation.json")
+    try {
+        signed.validateForIssuance(position).use { validated ->
+            validated.report().use { file.writeText(it.toJson()) }
+        }
+    } catch (error: IssuanceValidationException) {
+        file.writeText(error.report.toJson())
+        throw error
+    }
+}
+
+fun buildInvoice(data: JsonObject, uuid: String, position: ChainPosition): FinalizedInvoice {
     val seller = data.getValue("seller").jsonObject
     return InvoiceBuilder.create(InvoiceTypeKind.Tax, InvoiceSubType.Simplified).use { builder ->
         builder.setId(data.text("invoice_id"))
         builder.setUuid(uuid)
-        builder.setIssueDatetime(Instant.now().truncatedTo(ChronoUnit.SECONDS).toString())
+        builder.setIssueDatetime(OffsetDateTime.now())
         builder.setCurrency("SAR")
-        builder.setInvoiceCounter(BigInteger(data.text("invoice_counter")))
-        builder.setPreviousInvoiceHash(data.text("previous_invoice_hash"))
-        builder.setVatCategory(VatCategory.Standard)
+        builder.setChainPosition(position)
         Address.create("SA", seller.text("city"), seller.text("street"), seller.text("building_number"),
             seller.text("postal_code"), additionalNumber = seller.text("additional_number"),
             district = seller.text("district")).use { address ->
@@ -76,14 +91,15 @@ fun report(signed: SignedInvoice, token: String, secret: String, output: File) =
     Config.create(ENVIRONMENT).use { config ->
         ZatcaClient.create(config).use { client ->
             ProductionCsid.create(ENVIRONMENT, null, token, secret).use { credentials ->
-                client.reportSimplifiedInvoice(signed, credentials, ClearanceMode.Disabled, "en")
+                client.reportSimplifiedInvoice(signed, credentials, "en")
                     .use { handleResponse(it, output) }
             }
         }
     }
 
 fun run(inputPath: String, submit: Boolean) {
-    // Read credentials before creating an invoice; never write them into artifacts.
+    // Read credentials before creating an invoice; never
+    // write them into artifacts.
     val certificate = File(required("ZATCA_CERT_PATH")).readText()
     val key = File(required("ZATCA_KEY_PATH")).readText()
     val token = if (submit) required("ZATCA_TOKEN") else ""
@@ -101,7 +117,9 @@ fun run(inputPath: String, submit: Boolean) {
     fun stage(name: String) { state["stage"] = JsonPrimitive(name) }
     saveState()
     try {
-        buildInvoice(data, uuid).use { invoice ->
+        val position = positionAfter(data["last_invoice"])
+        state["invoice_counter"] = JsonPrimitive(position.invoiceCounter.toString())
+        buildInvoice(data, uuid, position).use { invoice ->
             File(output, "invoice.xml").writeText(invoice.xml)
             println("Created: SAR 100 net + SAR 15 VAT = SAR 115 payable")
             stage("sign")
@@ -109,13 +127,7 @@ fun run(inputPath: String, submit: Boolean) {
                 File(output, "signed.xml").writeText(signed.xml)
                 state["invoice_hash"] = JsonPrimitive(signed.invoiceHash)
                 stage("validate")
-                val options = buildJsonObject { put("previous_invoice_hash", data.text("previous_invoice_hash")) }
-                Xml.validateZatca(signed.xml, options.toString()).use { report ->
-                    File(output, "validation.json").writeText(report.toJson())
-                    check(report.isValid) {
-                        "Local validation failed; inspect validation.json. Nothing was submitted."
-                    }
-                }
+                validate(signed, position, output)
                 println("Local validation passed; inspect validation.json for warnings")
                 if (!submit) {
                     stage("local_only")

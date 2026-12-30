@@ -9,11 +9,11 @@
 #include <sys/stat.h>
 #include <time.h>
 
-/* Edit these to match your sandbox device. Use a new ID and counter, and your
-   last invoice's hash, for every invoice after the first. */
+/* Edit these to match your sandbox device. After the first invoice, use a new ID, and the
+   counter and hash of the last invoice. */
 #define INVOICE_ID "SANDBOX-1001"
-#define INVOICE_COUNTER 1
-#define PREVIOUS_HASH "NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ=="
+#define LAST_COUNTER 0 /* 0: there is no last invoice. */
+#define LAST_HASH ""
 static const FatooraAddressOptions SELLER_ADDRESS = {
     .country_code = "SA", .city = "Riyadh", .street = "King Fahd Road",
     .building_number = "1234", .postal_code = "12222",
@@ -146,14 +146,15 @@ cleanup:
     return status;
 }
 
-static FatooraStatus build_invoice(const char *uuid, FatooraFinalizedInvoice **invoice, FatooraError **error) {
+static FatooraStatus build_invoice(const char *uuid, const FatooraChainPosition *position,
+                                   FatooraFinalizedInvoice **invoice, FatooraError **error) {
     FatooraInvoiceBuilder *builder = NULL;
     FatooraAddress *address = NULL;
     FatooraPaymentMeans *cash = NULL;
     FatooraStatus status = FATOORA_OK;
     char now[32];
-    time_t seconds = time(NULL);
-    strftime(now, sizeof now, "%Y-%m-%dT%H:%M:%SZ", gmtime(&seconds));
+    time_t seconds = time(NULL) + 3 * 60 * 60; /* Riyadh is three hours ahead of UTC. */
+    strftime(now, sizeof now, "%Y-%m-%dT%H:%M:%S", gmtime(&seconds));
     FatooraInvoiceOptions options = {.kind = FATOORA_TAX, .subtype = FATOORA_SIMPLIFIED};
     FatooraLineItemOptions item = {
         .description = "دفتر", .quantity = "2", .unit_code = "PCE",
@@ -164,9 +165,7 @@ static FatooraStatus build_invoice(const char *uuid, FatooraFinalizedInvoice **i
     TRY(fatoora_invoice_builder_set_uuid(builder, uuid, error));
     TRY(fatoora_invoice_builder_set_issue_datetime(builder, now, error));
     TRY(fatoora_invoice_builder_set_currency(builder, "SAR", error));
-    TRY(fatoora_invoice_builder_set_invoice_counter(builder, INVOICE_COUNTER, error));
-    TRY(fatoora_invoice_builder_set_previous_invoice_hash(builder, PREVIOUS_HASH, error));
-    TRY(fatoora_invoice_builder_set_vat_category(builder, FATOORA_VAT_STANDARD, error));
+    TRY(fatoora_invoice_builder_set_chain_position(builder, position, error));
     TRY(fatoora_address_new(&SELLER_ADDRESS, &address, error));
     FatooraPartyOptions seller = {
         .name = SELLER_NAME, .address = address, .vat_id = SELLER_VAT_ID,
@@ -184,6 +183,28 @@ cleanup:
     return status;
 }
 
+/* Check the invoice strictly and keep the report. If a check fails, the details of the error
+   have every finding. */
+static FatooraStatus validate(const FatooraSignedInvoice *invoice, const FatooraChainPosition *position,
+                              FatooraError **error) {
+    FatooraLocallyValidatedInvoice *validated = NULL;
+    FatooraIssuanceReport *report = NULL;
+    char *json = NULL;
+    FatooraStatus status = fatoora_signed_invoice_validate_for_issuance(invoice, position, NULL, &validated, error);
+    if (status != FATOORA_OK) {
+        save("validation.json", fatoora_error_details_json(*error));
+        return status;
+    }
+    TRY(fatoora_locally_validated_invoice_report(validated, &report, error));
+    TRY(fatoora_issuance_report_to_json(report, &json, error));
+    save("validation.json", json);
+cleanup:
+    fatoora_string_free(json);
+    fatoora_issuance_report_free(report);
+    fatoora_locally_validated_invoice_free(validated);
+    return status;
+}
+
 static FatooraStatus report_invoice(const FatooraSignedInvoice *invoice, const char *token,
                                     const char *secret, FatooraError **error) {
     FatooraConfig *config = NULL;
@@ -195,7 +216,7 @@ static FatooraStatus report_invoice(const FatooraSignedInvoice *invoice, const c
     TRY(fatoora_zatca_client_new(config, &client, error));
     TRY(fatoora_production_csid_new(SANDBOX, NULL, token, secret, &credentials, error));
     TRY(fatoora_zatca_client_report_simplified_invoice(client, invoice, credentials,
-        FATOORA_CLEARANCE_DISABLED, "en", &response, error));
+        "en", &response, error));
     TRY(handle_response(response, error));
 cleanup:
     fatoora_validation_response_free(response);
@@ -222,16 +243,17 @@ int main(int argc, char **argv) {
     printf("Artifacts: %s\n", output);
 
     FatooraError *error = NULL;
+    FatooraChainPosition *position = NULL;
     FatooraFinalizedInvoice *invoice = NULL;
     FatooraInvoiceSigner *signer = NULL;
     FatooraSignedInvoice *signed_invoice = NULL;
-    FatooraZatcaValidationReport *report = NULL;
-    char *xml = NULL, *signed_xml = NULL, *json = NULL;
-    bool valid = false;
+    char *xml = NULL, *signed_xml = NULL;
     FatooraStatus status = FATOORA_OK;
     int exit_code = 1;
 
-    TRY(build_invoice(uuid, &invoice, &error));
+    if (LAST_COUNTER) TRY(fatoora_chain_position_after(LAST_COUNTER, LAST_HASH, &position, &error));
+    else TRY(fatoora_chain_position_first(&position, &error));
+    TRY(build_invoice(uuid, position, &invoice, &error));
     TRY(fatoora_finalized_invoice_xml(invoice, &xml, &error));
     save("invoice.xml", xml);
     puts("Created: SAR 100 net + SAR 15 VAT = SAR 115 payable");
@@ -241,14 +263,7 @@ int main(int argc, char **argv) {
     TRY(fatoora_signed_invoice_xml(signed_invoice, &signed_xml, &error));
     save("signed.xml", signed_xml);
 
-    TRY(fatoora_xml_validate_zatca(signed_xml, "{\"previous_invoice_hash\":\"" PREVIOUS_HASH "\"}", &report, &error));
-    TRY(fatoora_zatca_validation_report_to_json(report, &json, &error));
-    save("validation.json", json);
-    TRY(fatoora_zatca_validation_report_is_valid(report, &valid, &error));
-    if (!valid) {
-        fputs("Stopped: Local validation failed; inspect validation.json. Nothing was submitted.\n", stderr);
-        goto cleanup;
-    }
+    TRY(validate(signed_invoice, position, &error));
     puts("Local validation passed; inspect validation.json for warnings");
     if (submit) TRY(report_invoice(signed_invoice, token, secret, &error));
     else puts("Local run complete. No reporting request sent. Use --submit with sandbox credentials.");
@@ -258,13 +273,12 @@ cleanup:
         fprintf(stderr, "Stopped: %s\n%s\n", fatoora_error_message(error), fatoora_error_details_json(error));
         fputs("No automatic retry. Inspect saved artifacts before another run.\n", stderr);
     }
-    fatoora_string_free(json);
     fatoora_string_free(signed_xml);
     fatoora_string_free(xml);
-    fatoora_zatca_validation_report_free(report);
     fatoora_signed_invoice_free(signed_invoice);
     fatoora_invoice_signer_free(signer);
     fatoora_finalized_invoice_free(invoice);
+    fatoora_chain_position_free(position);
     fatoora_error_free(error);
     return exit_code;
 }

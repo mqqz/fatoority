@@ -6,7 +6,7 @@ description: How the fatoority Python package works. Supported versions, Python 
 # Python package
 
 The package is `fatoority`, and you import it as `fatoora`. It has wheels for CPython 3.10 to
-3.13.
+3.14. Python 3.14 needs fatoority 0.9.
 
 ## Values
 
@@ -14,7 +14,7 @@ The package is `fatoority`, and you import it as `fatoora`. It has wheels for CP
 | --- | --- |
 | Amount, quantity or rate, as input | `Decimal`, `str` or `int`. A `float` is an error, because it cannot hold most amounts exactly. |
 | Amount, quantity or rate, as output | `Decimal` |
-| Date and time | `datetime` with a time zone, or `"YYYY-MM-DDTHH:MM:SSZ"`. You get a UTC `datetime` back. |
+| Date and time | `datetime` with a time zone, or `"YYYY-MM-DDTHH:MM:SSZ"`. You get a `datetime` with a time zone back. |
 | Date | `date` or `"YYYY-MM-DD"`. You get a `date` back. |
 | UUID | `uuid.UUID` or `str`. You get a `str` back. |
 | Bytes | `bytes` |
@@ -25,7 +25,7 @@ A `Decimal` made from a `float` keeps the error of the `float`. Use `Decimal("0.
 [Numbers](numbers.md).
 
 Anything you only read is a property, such as `invoice.id` or `response.outcome`. Anything that
-calculates or changes something is a method, such as `invoice.hash()`.
+calculates or changes something is a method, such as `invoice.compute_invoice_hash()`.
 
 ### Choices
 
@@ -39,7 +39,7 @@ These are `IntEnum` classes:
 | `VatCategory` | `EXEMPT`, `STANDARD`, `ZERO`, `OUT_OF_SCOPE` |
 | `InvoiceFlag` | `THIRD_PARTY`, `NOMINAL`, `EXPORT`, `SUMMARY`, `SELF_BILLED` |
 | `InvoiceOutcome` | `ACCEPTED`, `REJECTED`, `DUPLICATE`, `UNKNOWN` |
-| `ClearanceMode` | `DISABLED`, `ENABLED` |
+| `InvoiceOperation` | `REPORTING`, `CLEARANCE`, `COMPLIANCE`, `STANDARD_REPORTING` |
 
 The statuses in a ZATCA response are `str` enums, so
 `response.reporting_status == "REPORTED"` works:
@@ -86,7 +86,7 @@ with `dataclasses.replace`, and pass them to a builder:
 | `OriginalInvoiceRef` | `id`, `uuid=None`, `issue_date=None`, `issue_time=None`, `document_type_code=None` |
 | `PaymentMeans` | `code`, `instruction_notes=()`, `account_identifier=None`, `payment_terms=None` |
 | `Adjustment` | `amount`, `reason=None`, `reason_code=None`, or `Adjustment.percent_of(base, percent, ...)` |
-| `InvoiceLineItem` | As input, `total_amount` and `vat_amount` are optional. They are calculated, or checked if you give them. |
+| `InvoiceLineItem` | As input, `total_amount` and `vat_amount` are optional: calculated when `None`. A given `total_amount` must be within 0.01 of the calculation; a given `vat_amount` is kept and not compared, but must be zero in a category other than standard. Pass the amounts and the rate by keyword. |
 
 ```python
 from fatoora import Adjustment, FinalizedInvoice, InvoiceBuilder, InvoiceLineItem, VatCategory
@@ -110,7 +110,8 @@ arguments. The setters of a builder return the builder, so you can chain them.
 
 `ZatcaClient(config, timeout=30)` limits each request to 30 seconds. `timeout` can also be a
 `timedelta`. It has to be more than zero and at most about 49.7 days, and a request that takes
-longer raises `NetworkError`. Without it there is no limit.
+longer raises `NetworkError`. The default is 60 seconds. For a proxy, your own test server and more, see
+[client settings](api-client.md#client-settings).
 
 ## Asynchronous client
 
@@ -122,19 +123,22 @@ python -m pip install "fatoority[async]"
 ```
 
 ```python
-from fatoora import AsyncZatcaClient, ClearanceMode, Config, Environment
+from fatoora import AsyncZatcaClient, Config, Environment
 
 async def report(invoice, pcsid):
     async with AsyncZatcaClient(Config(Environment.SIMULATION), timeout=30) as client:
-        response = await client.report_simplified_invoice(
-            invoice, pcsid, clearance=ClearanceMode.DISABLED)
+        response = await client.report_simplified_invoice(invoice, pcsid)
     response.ensure_accepted()
     return response
 ```
 
-- `timeout` works as above. You can also cancel a call, for example with `asyncio.wait_for`.
-- To set a proxy, TLS options or your own connection pool, pass an `httpx.AsyncClient` as
-  `http_client`. Its own timeouts then count too, and you close it yourself.
+- The settings are those of `ZatcaClient`: `timeout`, `connect_timeout`, `max_response_bytes`, `endpoint`,
+  `proxy` and `disable_sandbox_clearance`. You can also cancel a call, for example with `asyncio.wait_for`.
+- To set TLS options or your own connection pool, pass an `httpx.AsyncClient` as `http_client`. You
+  close it yourself. It decides about proxies and connecting, so set those there. `proxy` or
+  `connect_timeout` together with `http_client` raises `ValueError`. Its own timeouts count too.
 - Without `async with`, call `await client.aclose()` at the end.
+- To store ZATCA's responses, prepare the request, `await client.send(request)`, and
+  [decode the response yourself](stored-responses.md#send).
 - Redirects are never followed, even if your `httpx.AsyncClient` allows them.
 - When a request fails, `error.__cause__` is the exception from httpx.

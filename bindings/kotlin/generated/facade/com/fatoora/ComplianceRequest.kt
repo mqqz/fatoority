@@ -28,11 +28,30 @@ class ComplianceRequest internal constructor(internal val raw: com.fatoora.raw.C
             unwrap(raw.headersJson())
         }
 
+    /**
+     * The environment of this request. Store it with the response to decode that later
+     * with `ComplianceCsid`.
+     */
+    val env: Environment
+        get() = nativeCall(listOfNotNull(this)) {
+            Environment.valueOf(unwrap(raw.env()).name)
+        }
+
     fun body(): Bytes = nativeCall(listOfNotNull(this)) {
         Bytes(unwrap(raw.body()))
     }
 
+    /** Deprecated: Decode the whole HTTP response. A status and a body do not say if a part is missing, or how long to wait. */
+    @Deprecated("Decode the whole HTTP response. A status and a body do not say if a part is missing, or how long to wait.")
     fun decode(status: Int, body: ByteArray): ComplianceCsid = nativeCall(listOfNotNull(this)) {
         ComplianceCsid(unwrap(raw.decode(checkedUnsigned(status.toLong(), 65535).toUShort(), body.asUByteArray())))
+    }
+
+    /**
+     * Decode a response from `ZatcaClient.send`. A body that is not complete is a network
+     * error, unless the status says enough.
+     */
+    fun decodeResponse(response: ZatcaHttpResponse): ComplianceCsid = nativeCall(listOfNotNull(this, response)) {
+        ComplianceCsid(unwrap(raw.decodeResponse(response.raw)))
     }
 }

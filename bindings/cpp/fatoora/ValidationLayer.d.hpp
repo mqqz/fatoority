@@ -22,6 +22,8 @@ namespace capi {
       ValidationLayer_Signature = 4,
       ValidationLayer_Qr = 5,
       ValidationLayer_PreviousInvoiceHash = 6,
+      ValidationLayer_InvoiceCounter = 7,
+      ValidationLayer_Certificate = 8,
     };
 
     typedef struct ValidationLayer_option {union { ValidationLayer ok; }; bool is_ok; } ValidationLayer_option;
@@ -62,6 +64,14 @@ public:
          * Previous invoice hash comparison.
          */
         PreviousInvoiceHash = 6,
+        /**
+         * Invoice counter comparison, only before issuance.
+         */
+        InvoiceCounter = 7,
+        /**
+         * The signing certificate against the invoice, only before issuance.
+         */
+        Certificate = 8,
     };
 
     ValidationLayer(): value(Value::Unknown) {}

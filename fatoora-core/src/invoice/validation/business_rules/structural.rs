@@ -1,9 +1,11 @@
 //! Native structural predicates from the pinned SDK CEN profile (LGPL-3.0).
 use super::{
     FailureKind,
+    decimal::ExactDecimal,
     identity::{optional_length, singleton_attribute},
     xml::{CAC, Name, NodeId, UBL, XmlView, a, b, normalize_space},
 };
+use std::collections::HashSet;
 
 #[derive(Debug, Clone, Copy)]
 pub(super) enum Context {
@@ -82,11 +84,10 @@ impl Context {
                 if !indicator(xml, node, false)? {
                     return Ok(false);
                 }
-                let parent = xml.node(node).parent.expect("selected line allowance");
+                let parent = xml.parent(node).expect("selected line allowance");
                 let excluded = xml.is(parent, CAC, "InvoiceLine")
                     && (xml
-                        .node(parent)
-                        .parent
+                        .parent(parent)
                         .is_some_and(|root| xml.is_document_root(root))
                         || indicator(xml, node, true)?);
                 Ok(!excluded)
@@ -131,7 +132,11 @@ impl Requirement {
             Self::InvoiceLines => Ok(!xml.path(node, &[a("InvoiceLine")]).is_empty()
                 || !xml.path(node, &[a("CreditNoteLine")]).is_empty()),
             Self::TaxAccounting => {
-                let currencies = xml.path(node, &[b("TaxCurrencyCode")]);
+                let currencies: HashSet<_> = xml
+                    .path(node, &[b("TaxCurrencyCode")])
+                    .into_iter()
+                    .map(|id| xml.node(id).text.as_str())
+                    .collect();
                 if currencies.is_empty() {
                     return Ok(true);
                 }
@@ -145,7 +150,7 @@ impl Requirement {
                     }
                     for amount in amounts {
                         if let Some(currency) = xml.attribute(amount, "", "currencyID")
-                            && !currencies.iter().any(|&id| xml.node(id).text == currency)
+                            && !currencies.contains(currency)
                         {
                             return Ok(false);
                         }
@@ -227,6 +232,18 @@ pub(super) fn indicator(xml: &XmlView, node: NodeId, expected: bool) -> Result<b
     }
     Ok(false)
 }
+/// The number in the only node, or `None` without a node.
+pub(super) fn decimal(
+    xml: &XmlView,
+    nodes: &[NodeId],
+    digits: usize,
+) -> Result<Option<ExactDecimal>, FailureKind> {
+    xml.singleton_text(nodes)?
+        .map(|text| ExactDecimal::parse(text, digits))
+        .transpose()
+}
+/// At most two characters after the decimal point. White space after it counts, and characters
+/// are Unicode code points.
 pub(super) fn scale(xml: &XmlView, nodes: &[NodeId]) -> Result<bool, FailureKind> {
     Ok(xml
         .singleton_text(nodes)?
@@ -252,14 +269,16 @@ pub(super) fn digits(value: &str) -> bool {
         std::sync::LazyLock::new(|| regex::Regex::new(r"^\p{Nd}+$").expect("constant regex"));
     DIGITS.is_match(value)
 }
-pub(super) fn has_transaction(xml: &XmlView, prefix: &str) -> bool {
-    // fn:matches searches anywhere, not just at the start or on TypeCode.
-    xml.elements().any(|(id, _)| {
-        xml.attribute(id, "", "name").is_some_and(|name| {
-            name.match_indices(prefix).any(|(offset, _)| {
-                let tail = &name[offset + prefix.len()..];
-                let five: String = tail.chars().take(5).collect();
-                five.chars().count() == 5 && digits(&five)
+pub(super) fn has_transaction(xml: &XmlView, prefix: &'static str) -> bool {
+    xml.once(prefix, || {
+        // fn:matches searches anywhere, not just at the start or on TypeCode.
+        xml.elements().any(|(id, _)| {
+            xml.attribute(id, "", "name").is_some_and(|name| {
+                name.match_indices(prefix).any(|(offset, _)| {
+                    let tail = &name[offset + prefix.len()..];
+                    let five: String = tail.chars().take(5).collect();
+                    five.chars().count() == 5 && digits(&five)
+                })
             })
         })
     })

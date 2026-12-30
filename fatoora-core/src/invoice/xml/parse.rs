@@ -1,18 +1,21 @@
 //! XML parsing for invoices.
 use super::{
+    helpers::vat_category_code,
     lexical,
     nav::{self, Element},
 };
 use crate::Decimal;
+use crate::Timestamp;
 use crate::invoice::sign::SignedProperties;
+use crate::invoice::validation::integrity::IntegrityError;
 use crate::invoice::xml::constants::{DS_NS, XADES_NS};
 use crate::invoice::{
     Address, CountryCode, CurrencyCode, FinalizedInvoice, InvoiceBuilder, InvoiceDate,
-    InvoiceFlags, InvoiceHash, InvoiceSubType, InvoiceTimestamp, InvoiceType, InvoiceUuid,
-    LineItem, OriginalInvoiceRef, OtherId, Party, SellerRole, SignedInvoice, VatCategory, VatId,
+    InvoiceFlags, InvoiceHash, InvoiceSubType, InvoiceTime, InvoiceType, InvoiceUuid,
+    IssueTimestamp, LineItem, OriginalInvoiceRef, OtherId, Party, SellerRole, SignedInvoice,
+    SubmissionJsonProblem, VatCategory, VatId,
 };
 use base64ct::{Base64, Encoding};
-use chrono::{NaiveDateTime, NaiveTime};
 use roxmltree::Document;
 use std::path::Path;
 use thiserror::Error;
@@ -21,9 +24,17 @@ use thiserror::Error;
 #[derive(Debug, Error)]
 #[non_exhaustive]
 pub enum ParseError {
-    /// The embedded QR payload is invalid or inconsistent with the document.
+    /// The QR payload is invalid. Current parsers do not produce this variant: see
+    /// [`Integrity`](Self::Integrity).
     #[error("{0}")]
     Qr(#[from] crate::invoice::QrCodeError),
+    /// The signature, a digest or the QR code of a signed invoice does not belong to its content.
+    ///
+    /// The `code`, such as `SIGNATURE_DIGEST`, and the `layer` are those that
+    /// [`Validator::validate_zatca`](crate::invoice::validation::Validator::validate_zatca)
+    /// reports for the same problem.
+    #[error("invalid signed invoice: {}: {}", .0.code, .0.message)]
+    Integrity(crate::invoice::validation::ValidationFinding),
     /// A parsed value failed invoice construction or builder field checks.
     #[error("{0}")]
     Invoice(#[from] crate::invoice::InvoiceError),
@@ -56,6 +67,10 @@ pub enum ParseError {
         /// The rejected value.
         value: String,
     },
+    /// The JSON given to [`SignedInvoice::from_submission_json`] cannot be used. The
+    /// error never has the content of the JSON.
+    #[error("invalid submission JSON: {0}")]
+    SubmissionJson(#[source] SubmissionJsonProblem),
 }
 
 impl ParseError {
@@ -68,78 +83,152 @@ impl ParseError {
             Self::Io { .. } => crate::ErrorKind::Io,
             Self::XmlParse(_) => crate::ErrorKind::Xml,
             Self::XPath(_) => crate::ErrorKind::Parse,
-            Self::MissingField(_) | Self::InvalidValue { .. } => crate::ErrorKind::InvalidInput,
+            Self::MissingField(_)
+            | Self::InvalidValue { .. }
+            | Self::SubmissionJson(_)
+            | Self::Integrity(_) => crate::ErrorKind::InvalidInput,
         }
     }
 }
 
-/// Parse supported invoice fields and check the modeled supplied amounts.
-///
-/// Runs wrapper constructors and builder field checks. It does not validate the
-/// XSD, run full business rules, or verify signatures.
-///
-/// # Examples
-/// ```rust,no_run
-/// use fatoora_core::invoice::xml::parse::parse_finalized_invoice_xml;
-///
-/// let xml = std::fs::read_to_string("invoice.xml")?;
-/// let invoice = parse_finalized_invoice_xml(&xml)?;
-/// # let _ = invoice;
-/// # Ok::<(), Box<dyn std::error::Error>>(())
-/// ```
-///
-/// # Errors
-/// Returns [`ParseError`] if the XML is invalid or required fields are missing.
-pub fn parse_finalized_invoice_xml(xml: &str) -> Result<FinalizedInvoice, ParseError> {
-    let doc = lexical::document(xml).map_err(|e| ParseError::XmlParse(format!("{e:?}")))?;
-    parse_finalized_invoice_doc(&doc)
+impl From<IntegrityError> for ParseError {
+    fn from(error: IntegrityError) -> Self {
+        match error {
+            IntegrityError::Finding(finding) => Self::Integrity(finding),
+            IntegrityError::Unchecked(message) => Self::XmlParse(message),
+        }
+    }
 }
 
-/// File variant of [`parse_finalized_invoice_xml`], with the same guarantees.
+impl FinalizedInvoice {
+    /// Read an invoice from its XML, and check the fields and amounts that this crate models.
+    ///
+    /// Runs wrapper constructors and builder field checks. It does not validate the
+    /// XSD, run full business rules, or verify signatures. For an invoice that is signed, use
+    /// [`SignedInvoice::from_xml`].
+    ///
+    /// Notes, the buyer's name and the parts of an address can be blank, as in
+    /// [`InvoiceBuilder::build`]. Identifiers cannot, and are read without the white space around
+    /// them. The text of [`to_xml`](Self::to_xml) gives an invoice that is equal to the one that
+    /// wrote it.
+    ///
+    /// # Examples
+    /// ```rust,no_run
+    /// use fatoora_core::invoice::FinalizedInvoice;
+    ///
+    /// let xml = std::fs::read_to_string("invoice.xml")?;
+    /// let invoice = FinalizedInvoice::from_xml(&xml)?;
+    /// # let _ = invoice;
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    ///
+    /// # Errors
+    /// Returns [`ParseError`] if the XML is invalid or required fields are missing.
+    pub fn from_xml(xml: &str) -> Result<Self, ParseError> {
+        let doc = lexical::document(xml).map_err(|e| ParseError::XmlParse(format!("{e:?}")))?;
+        parse_finalized_invoice_doc(&doc)
+    }
+
+    /// Read a file and pass it to [`from_xml`](Self::from_xml).
+    ///
+    /// # Errors
+    /// Returns [`ParseError::Io`] if the file cannot be read, and the errors of
+    /// [`from_xml`](Self::from_xml).
+    pub fn from_file(path: impl AsRef<Path>) -> Result<Self, ParseError> {
+        Self::from_xml(&read_file(path.as_ref())?)
+    }
+}
+
+impl SignedInvoice {
+    /// Read a signed invoice from its XML, and keep that exact text.
+    ///
+    /// Applies the same field and amount checks as [`FinalizedInvoice::from_xml`].
+    /// Verifies local signature, digest and QR consistency using the embedded certificate.
+    /// Does not establish certificate trust, clearance, XSD, or full business-rule compliance.
+    /// Success must not be treated as proof of issuer trust or ZATCA acceptance.
+    ///
+    /// Every invoice that [`FinalizedInvoice::sign`] of the same version signs can be read again.
+    /// [`xml`](Self::xml) is always the text that was signed.
+    ///
+    /// # Examples
+    /// ```rust,no_run
+    /// use fatoora_core::invoice::SignedInvoice;
+    ///
+    /// let invoice = SignedInvoice::from_xml(&std::fs::read_to_string("signed.xml")?)?;
+    /// println!("{}", invoice.invoice_hash());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    ///
+    /// # Errors
+    /// Returns [`ParseError::Integrity`] if the signature, a digest or the QR code does not
+    /// belong to the invoice, and another [`ParseError`] if the XML is invalid or required
+    /// fields are missing.
+    pub fn from_xml(xml: &str) -> Result<Self, ParseError> {
+        let doc = lexical::document(xml).map_err(|e| ParseError::XmlParse(format!("{e:?}")))?;
+        let finalized = parse_finalized_invoice_doc(&doc)?;
+        let signing = parse_signed_properties(&doc)?;
+        let signed = finalized
+            .sign_with_bundle(signing, xml.to_string())
+            .map_err(ParseError::from)?;
+        Ok(signed)
+    }
+
+    /// Read a file and pass it to [`from_xml`](Self::from_xml).
+    ///
+    /// # Errors
+    /// Returns [`ParseError::Io`] if the file cannot be read, and the errors of
+    /// [`from_xml`](Self::from_xml).
+    pub fn from_file(path: impl AsRef<Path>) -> Result<Self, ParseError> {
+        Self::from_xml(&read_file(path.as_ref())?)
+    }
+}
+
+// COMPAT(1.0): callers of 0.8 use these four functions, and `ParseError` from this module; remove
+// the functions and make the module private. `ParseError` is also in `invoice`. Keep the checks of
+// `from_file` in `invoices_from_xml_and_the_former_functions_agree`.
+/// The former name of [`FinalizedInvoice::from_xml`].
 ///
 /// # Errors
-/// Returns [`ParseError`] if the file cannot be read or the XML is invalid.
+/// The same as [`FinalizedInvoice::from_xml`].
+#[deprecated(since = "0.9.0", note = "use `FinalizedInvoice::from_xml`")]
+pub fn parse_finalized_invoice_xml(xml: &str) -> Result<FinalizedInvoice, ParseError> {
+    FinalizedInvoice::from_xml(xml)
+}
+
+/// The former name of [`FinalizedInvoice::from_file`].
+///
+/// # Errors
+/// The same as [`FinalizedInvoice::from_file`].
+#[deprecated(since = "0.9.0", note = "use `FinalizedInvoice::from_file`")]
 pub fn parse_finalized_invoice_xml_file(
     path: impl AsRef<Path>,
 ) -> Result<FinalizedInvoice, ParseError> {
-    let path = path.as_ref();
-    let xml = std::fs::read_to_string(path).map_err(|e| ParseError::Io {
-        path: path.to_path_buf(),
-        source: e,
-    })?;
-    parse_finalized_invoice_xml(&xml)
+    FinalizedInvoice::from_file(path)
 }
 
-/// Parse supported invoice fields and extract signature material.
-///
-/// Applies the same field and amount checks as [`parse_finalized_invoice_xml`].
-/// Verifies local signature, digest and QR consistency using the embedded certificate.
-/// Does not establish certificate trust, clearance, XSD, or full business-rule compliance.
-/// A successful parse must not be treated as proof of issuer trust or ZATCA acceptance.
+/// The former name of [`SignedInvoice::from_xml`].
 ///
 /// # Errors
-/// Returns [`ParseError`] if the XML is invalid or required fields are missing.
+/// The same as [`SignedInvoice::from_xml`].
+#[deprecated(since = "0.9.0", note = "use `SignedInvoice::from_xml`")]
 pub fn parse_signed_invoice_xml(xml: &str) -> Result<SignedInvoice, ParseError> {
-    let doc = lexical::document(xml).map_err(|e| ParseError::XmlParse(format!("{e:?}")))?;
-    let finalized = parse_finalized_invoice_doc(&doc)?;
-    let signing = parse_signed_properties(&doc)?;
-    let signed = finalized
-        .sign_with_bundle(signing, xml.to_string())
-        .map_err(ParseError::from)?;
-    Ok(signed)
+    SignedInvoice::from_xml(xml)
 }
 
-/// File variant of [`parse_signed_invoice_xml`], with the same local integrity checks.
+/// The former name of [`SignedInvoice::from_file`].
 ///
 /// # Errors
-/// Returns [`ParseError`] if the file cannot be read or the XML is invalid.
+/// The same as [`SignedInvoice::from_file`].
+#[deprecated(since = "0.9.0", note = "use `SignedInvoice::from_file`")]
 pub fn parse_signed_invoice_xml_file(path: impl AsRef<Path>) -> Result<SignedInvoice, ParseError> {
-    let path = path.as_ref();
-    let xml = std::fs::read_to_string(path).map_err(|e| ParseError::Io {
+    SignedInvoice::from_file(path)
+}
+
+fn read_file(path: &Path) -> Result<String, ParseError> {
+    std::fs::read_to_string(path).map_err(|source| ParseError::Io {
         path: path.to_path_buf(),
-        source: e,
-    })?;
-    parse_signed_invoice_xml(&xml)
+        source,
+    })
 }
 
 fn parse_finalized_invoice_doc(doc: &Document<'_>) -> Result<FinalizedInvoice, ParseError> {
@@ -160,7 +249,7 @@ fn parse_finalized_invoice_doc(doc: &Document<'_>) -> Result<FinalizedInvoice, P
         ctx.basic("DocumentCurrencyCode").content(),
         "DocumentCurrencyCode",
     )?;
-    let issue_datetime = parse_datetime(&issue_date, &issue_time)?;
+    let issue_datetime = parse_issue_time(&issue_date, &issue_time)?;
     let currency_code =
         CurrencyCode::parse(&currency_code).map_err(|_| ParseError::InvalidValue {
             field: "DocumentCurrencyCode",
@@ -178,7 +267,6 @@ fn parse_finalized_invoice_doc(doc: &Document<'_>) -> Result<FinalizedInvoice, P
         "PIH",
     )?;
 
-    let vat_category = parse_vat_category(&ctx)?;
     let line_items = parse_line_items(&ctx)?;
     let invoice_counter_str = text_required(
         nav::document_reference(ctx, "ICV").basic("UUID").content(),
@@ -194,14 +282,14 @@ fn parse_finalized_invoice_doc(doc: &Document<'_>) -> Result<FinalizedInvoice, P
 
     let mut builder = InvoiceBuilder::new(invoice_type);
     builder = builder
+        .imported()
         .id(id)
         .uuid(InvoiceUuid::parse(uuid)?)
-        .issue_datetime(InvoiceTimestamp::parse(issue_datetime)?)
+        .issue_datetime(issue_datetime)
         .currency(currency_code.clone())
         .previous_invoice_hash(InvoiceHash::parse(previous_invoice_hash)?)
         .invoice_counter(invoice_counter)
         .seller(seller)
-        .vat_category(vat_category)
         .flags(InvoiceFlags::from_bits_truncate(
             invoice_type_name.as_bytes()[2..]
                 .iter()
@@ -234,7 +322,7 @@ fn parse_finalized_invoice_doc(doc: &Document<'_>) -> Result<FinalizedInvoice, P
         builder = builder.line_item(item);
     }
     for note_node in ctx.children(super::constants::CBC_NS, "Note") {
-        let note = content_required(note_node.content(), "Note")?;
+        let note = note_node.content().unwrap_or_default();
         let note = match note_node.attribute("languageID") {
             Some(language) => crate::invoice::InvoiceNote::new(language, note),
             None => crate::invoice::InvoiceNote::without_language(note),
@@ -294,18 +382,7 @@ fn parse_finalized_invoice_doc(doc: &Document<'_>) -> Result<FinalizedInvoice, P
             None if category == "O" => Decimal::ZERO,
             value => decimal_required(value, "AdjustmentVatRate")?,
         };
-        let category = match category.as_str() {
-            "S" => VatCategory::Standard,
-            "Z" => VatCategory::Zero,
-            "E" => VatCategory::Exempt,
-            "O" => VatCategory::OutOfScope,
-            _ => {
-                return Err(ParseError::InvalidValue {
-                    field: "AdjustmentVatCategory",
-                    value: category,
-                });
-            }
-        };
+        let category = parse_vat_category(category, "AdjustmentVatCategory")?;
         let categories: Vec<_> = adjustment
             .children(super::constants::CAC_NS, "TaxCategory")
             .collect();
@@ -377,10 +454,7 @@ fn parse_finalized_invoice_doc(doc: &Document<'_>) -> Result<FinalizedInvoice, P
             rate,
             exemption: parse_exemption(adjustment.aggregate("TaxCategory")),
         };
-        builder = match entry.kind {
-            crate::invoice::AdjustmentKind::Allowance => builder.allowance(entry.into()),
-            crate::invoice::AdjustmentKind::Charge => builder.charge(entry.into()),
-        };
+        builder = builder.adjustment(entry);
     }
     if let Some(code) = ctx.basic("TaxCurrencyCode").content() {
         let tax_currency = CurrencyCode::parse(code)?;
@@ -411,20 +485,25 @@ fn parse_finalized_invoice_doc(doc: &Document<'_>) -> Result<FinalizedInvoice, P
             builder = builder.tax_currency(tax_currency, amount);
         }
     }
-    if let Some(value) = ctx
+    let prepaid = match ctx
         .aggregate("LegalMonetaryTotal")
         .basic("PrepaidAmount")
         .content()
     {
-        let amount = decimal_required(Some(value.clone()), "PrepaidAmount")?;
-        if amount < Decimal::ZERO || amount.scale() > 2 {
-            return Err(ParseError::InvalidValue {
-                field: "PrepaidAmount",
-                value,
-            });
+        Some(value) => {
+            let amount = decimal_required(Some(value.clone()), "PrepaidAmount")?;
+            if amount < Decimal::ZERO || amount.scale() > 2 {
+                return Err(ParseError::InvalidValue {
+                    field: "PrepaidAmount",
+                    value,
+                });
+            }
+            amount
         }
-        builder = builder.prepaid_amount(amount);
-    }
+        // Set it anyway: the builder must check the prepayment lines, not add them up.
+        None => Decimal::ZERO,
+    };
+    builder = builder.prepaid_amount(prepaid);
     for field in [
         "LineExtensionAmount",
         "TaxExclusiveAmount",
@@ -477,15 +556,7 @@ fn parse_finalized_invoice_doc(doc: &Document<'_>) -> Result<FinalizedInvoice, P
                 .totals
                 .groups
                 .iter_mut()
-                .find(|g| {
-                    let code = match g.category() {
-                        VatCategory::Standard => "S",
-                        VatCategory::Zero => "Z",
-                        VatCategory::Exempt => "E",
-                        VatCategory::OutOfScope => "O",
-                    };
-                    category == code && rate == g.rate()
-                })
+                .find(|g| category == vat_category_code(&g.category()) && rate == g.rate())
                 .ok_or_else(|| ParseError::InvalidValue {
                     field: "TaxSubtotal",
                     value: format!("unknown category/rate {category}/{rate}"),
@@ -516,15 +587,8 @@ fn parse_finalized_invoice_doc(doc: &Document<'_>) -> Result<FinalizedInvoice, P
         return Err(ParseError::MissingField("TaxSubtotal"));
     }
     invoice.totals.groups.sort_by_key(|g| {
-        seen.iter().position(|(code, rate)| {
-            let category = match g.category {
-                VatCategory::Standard => "S",
-                VatCategory::Exempt => "E",
-                VatCategory::Zero => "Z",
-                VatCategory::OutOfScope => "O",
-            };
-            code == category && *rate == g.rate
-        })
+        seen.iter()
+            .position(|(code, rate)| code == vat_category_code(&g.category) && *rate == g.rate)
     });
     invoice.totals.tax_amount = invoice
         .totals
@@ -561,9 +625,7 @@ fn parse_finalized_invoice_doc(doc: &Document<'_>) -> Result<FinalizedInvoice, P
         ("AllowanceTotalAmount", discount),
         ("ChargeTotalAmount", charge),
     ] {
-        if let Some(value) =
-            content_optional(ctx.aggregate("LegalMonetaryTotal").basic(field).content())?
-        {
+        if let Some(value) = ctx.aggregate("LegalMonetaryTotal").basic(field).content() {
             check_amount(field, &value, expected)?;
         }
     }
@@ -573,9 +635,7 @@ fn parse_finalized_invoice_doc(doc: &Document<'_>) -> Result<FinalizedInvoice, P
         ("PrepaidAmount", &mut prepaid),
         ("PayableRoundingAmount", &mut rounding),
     ] {
-        if let Some(value) =
-            content_optional(ctx.aggregate("LegalMonetaryTotal").basic(field).content())?
-        {
+        if let Some(value) = ctx.aggregate("LegalMonetaryTotal").basic(field).content() {
             *dest = value.trim().parse().map_err(ParseError::from)?;
             if dest.scale() > 2 {
                 return Err(ParseError::InvalidValue { field, value });
@@ -594,11 +654,11 @@ fn parse_finalized_invoice_doc(doc: &Document<'_>) -> Result<FinalizedInvoice, P
         .sub(prepaid)
         .and_then(|v| v.add(rounding))
         .map_err(ParseError::from)?;
-    if let Some(value) = content_optional(
-        ctx.aggregate("LegalMonetaryTotal")
-            .basic("PayableAmount")
-            .content(),
-    )? {
+    if let Some(value) = ctx
+        .aggregate("LegalMonetaryTotal")
+        .basic("PayableAmount")
+        .content()
+    {
         check_amount("PayableAmount", &value, payable)?;
     }
     for (i, field) in [
@@ -616,10 +676,6 @@ fn parse_finalized_invoice_doc(doc: &Document<'_>) -> Result<FinalizedInvoice, P
     invoice.totals.prepaid_amount = prepaid;
     invoice.totals.payable_rounding_amount = rounding;
     invoice.totals.payable_amount = payable;
-    invoice.preserve_import_time(
-        InvoiceDate::parse(issue_date)?,
-        crate::invoice::InvoiceTime::parse(issue_time)?,
-    );
     invoice.preserve_import_tax_layout(
         ctx.basic("TaxCurrencyCode")
             .content()
@@ -909,11 +965,11 @@ fn parse_signed_properties(doc: &Document<'_>) -> Result<SignedProperties, Parse
 
     let invoice_hash = qr_fields
         .get(&6)
-        .and_then(bytes_to_string)
+        .and_then(|value| String::from_utf8(value.clone()).ok())
         .ok_or(ParseError::MissingField("QR tag 6 (invoice hash)"))?;
     let signature = qr_fields
         .get(&7)
-        .and_then(bytes_to_string)
+        .and_then(|value| String::from_utf8(value.clone()).ok())
         .ok_or(ParseError::MissingField("QR tag 7 (signature)"))?;
     let public_key = qr_fields
         .get(&8)
@@ -955,12 +1011,11 @@ fn parse_signed_properties(doc: &Document<'_>) -> Result<SignedProperties, Parse
             .content(),
         "SigningTime",
     )?;
-    let signing_time = chrono::NaiveDateTime::parse_from_str(&signing_time, "%Y-%m-%dT%H:%M:%S")
-        .map_err(|e| ParseError::InvalidValue {
+    let signing_time =
+        Timestamp::from_clock(&signing_time, "Z").ok_or(ParseError::InvalidValue {
             field: "SigningTime",
-            value: format!("{signing_time} ({e:?})"),
+            value: signing_time,
         })?;
-    let signing_time = InvoiceTimestamp::from_naive_utc(signing_time);
 
     let cert_hash = text_required(
         nav::signed_properties(ctx)
@@ -1082,7 +1137,7 @@ fn parse_seller(ctx: &Element<'_, '_>) -> Result<Party<SellerRole>, ParseError> 
             .content(),
         "SellerVAT",
     )?;
-    let address = parse_address(seller, false)?;
+    let address = parse_address(seller, "SellerCountry")?;
     let mut result = Party::<SellerRole>::new(name, address, VatId::parse(vat)?, None);
     for id in parse_party_identifiers(seller, "SellerID")? {
         result = result.identifier(id);
@@ -1105,13 +1160,11 @@ fn parse_buyer(ctx: Element<'_, '_>) -> Result<Option<crate::invoice::Buyer>, Pa
     }) {
         return Ok(None);
     }
-    let name = content_required(
-        party
-            .aggregate("PartyLegalEntity")
-            .basic("RegistrationName")
-            .content(),
-        "BuyerName",
-    )?;
+    let name = party
+        .aggregate("PartyLegalEntity")
+        .basic("RegistrationName")
+        .content()
+        .ok_or(ParseError::MissingField("BuyerName"))?;
     let tax = party.aggregate("PartyTaxScheme");
     let vat = if tax.0.is_some() {
         // Let VatId validate present values; distinguish blank from missing input.
@@ -1126,7 +1179,7 @@ fn parse_buyer(ctx: Element<'_, '_>) -> Result<Option<crate::invoice::Buyer>, Pa
     let mut result = crate::invoice::Buyer::new(
         name,
         if party.aggregate("PostalAddress").0.is_some() {
-            Some(parse_address(party, true)?)
+            Some(parse_address(party, "BuyerCountry")?)
         } else {
             None
         },
@@ -1165,59 +1218,16 @@ fn parse_exemption(category: Element<'_, '_>) -> crate::invoice::TaxExemption {
     }
 }
 
-fn parse_address(seller: Element<'_, '_>, buyer: bool) -> Result<Address, ParseError> {
-    let required = |value: Option<String>, label| {
-        if buyer {
-            value
-                .map(|v| content_required(Some(v), label))
-                .transpose()
-                .map(Option::unwrap_or_default)
-        } else {
-            content_required(value, label)
-        }
-    };
-    let street = required(
-        seller
-            .aggregate("PostalAddress")
-            .basic("StreetName")
-            .content(),
-        "SellerStreet",
-    )?;
-    let building_number = required(
-        seller
-            .aggregate("PostalAddress")
-            .basic("BuildingNumber")
-            .content(),
-        "SellerBuildingNumber",
-    )?;
-    let district = content_optional(
-        seller
-            .aggregate("PostalAddress")
-            .basic("CitySubdivisionName")
-            .content(),
-    )?;
-    let city = required(
-        seller
-            .aggregate("PostalAddress")
-            .basic("CityName")
-            .content(),
-        "SellerCity",
-    )?;
-    let postal_code = required(
-        seller
-            .aggregate("PostalAddress")
-            .basic("PostalZone")
-            .content(),
-        "SellerPostalCode",
-    )?;
-    let country_field = if buyer {
-        "BuyerCountry"
-    } else {
-        "SellerCountry"
-    };
+fn parse_address(
+    party: Element<'_, '_>,
+    country_field: &'static str,
+) -> Result<Address, ParseError> {
+    let address = party.aggregate("PostalAddress");
+    let part = |name| address.basic(name).content();
+    // ZATCA's rules decide about blank parts. The writer leaves out an empty one.
+    let text = |name| part(name).unwrap_or_default();
     let country = text_required(
-        seller
-            .aggregate("PostalAddress")
+        address
             .aggregate("Country")
             .basic("IdentificationCode")
             .content(),
@@ -1229,52 +1239,16 @@ fn parse_address(seller: Element<'_, '_>, buyer: bool) -> Result<Address, ParseE
     })?;
 
     Ok(Address {
-        province: seller
-            .aggregate("PostalAddress")
-            .basic("CountrySubentity")
-            .content(),
+        province: part("CountrySubentity"),
         country_code,
-        city,
-        street,
-        additional_street: content_optional(
-            seller
-                .aggregate("PostalAddress")
-                .basic("AdditionalStreetName")
-                .content(),
-        )?,
-        building_number,
-        additional_number: text_optional(
-            seller
-                .aggregate("PostalAddress")
-                .basic("PlotIdentification")
-                .content(),
-        )?,
-        postal_code,
-        district,
+        city: text("CityName"),
+        street: text("StreetName"),
+        additional_street: part("AdditionalStreetName"),
+        building_number: text("BuildingNumber"),
+        additional_number: part("PlotIdentification"),
+        postal_code: text("PostalZone"),
+        district: part("CitySubdivisionName"),
     })
-}
-
-fn parse_vat_category(ctx: &Element<'_, '_>) -> Result<VatCategory, ParseError> {
-    let category = text_required(
-        nav::invoice_lines(*ctx)
-            .next()
-            .unwrap_or(Element(None))
-            .aggregate("Item")
-            .aggregate("ClassifiedTaxCategory")
-            .basic("ID")
-            .content(),
-        "VatCategory",
-    )?;
-    match category.as_str() {
-        "S" => Ok(VatCategory::Standard),
-        "E" => Ok(VatCategory::Exempt),
-        "Z" => Ok(VatCategory::Zero),
-        "O" => Ok(VatCategory::OutOfScope),
-        _ => Err(ParseError::InvalidValue {
-            field: "VatCategory",
-            value: category,
-        }),
-    }
 }
 
 fn parse_line_items(ctx: &Element<'_, '_>) -> Result<Vec<LineItem>, ParseError> {
@@ -1283,7 +1257,7 @@ fn parse_line_items(ctx: &Element<'_, '_>) -> Result<Vec<LineItem>, ParseError> 
         return Err(ParseError::MissingField("InvoiceLine"));
     }
     let mut items = Vec::with_capacity(nodes.len());
-    for line in nodes {
+    for (index, line) in nodes.into_iter().enumerate() {
         let id = text_required(line.basic("ID").content(), "LineID")?;
         let name = content_required(line.aggregate("Item").basic("Name").content(), "LineName")?;
         let quantity = text_required(line.basic("InvoicedQuantity").content(), "InvoicedQuantity")?;
@@ -1314,18 +1288,7 @@ fn parse_line_items(ctx: &Element<'_, '_>) -> Result<Vec<LineItem>, ParseError> 
         )?;
         let tax_text = line.aggregate("TaxTotal").basic("TaxAmount").content();
         let vat_amount = tax_text.clone().unwrap_or_else(|| "0".into());
-        let vat_category = match vat_category.as_str() {
-            "S" => VatCategory::Standard,
-            "E" => VatCategory::Exempt,
-            "Z" => VatCategory::Zero,
-            "O" => VatCategory::OutOfScope,
-            _ => {
-                return Err(ParseError::InvalidValue {
-                    field: "LineVatCategory",
-                    value: vat_category,
-                });
-            }
-        };
+        let vat_category = parse_vat_category(vat_category, "LineVatCategory")?;
 
         let quantity = quantity
             .parse::<Decimal>()
@@ -1371,15 +1334,18 @@ fn parse_line_items(ctx: &Element<'_, '_>) -> Result<Vec<LineItem>, ParseError> 
         }
         // BR-KSA-50 was removed in the May 2023 standard. Imported line VAT
         // is supplied data; validate its scale and gross equation, not a guessed formula.
-        if total_amount.scale() > 2 || vat_amount.scale() > 2 {
-            return Err(ParseError::InvalidValue {
-                field: "LineItem",
-                value: "amounts require at most two decimals".into(),
-            });
+        for (field, amount) in [
+            ("LineExtensionAmount", total_amount),
+            ("LineTaxAmount", vat_amount),
+        ] {
+            if amount.scale() > 2 {
+                return Err(ParseError::InvalidValue {
+                    field,
+                    value: amount.to_string(),
+                });
+            }
         }
-        if let Some(gross) =
-            content_optional(line.aggregate("TaxTotal").basic("RoundingAmount").content())?
-        {
+        if let Some(gross) = line.aggregate("TaxTotal").basic("RoundingAmount").content() {
             check_amount(
                 "LineGrossAmount",
                 &gross,
@@ -1397,18 +1363,7 @@ fn parse_line_items(ctx: &Element<'_, '_>) -> Result<Vec<LineItem>, ParseError> 
         {
             let category = subtotal.aggregate("TaxCategory");
             let code = text_required(category.basic("ID").content(), "VatCategory")?;
-            let vat = match code.as_str() {
-                "S" => VatCategory::Standard,
-                "E" => VatCategory::Exempt,
-                "Z" => VatCategory::Zero,
-                "O" => VatCategory::OutOfScope,
-                _ => {
-                    return Err(ParseError::InvalidValue {
-                        field: "VatCategory",
-                        value: code,
-                    });
-                }
-            };
+            let vat = parse_vat_category(code, "VatCategory")?;
             let rate_text = category.basic("Percent").content();
             let rate = match &rate_text {
                 None if vat == VatCategory::OutOfScope => Decimal::ZERO,
@@ -1419,7 +1374,8 @@ fn parse_line_items(ctx: &Element<'_, '_>) -> Result<Vec<LineItem>, ParseError> 
                 rate,
                 decimal_required(subtotal.basic("TaxableAmount").content(), "TaxableAmount")?,
                 decimal_required(subtotal.basic("TaxAmount").content(), "TaxAmount")?,
-            )?
+            )
+            .map_err(|error| error.at_line(index))?
             .with_exemption(parse_exemption(category));
             breakdown.omitted_rate = rate_text.is_none();
             tax_subtotals.push(breakdown);
@@ -1436,10 +1392,10 @@ fn parse_line_items(ctx: &Element<'_, '_>) -> Result<Vec<LineItem>, ParseError> 
             text_required(Some(unit), "BaseQuantity@unitCode")?;
         }
         let basis = decimal_optional(price_node, "BaseQuantity")?;
-        if basis.is_some_and(|v| v <= Decimal::ZERO) {
+        if let Some(value) = basis.filter(|v| *v <= Decimal::ZERO) {
             return Err(ParseError::InvalidValue {
                 field: "BaseQuantity",
-                value: basis.unwrap().to_string(),
+                value: value.to_string(),
             });
         }
         let discount = price_node.aggregate("AllowanceCharge");
@@ -1503,9 +1459,12 @@ fn parse_line_items(ctx: &Element<'_, '_>) -> Result<Vec<LineItem>, ParseError> 
                 percentage: decimal_optional(node, "MultiplierFactorNumeric")?,
                 reason: node.basic("AllowanceChargeReason").content(),
                 reason_code: node.basic("AllowanceChargeReasonCode").content(),
-            }
-            .finalize()?;
-            adjustments.push(crate::invoice::LineAdjustment::new(kind, adjustment));
+            };
+            adjustments.push(
+                crate::invoice::LineAdjustment::new(kind, adjustment)
+                    .finalize()
+                    .map_err(|error| error.at_line(index))?,
+            );
         }
         let item_id = |name| -> Result<Option<OtherId>, ParseError> {
             let node = line.aggregate("Item").aggregate(name);
@@ -1514,7 +1473,10 @@ fn parse_line_items(ctx: &Element<'_, '_>) -> Result<Vec<LineItem>, ParseError> 
             }
             let value = text_required(node.basic("ID").content(), "ItemIdentifier")?;
             Ok(Some(match node.basic("ID").attribute("schemeID") {
-                Some(scheme) => OtherId::with_scheme(value, scheme),
+                Some(scheme) => OtherId::with_scheme(
+                    value,
+                    text_required(Some(scheme), "ItemIdentifier@schemeID")?,
+                ),
                 None => OtherId::new(value),
             }))
         };
@@ -1554,65 +1516,45 @@ fn parse_line_items(ctx: &Element<'_, '_>) -> Result<Vec<LineItem>, ParseError> 
     Ok(items)
 }
 
-fn parse_datetime(date: &str, time: &str) -> Result<String, ParseError> {
-    let utc = time.ends_with('Z');
-    let clock = time.strip_suffix('Z').unwrap_or(time);
-    let end_of_day = clock == "24:00:00";
-    let time = NaiveTime::parse_from_str(if end_of_day { "00:00:00" } else { clock }, "%H:%M:%S")
-        .map_err(|e| ParseError::InvalidValue {
-        field: "IssueTime",
-        value: format!("{time} ({e:?})"),
-    })?;
-    let combined = format!("{date}T{}Z", time.format("%H:%M:%S"));
-    let naive = NaiveDateTime::parse_from_str(&combined, "%Y-%m-%dT%H:%M:%SZ").map_err(|e| {
-        ParseError::InvalidValue {
-            field: "IssueDateTime",
-            value: format!("{combined} ({e:?})"),
-        }
-    })?;
-    let naive = if end_of_day {
-        naive
-            .checked_add_signed(chrono::Duration::days(1))
-            .ok_or_else(|| ParseError::InvalidValue {
-                field: "IssueDateTime",
-                value: combined.clone(),
-            })?
-    } else {
-        naive
+/// `cbc:IssueDate` and `cbc:IssueTime`, as signing, reading and loading an invoice take them.
+pub(crate) fn parse_issue_time(date: &str, time: &str) -> Result<IssueTimestamp, ParseError> {
+    let invalid = |field, value: &str| ParseError::InvalidValue {
+        field,
+        value: value.to_owned(),
     };
-    let normalized = if utc {
-        naive
-    } else {
-        naive
-            .checked_sub_signed(chrono::Duration::hours(3))
-            .ok_or_else(|| ParseError::InvalidValue {
-                field: "IssueDateTime",
-                value: combined.clone(),
-            })?
+    let time = InvoiceTime::parse(time).map_err(|_| invalid("IssueTime", time))?;
+    let (clock, offset) = match time.as_str().strip_suffix('Z') {
+        Some(clock) => (clock, "Z"),
+        None => (time.as_str(), "+03:00"),
     };
-    let timestamp = normalized.format("%Y-%m-%dT%H:%M:%SZ").to_string();
-    InvoiceTimestamp::parse(&timestamp).map_err(|e| ParseError::InvalidValue {
-        field: "IssueDateTime",
-        value: e.to_string(),
-    })?;
-    Ok(timestamp)
+    let moment = Timestamp::from_date_and_time(date, clock, offset)
+        .ok_or_else(|| invalid("IssueDateTime", &format!("{date}T{time}")))?;
+    Ok(IssueTimestamp::from_written(
+        moment,
+        InvoiceDate::parse(date)?,
+        time,
+    ))
 }
 
 fn text_required(value: Option<String>, label: &'static str) -> Result<String, ParseError> {
-    text_optional(value)?.ok_or(ParseError::MissingField(label))
-}
-fn text_optional(value: Option<String>) -> Result<Option<String>, ParseError> {
-    Ok(value
+    value
         .map(|value| value.trim().to_owned())
-        .filter(|value| !value.is_empty()))
+        .filter(|value| !value.is_empty())
+        .ok_or(ParseError::MissingField(label))
 }
 fn content_required(value: Option<String>, label: &'static str) -> Result<String, ParseError> {
     value
         .filter(|value| !value.trim().is_empty())
         .ok_or(ParseError::MissingField(label))
 }
-fn content_optional(value: Option<String>) -> Result<Option<String>, ParseError> {
-    Ok(value)
+fn parse_vat_category(code: String, field: &'static str) -> Result<VatCategory, ParseError> {
+    match code.as_str() {
+        "S" => Ok(VatCategory::Standard),
+        "E" => Ok(VatCategory::Exempt),
+        "Z" => Ok(VatCategory::Zero),
+        "O" => Ok(VatCategory::OutOfScope),
+        _ => Err(ParseError::InvalidValue { field, value: code }),
+    }
 }
 
 fn decode_qr_tlv(qr_b64: &str) -> Result<std::collections::HashMap<u8, Vec<u8>>, ParseError> {
@@ -1622,11 +1564,6 @@ fn decode_qr_tlv(qr_b64: &str) -> Result<std::collections::HashMap<u8, Vec<u8>>,
             field: "QR",
             value: error.to_string(),
         })
-}
-
-#[allow(clippy::ptr_arg)]
-fn bytes_to_string(bytes: &Vec<u8>) -> Option<String> {
-    String::from_utf8(bytes.clone()).ok()
 }
 
 fn decimal_required(value: Option<String>, field: &'static str) -> Result<Decimal, ParseError> {
@@ -1650,22 +1587,45 @@ fn check_amount(field: &'static str, value: &str, expected: Decimal) -> Result<(
 }
 
 #[cfg(test)]
-mod timestamp_boundaries {
+mod issue_time {
     use super::*;
 
     #[test]
-    fn overflow_is_reported_without_panicking() {
-        for (date, time) in [
-            (chrono::NaiveDate::MAX.to_string(), "24:00:00Z"),
-            (chrono::NaiveDate::MIN.to_string(), "00:00:00"),
+    fn the_end_of_a_day_is_the_next_day() {
+        for (date, time, moment) in [
+            ("2026-02-28", "24:00:00", "2026-03-01T00:00:00+03:00"),
+            ("2026-02-28", "24:00:00Z", "2026-03-01T00:00:00Z"),
+            ("9999-12-31", "24:00:00", "9999-12-31T21:00:00Z"),
         ] {
-            assert!(matches!(
-                parse_datetime(&date, time),
-                Err(ParseError::InvalidValue {
-                    field: "IssueDateTime",
-                    ..
-                })
-            ));
+            let issued = parse_issue_time(date, time).unwrap();
+            assert_eq!(issued.timestamp(), moment.parse().unwrap());
+            assert_eq!(issued.date().as_str(), date);
+            assert_eq!(issued.time().as_str(), time);
+        }
+    }
+
+    #[test]
+    fn other_forms_are_errors_that_name_the_field() {
+        for (date, time, name) in [
+            ("2016-12-31", "23:59:60", "IssueTime"),
+            ("2016-12-31", "23:59:60Z", "IssueTime"),
+            ("2026-03-01", "12:00:60", "IssueTime"),
+            ("2026-03-01", "24:00:01", "IssueTime"),
+            ("2026-03-01", "9:00:00", "IssueTime"),
+            ("22-8-7", "12:00:00", "IssueDateTime"),
+            ("2026-02-30", "12:00:00", "IssueDateTime"),
+            // The year in UTC does not have four digits.
+            ("9999-12-31", "24:00:00Z", "IssueDateTime"),
+            ("0000-01-01", "02:59:59", "IssueDateTime"),
+            ("10000-01-01", "12:00:00", "IssueDateTime"),
+        ] {
+            assert!(
+                matches!(
+                    parse_issue_time(date, time),
+                    Err(ParseError::InvalidValue { field, .. }) if field == name
+                ),
+                "{date} {time}"
+            );
         }
     }
 }

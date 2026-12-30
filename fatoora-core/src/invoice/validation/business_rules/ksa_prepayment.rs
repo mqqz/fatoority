@@ -2,7 +2,7 @@
 use super::{
     FailureKind,
     decimal::{ExactDecimal, FormattedNumber, parse_double, round_double},
-    structural::{is_vat, scale},
+    structural::{decimal, is_vat, scale},
     xml::{NodeId, UBL, XmlView, a, b, normalize_space},
 };
 
@@ -98,7 +98,7 @@ impl KsaPrepaymentCheck {
                 {
                     return Ok(true);
                 }
-                let line = xml.node(node).parent.expect("selected document reference");
+                let line = xml.parent(node).expect("selected document reference");
                 if matches!(self, ZeroAdjustments) {
                     return Ok(xml.path(line, &[a("AllowanceCharge")]).is_empty()
                         || any_double(
@@ -124,7 +124,7 @@ impl KsaPrepaymentCheck {
                 .all(|field| !xml.path(node, &[b(field)]).is_empty())),
             MissingReferences => Ok(false),
             SubtotalFields => {
-                let line = xml.node(node).parent.expect("selected document reference");
+                let line = xml.parent(node).expect("selected document reference");
                 Ok([
                     vec![b("TaxAmount")],
                     vec![a("TaxCategory"), b("Percent")],
@@ -294,16 +294,6 @@ fn standard_tax(xml: &XmlView, subtotal: NodeId, digits: usize) -> Result<bool, 
         }
     }
     Ok(false)
-}
-
-fn decimal(
-    xml: &XmlView,
-    nodes: &[NodeId],
-    digits: usize,
-) -> Result<Option<ExactDecimal>, FailureKind> {
-    xml.singleton_text(nodes)?
-        .map(|value| ExactDecimal::parse(value, digits))
-        .transpose()
 }
 
 fn optional_double(xml: &XmlView, nodes: &[NodeId]) -> Result<Option<f64>, FailureKind> {

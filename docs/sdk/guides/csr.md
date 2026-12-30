@@ -25,8 +25,8 @@ a file that describes the device. Start with the sample:
 
 !!! warning "Keep `key.pem` secret"
 
-    You send ZATCA the CSR, never the key. If you lose the key, you need a new CSR
-    and a new certificate.
+    Send ZATCA the CSR only. If you lose the key, you need a new CSR and a new
+    certificate.
 
 ## Describe your own device
 

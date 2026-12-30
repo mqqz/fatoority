@@ -18,7 +18,6 @@ def builder():
     b.set_invoice_counter(1)
     b.set_currency("SAR")
     b.add_payment_means(PaymentMeans("10"))
-    b.set_vat_category(VatCategory.STANDARD)
     b.set_seller(name="شركة الاختبار", vat_id="399999999900003", other_id="7003339333", other_id_scheme="CRN",
                  country_code="SA", city="Riyadh", street="King Fahd", building_number="1234", postal_code="12222", district="Olaya")
     return b
@@ -111,7 +110,8 @@ def test_invoice_data_is_read_once_and_cached(monkeypatch, count):
     reads = counting(monkeypatch, invoice)
     expected = [invoice.line_item(i) for i in range(count)]
     items = invoice.line_items
-    assert (invoice.id, invoice.seller.name, invoice.totals, invoice.adjustments) is not None
+    # Reads of the other data, which must not cross the FFI again.
+    _ = (invoice.id, invoice.seller.name, invoice.totals, invoice.adjustments)
     assert items == expected and items is not invoice.line_items
     assert reads == ["data", "totals"], "invoice data must cross the FFI only once"
     invoice.close()
