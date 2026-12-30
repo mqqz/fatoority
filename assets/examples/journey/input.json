@@ -1,0 +1,15 @@
+{
+  "invoice_id": "SANDBOX-1001",
+  "last_invoice": null,
+  "seller": {
+    "name": "Example Store",
+    "vat_id": "399999999900003",
+    "crn": "7003339333",
+    "city": "Riyadh",
+    "street": "King Fahd Road",
+    "building_number": "1234",
+    "postal_code": "12222",
+    "additional_number": "5678",
+    "district": "Olaya"
+  }
+}

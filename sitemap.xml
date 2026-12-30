@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <sitemap><loc>https://docs.fatoority.com/sitemap-root.xml</loc></sitemap>
+  <sitemap><loc>https://docs.fatoority.com/python/sitemap.xml</loc></sitemap>
+  <sitemap><loc>https://docs.fatoority.com/javascript/sitemap.xml</loc></sitemap>
+  <sitemap><loc>https://docs.fatoority.com/csharp/sitemap.xml</loc></sitemap>
+  <sitemap><loc>https://docs.fatoority.com/kotlin/sitemap.xml</loc></sitemap>
+  <sitemap><loc>https://docs.fatoority.com/java/sitemap.xml</loc></sitemap>
+  <sitemap><loc>https://docs.fatoority.com/dart/sitemap.xml</loc></sitemap>
+  <sitemap><loc>https://docs.fatoority.com/rust/sitemap.xml</loc></sitemap>
+  <sitemap><loc>https://docs.fatoority.com/c/sitemap.xml</loc></sitemap>
+  <sitemap><loc>https://docs.fatoority.com/cli/sitemap.xml</loc></sitemap>
+</sitemapindex>

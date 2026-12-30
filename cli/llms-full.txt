@@ -1,0 +1,1514 @@
+# ZATCA E-Invoicing Command Line: full documentation
+
+> fatoority is an open-source SDK and command-line tool for ZATCA Phase 2 (Fatoora) e-invoicing in Saudi Arabia. It creates, signs, validates and submits invoices, and is not affiliated with ZATCA.
+
+---
+
+# ZATCA E-Invoicing Command Line
+
+Source: https://docs.fatoority.com/cli/
+
+`fatoora` checks, signs and inspects Saudi e-invoices from your terminal. It reads and writes
+files, and needs no ZATCA account and no internet connection.
+
+It works on XML you already have. To create invoices from your own data, use the library for
+[your language](https://docs.fatoority.com/).
+
+## Set up a project
+
+**Linux**
+
+```sh
+curl -LO https://github.com/mqqz/fatoority/releases/download/v0.9.0/fatoora-cli-x86_64-unknown-linux-gnu.tar.gz
+mkdir fatoora-cli && tar -xzf fatoora-cli-x86_64-unknown-linux-gnu.tar.gz -C fatoora-cli
+export PATH="$PWD/fatoora-cli:$PATH"
+```
+
+**macOS (Apple Silicon)**
+
+```sh
+curl -LO https://github.com/mqqz/fatoority/releases/download/v0.9.0/fatoora-cli-aarch64-apple-darwin.tar.gz
+mkdir fatoora-cli && tar -xzf fatoora-cli-aarch64-apple-darwin.tar.gz -C fatoora-cli
+export PATH="$PWD/fatoora-cli:$PATH"
+```
+
+**Windows**
+
+Download [the Windows archive](https://github.com/mqqz/fatoority/releases/download/v0.9.0/fatoora-cli-x86_64-pc-windows-msvc.zip),
+extract it, and add its folder to your `PATH`. If Windows says that `VCRUNTIME140.dll` is
+missing, install the [Visual C++ runtime](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist) for x64.
+
+**Cargo**
+
+```sh
+cargo install fatoora-cli
+```
+
+Check that it works:
+
+```sh
+fatoora --version
+```
+
+Download three practice files. The certificate and key are public, so use them only for testing:
+
+```sh
+curl -O https://docs.fatoority.com/assets/examples/invoice.xml
+curl -O https://docs.fatoority.com/assets/examples/certificate.pem
+curl -O https://docs.fatoority.com/assets/examples/private-key.pem
+```
+
+## Your first signed invoice
+
+Check the invoice. It prints `OK`:
+
+```sh
+fatoora validate --invoice invoice.xml
+```
+
+Sign it:
+
+```sh
+fatoora sign --invoice invoice.xml --cert certificate.pem --key private-key.pem \
+  --signed-invoice signed.xml
+```
+
+Read its QR code:
+
+```sh
+fatoora qr-read --invoice signed.xml
+```
+
+`signed.xml` now has the signature, the hash and the QR code. Nothing was sent to ZATCA.
+
+## Questions
+
+**Do I need Java or ZATCA's own SDK?** No. The rules and schemas are built in.
+
+**Does it work offline?** Yes. The command line never sends anything. To send an invoice, it
+prepares the request and you send it with `curl`. See [the ZATCA API](https://docs.fatoority.com/cli/guides/api/).
+
+**Can I use it in scripts and CI?** Yes. `fatoora validate --profile zatca` has
+[different exit codes](https://docs.fatoority.com/cli/reference/exit-codes/) for valid, not valid and incomplete.
+
+**Which systems does it run on?** Linux on x86-64 with glibc 2.28 or later, as in Ubuntu 20.04,
+Debian 10 and RHEL 8, macOS on Apple silicon, and Windows on x86-64. On an older Linux, install
+it with `cargo install fatoora-cli`.
+
+**What does it cost?** Nothing. It is open source under the MIT or Apache 2.0 license. The ZATCA
+rules inside it [keep their own terms](https://docs.fatoority.com/cli/reference/xml-and-schemas/#licenses).
+
+## Next
+
+- [How e-invoicing works](https://docs.fatoority.com/cli/concepts/e-invoicing/)  
+  Devices, credentials and the invoice chain, in five minutes.
+- [Validate an invoice](https://docs.fatoority.com/cli/guides/validation/)  
+  Run all of ZATCA's business rules on a file.
+- [Create a CSR and private key](https://docs.fatoority.com/cli/guides/csr/)  
+  The first step to register a device with ZATCA.
+- [Send an invoice to ZATCA](https://docs.fatoority.com/cli/guides/api/)  
+  Prepare the request, and send it with `curl`.
+- [Sign with an HSM or KMS](https://docs.fatoority.com/cli/guides/external-signing/)  
+  Keep the private key in your key service.
+- [All commands](https://docs.fatoority.com/cli/reference/commands/)  
+  Every option, with examples.
+
+---
+
+# How e-invoicing works
+
+Source: https://docs.fatoority.com/cli/concepts/e-invoicing/
+
+You can build and sign invoices without knowing any of this. Read it before you
+connect to ZATCA.
+
+## Your system is a "device"
+
+ZATCA registers each system that issues invoices, such as a till, a branch server or a web
+backend, and calls it an *EGS unit*. Each device has its own private key, certificate and
+sequence of invoices.
+
+## A device gets credentials once
+
+```mermaid
+%%{init: {"flowchart": {"rankSpacing": 24}}}%%
+flowchart LR
+    A["Key<br>and CSR"] --> B["Compliance<br>credentials"]
+    B --> C["Sample<br>invoices"]
+    C --> D["Production<br>credentials"]
+```
+
+1. The device creates a private key and a certificate request (**CSR**).
+2. You enter a one-time password (**OTP**) from the Fatoora portal and send the
+   CSR. ZATCA returns temporary *compliance* credentials.
+3. You send sample invoices with them, so ZATCA can check your output.
+4. ZATCA returns *production* credentials: a certificate, a token and a secret.
+
+ZATCA calls these credentials a **CSID**. They expire, so plan to renew them.
+A renewal goes through the same steps, with a new key and certificate request.
+
+## Two kinds of invoice, two ways to send
+
+Your system signs both kinds. What differs is who gets the invoice first: the buyer or ZATCA.
+
+A **simplified** (B2C) invoice, such as a shop receipt, goes to the buyer at once. You
+*report* it afterwards, within 24 hours:
+
+```mermaid
+%%{init: {"sequence": {"mirrorActors": false, "actorMargin": 24, "width": 120}, "themeVariables": {"signalColor": "#8a827d", "actorLineColor": "#8a827d"}}}%%
+sequenceDiagram
+    participant B as Buyer
+    participant S as Your system
+    participant Z as ZATCA
+    Note over S: Signs the invoice
+    S->>B: Invoice with QR code
+    S->>Z: Report within 24 hours
+    Z-->>S: Reported
+```
+
+A **standard** (B2B) invoice, to a company, goes to ZATCA first. ZATCA *clears* it: it checks the
+invoice, adds its own stamp and sends it back. The buyer gets that copy, not the one you signed:
+
+```mermaid
+%%{init: {"sequence": {"mirrorActors": false, "actorMargin": 24, "width": 120}, "themeVariables": {"signalColor": "#8a827d", "actorLineColor": "#8a827d"}}}%%
+sequenceDiagram
+    participant B as Buyer
+    participant S as Your system
+    participant Z as ZATCA
+    Note over S: Signs the invoice
+    S->>Z: Ask for clearance
+    Z-->>S: Invoice with ZATCA's stamp
+    S->>B: Cleared invoice
+```
+
+The same in a table:
+
+| | Simplified (B2C) | Standard (B2B) |
+| --- | --- | --- |
+| Example | A shop receipt | An invoice to a company |
+| Who signs | Your system | Your system, then ZATCA adds its own stamp |
+| You send it | Within 24 hours (**reporting**) | Before the buyer gets it (**clearance**) |
+| The buyer gets | Your signed invoice | The invoice ZATCA sends back |
+
+Credit and debit notes follow the same split.
+
+## Invoices form a chain
+
+Every invoice from a device carries a counter that goes up by one, and the hash of
+the invoice before it, so a missing or edited invoice breaks the chain. All documents of
+the device share one chain: standard and simplified invoices, credit notes and debit notes.
+
+The first invoice has the counter 1. No invoice came before it, so it uses a fixed value as the
+previous hash.
+
+An invoice that ZATCA rejects keeps its place. Do not use its counter again: fix the
+problem in a new invoice, which follows the last one you issued.
+
+Your application stores both values; the library cannot know them.
+
+## Three environments
+
+| Environment | Use it for |
+| --- | --- |
+| Non-production (sandbox) | Development |
+| Simulation | A full rehearsal with your real organization |
+| Production | Live invoices |
+
+Credentials belong to the environment that issued them. "Production credentials"
+is the name of the second set above, and the sandbox issues them too.
+
+Next: [create a CSR](https://docs.fatoority.com/cli/guides/csr/).
+
+---
+
+# What local validation proves
+
+Source: https://docs.fatoority.com/cli/concepts/validation/
+
+Local validation runs on your machine, without a network connection. It finds
+most mistakes before ZATCA sees them. ZATCA still has the final word.
+
+| Checked locally | Only ZATCA can tell |
+| --- | --- |
+| The XML follows the UBL 2.1 schema | Whether your certificate is trusted and not revoked |
+| All 257 business rules of ZATCA's SDK `238-R3.4.8` | Whether the seller is registered |
+| The signature matches the XML and the certificate | Whether the invoice is a duplicate |
+| The QR code agrees with the invoice | Whether the invoice is accepted |
+| The previous invoice hash is the one you supply | |
+
+## Good to know
+
+- Building and signing do not run these checks. Validate explicitly.
+- The chain check needs the previous invoice's hash from **your** records. Without
+  it the report is incomplete, and an incomplete report is never valid.
+- For standard invoices the ZATCA check skips the signature and the QR code, because ZATCA
+  adds its stamp during clearance.
+- Warnings do not make an invoice invalid. Keep them and look at them.
+- The rules are the same in every environment.
+
+See [validate an invoice](https://docs.fatoority.com/cli/guides/validation/) for the code, and the
+[comparison with ZATCA's SDK](https://docs.fatoority.com/development/sdk-parity/) for how this is tested.
+
+---
+
+# Sign an invoice
+
+Source: https://docs.fatoority.com/cli/guides/invoice-signing/
+
+Signing adds the signature, the invoice hash and the QR code to the XML.
+
+You need [the command line installed](https://docs.fatoority.com/cli/#set-up-a-project) and
+three files. These are public samples, for practice only:
+
+```sh
+curl -O https://docs.fatoority.com/assets/examples/invoice.xml
+curl -O https://docs.fatoority.com/assets/examples/certificate.pem
+curl -O https://docs.fatoority.com/assets/examples/private-key.pem
+```
+
+```sh
+fatoora sign --invoice invoice.xml --cert certificate.pem --key private-key.pem \
+  --signed-invoice signed.xml
+```
+
+**Keep the signed XML as it is**
+
+Store and send exactly this text. Reformatting it breaks the signature.
+
+## Use your own certificate
+
+The certificate comes from ZATCA, issued for the private key you made with your
+[CSR](https://docs.fatoority.com/cli/guides/csr/). It is part of your credentials, so you can
+[create the signer from them](https://docs.fatoority.com/cli/guides/api/#use-the-certificate). If the key must stay in an HSM or a
+cloud KMS, [sign with an external key](https://docs.fatoority.com/cli/guides/external-signing/).
+
+## Next
+
+- [Validate the signed invoice](https://docs.fatoority.com/cli/guides/validation/)
+- [Read the QR code](https://docs.fatoority.com/cli/guides/qr/)
+
+---
+
+# Validate an invoice
+
+Source: https://docs.fatoority.com/cli/guides/validation/
+
+Find mistakes before ZATCA does. Every check works offline. Which one you run depends on what you want to know:
+
+| You want to | Use |
+| --- | --- |
+| Send an invoice | [Two commands](https://docs.fatoority.com/cli/guides/validation/#before-you-send-an-invoice) that must both succeed |
+| See what is wrong with an invoice | [The ZATCA check](https://docs.fatoority.com/cli/guides/validation/#run-the-zatca-check), which gives you a report |
+| Know only that the XML has the right structure | [The schema check](https://docs.fatoority.com/cli/guides/validation/#check-only-the-schema) |
+
+You need [the command line installed](https://docs.fatoority.com/cli/#set-up-a-project) and
+a sample invoice:
+
+```sh
+curl -O https://docs.fatoority.com/assets/examples/signed.xml
+curl -O https://docs.fatoority.com/assets/examples/invoice.xml
+curl -O https://docs.fatoority.com/assets/examples/previous-hash.txt
+```
+
+## Run the ZATCA check
+
+The ZATCA check runs the business rules and checks the signature, the QR code and the previous invoice hash.
+
+**Linux, macOS**
+
+```sh
+fatoora validate --invoice invoice.xml --profile zatca --format json \
+  --previous-invoice-hash "$(cat previous-hash.txt)"
+```
+
+**PowerShell**
+
+```powershell
+fatoora validate --invoice invoice.xml --profile zatca --format json `
+  --previous-invoice-hash (Get-Content -Raw previous-hash.txt).Trim()
+```
+
+This sample is **not signed**, so the report lists signature and QR errors. That is
+expected here. Run it on [an invoice you signed](https://docs.fatoority.com/cli/guides/invoice-signing/) to see it pass.
+
+The previous hash is the hash of the invoice before this one. In your
+application, take it from your own records, not from the invoice you are checking.
+
+## Read the report
+
+The exit code says it all: `0` valid, `2` rejected, `3` the check failed to run,
+`4` incomplete. The JSON has the details.
+
+| Result | What to do |
+| --- | --- |
+| Valid | Continue. Keep any warnings. |
+| Not valid, with errors | Fix the invoice data. Each finding has a rule code and a message. |
+| Not valid, but no errors | The check is incomplete. Usually the previous hash is missing. |
+
+Read `is_valid`, `is_complete` and the findings in `stages`.
+
+## Before you send an invoice
+
+Send a signed invoice only if both of these commands end with exit code 0:
+
+```sh
+fatoora qr-read --invoice signed.xml > /dev/null &&
+  fatoora validate --invoice signed.xml --profile zatca --previous-invoice-hash "$PREVIOUS_HASH" &&
+  echo "Local checks passed"
+```
+
+You need the first one for a **standard** invoice: `qr-read` fails unless the signature, the stored
+invoice hash and the QR code match the invoice. The ZATCA check skips them for a standard invoice,
+so on its own it does not notice a change after signing.
+
+Neither command looks at the invoice counter or at the certificate. Compare the counter with your
+own records, and read the certificate's VAT number, invoice types and expiry date with
+`fatoora cert-info --cert certificate.pem`.
+
+## Check only the schema
+
+The schema check is quick, and tells you that the XML has the structure of UBL 2.1. It does not run the
+business rules, so an invoice that passes can still be rejected.
+
+```sh
+fatoora validate --invoice invoice.xml
+```
+
+It prints `OK`.
+
+## Next
+
+- [What local validation proves](https://docs.fatoority.com/cli/concepts/validation/), and what only ZATCA can tell
+- [Send the invoice to ZATCA](https://docs.fatoority.com/cli/guides/api/)
+- [Validation reference](https://docs.fatoority.com/cli/reference/invoice-validation/)
+
+---
+
+# Read the QR code
+
+Source: https://docs.fatoority.com/cli/guides/qr/
+
+Every signed invoice already contains its QR code, as text. Read the text and
+give it to any QR library to draw the image.
+
+You need [the command line installed](https://docs.fatoority.com/cli/#set-up-a-project) and
+a signed invoice. Use [your own](https://docs.fatoority.com/cli/guides/invoice-signing/) or this sample:
+
+```sh
+curl -O https://docs.fatoority.com/assets/examples/signed.xml
+curl -O https://docs.fatoority.com/assets/examples/invoice.xml
+```
+
+```sh
+fatoora qr-read --invoice signed.xml > qr.txt
+```
+
+`qr.txt` now holds the text. It starts with `AQ` and looks like random letters.
+
+## Draw the image
+
+Pass the text to your QR library **as it is**. It is already encoded, so do not
+decode it or encode it again.
+
+With [qrencode](https://fukuchi.org/works/qrencode/) installed:
+
+```sh
+qrencode -o qr.png < qr.txt
+```
+
+To see what is inside a code, paste the text into the
+[QR code decoder](https://fatoority.com/tools/qr-decoder/). It runs in your browser and uploads nothing.
+
+## Make a QR code without signing
+
+`fatoora qr --invoice invoice.xml` creates the text for an unsigned invoice. It
+has only the five basic fields, so it is not enough for a Phase 2 receipt.
+
+## Next
+
+- [What the QR code contains](https://docs.fatoority.com/cli/reference/qr/)
+- [Check the QR code and signature](https://docs.fatoority.com/cli/guides/validation/)
+
+---
+
+# Create a CSR and private key
+
+Source: https://docs.fatoority.com/cli/guides/csr/
+
+A CSR introduces your device to ZATCA. You create it once per device, together
+with the private key that will sign its invoices.
+
+You need [the command line installed](https://docs.fatoority.com/cli/#set-up-a-project) and
+a file that describes the device. Start with the sample:
+
+```sh
+curl -O https://docs.fatoority.com/assets/examples/csr.properties
+```
+
+```sh
+fatoora csr --csr-config csr.properties --generated-csr csr.pem --private-key key.pem --pem
+```
+
+**Keep `key.pem` secret**
+
+Send ZATCA the CSR only. If you lose the key, you need a new CSR and a new
+certificate.
+
+## Describe your own device
+
+| Property | Example | What it is |
+| --- | --- | --- |
+| `csr.common.name` | `TST-886431145-399999999900003` | A name for the device |
+| `csr.serial.number` | `1-TST\|2-TST\|3-ed22f1d8-...` | Maker, model and serial number of your solution |
+| `csr.organization.identifier` | `399999999900003` | Your VAT number |
+| `csr.organization.unit.name` | `Riyadh Branch` | The branch |
+| `csr.organization.name` | `Example Store LTD` | The legal name |
+| `csr.country.name` | `SA` | The country |
+| `csr.invoice.type` | `1100` | First digit: standard invoices. Second digit: simplified invoices. `1` means yes. |
+| `csr.location.address` | `RRRD2929` | The branch address |
+| `csr.industry.business.category` | `Retail` | Your line of business |
+
+## Choose the environment
+
+The CSR is for the sandbox. Add `--env simulation` or `--env production` for
+the others.
+
+## Next
+
+- [Get credentials with the CSR](https://docs.fatoority.com/cli/guides/api/#get-credentials)
+- [Create a CSR for a key in an HSM or KMS](https://docs.fatoority.com/cli/guides/external-signing/)
+
+---
+
+# Report and clear invoices
+
+Source: https://docs.fatoority.com/cli/guides/api/
+
+A simplified (B2C) invoice is **reported** within 24 hours. A standard (B2B)
+invoice is **cleared** before the buyer gets it. Both need credentials.
+
+You need [the command line installed](https://docs.fatoority.com/cli/#set-up-a-project) and
+[a signed invoice](https://docs.fatoority.com/cli/guides/invoice-signing/) saved as `signed.xml`. It must be signed
+with the certificate that belongs to your credentials.
+
+## Get credentials
+
+You do this once per device.
+
+1. [Create a CSR and private key](https://docs.fatoority.com/cli/guides/csr/).
+2. Get a one-time password (OTP) from the Fatoora portal. In the sandbox, use the
+   one in the [developer portal](https://sandbox.zatca.gov.sa/IntegrationSandbox).
+3. Exchange both for temporary credentials. Sign your sample invoices with the
+   certificate in them, send the samples, and ask for the final credentials:
+
+These commands need `curl` 7.82 or later and `jq`.
+
+```sh
+API=https://gw-fatoora.zatca.gov.sa/e-invoicing/developer-portal
+
+# 1. Temporary credentials
+curl -s $API/compliance -H 'Accept-Version: V2' -H "OTP: $ZATCA_OTP" \
+  --json "{\"csr\": \"$(base64 < csr.pem | tr -d '\n')\"}" > compliance.json
+
+# 2. Sign each sample invoice with the temporary certificate, and send it
+fatoora cert-info --credentials compliance.json --format pem > compliance.pem
+fatoora sign --invoice sample.xml --cert compliance.pem --key key.pem --signed-invoice sample-signed.xml
+fatoora invoice-request --invoice sample-signed.xml --api-request request.json
+curl -s $API/compliance/invoices -H 'Accept-Version: V2' \
+  -u "$(jq -r '.binarySecurityToken + ":" + .secret' compliance.json)" --json @request.json
+
+# 3. Final credentials
+curl -s $API/production/csids -H 'Accept-Version: V2' \
+  -u "$(jq -r '.binarySecurityToken + ":" + .secret' compliance.json)" \
+  --json "$(jq '{compliance_request_id: .requestID}' compliance.json)" > credentials.json
+```
+
+Send one sample of each document your CSR allows: invoice, credit note and debit
+note, for simplified and for standard invoices. Keep the key and the final token and
+secret in a secret store.
+
+## Sign with your certificate
+
+The token of your credentials holds your certificate, so you do not need to store it
+separately. Real invoices need the certificate of the **final** credentials:
+
+```sh
+fatoora cert-info --credentials credentials.json --format pem > certificate.pem
+fatoora cert-info --cert certificate.pem # its expiry, VAT number and invoice types
+fatoora sign --invoice invoice.xml --cert certificate.pem --key key.pem --signed-invoice signed.xml
+```
+
+A key that does not belong to the certificate is an error. If the key is in an HSM or KMS,
+[use the certificate to sign there](https://docs.fatoority.com/cli/guides/external-signing/) instead of creating a signer.
+
+**The sandbox gives everyone the same final certificate**
+
+The final certificate in the sandbox is ZATCA's public sample, not one for your key. Sign
+with the [practice certificate and key](https://docs.fatoority.com/cli/guides/invoice-signing/), which are that sample, and send
+the invoice with the token and secret you got. In simulation and production, the
+certificate belongs to your own key.
+
+## Report an invoice
+
+Set `ZATCA_TOKEN` and `ZATCA_SECRET` to the final credentials. This sends a real
+request to the sandbox.
+
+The CLI prepares the request. Send it with `curl`:
+
+```sh
+fatoora invoice-request --invoice signed.xml --api-request request.json
+
+curl -s https://gw-fatoora.zatca.gov.sa/e-invoicing/developer-portal/invoices/reporting/single \
+  -u "$ZATCA_TOKEN:$ZATCA_SECRET" \
+  -H 'Accept-Version: V2' -H 'Accept-Language: en' -H 'Clearance-Status: 0' \
+  --json @request.json
+```
+
+The invoice is accepted when the response has `"reportingStatus": "REPORTED"`. With HTTP 409, ZATCA already
+has it, whatever the body says. To see the status, add `-w '\n%{http_code}\n'`.
+
+## Read the result
+
+A `200` status is not enough: ZATCA can send it and still reject the invoice.
+
+```mermaid
+%%{init: {"flowchart": {"nodeSpacing": 16, "rankSpacing": 28, "padding": 10}}}%%
+flowchart TD
+  sent["ZATCA responded,<br>or not"] --> good("Accepted or<br>duplicate?")
+  good -->|Yes| store["Store the<br>response"]
+  good -->|No| refused("Rejected?")
+  refused -->|Yes| new["Fix the data,<br>issue a new<br>invoice"]
+  refused -->|No| open("No clear response,<br>HTTP 429 or 5xx?")
+  open -->|Yes| again["Send the<br>same signed<br>XML again"]
+  open -->|No| fix["Fix the cause,<br>such as the<br>credentials"]
+  classDef good stroke:#1f8a64,stroke-width:2px
+  classDef bad stroke:#e0443a,stroke-width:2px
+  classDef wait stroke:#b07a1a,stroke-width:2px
+  class store good
+  class new bad
+  class again,fix wait
+```
+
+| Result | What to do |
+| --- | --- |
+| **Accepted** | Store the response with the invoice. Look at any warnings. |
+| **Duplicate** | ZATCA already has it. Treat it as sent. |
+| **Rejected** | Read the messages, fix the data, and issue a **new** invoice. |
+| **No response** after a timeout, or a server error | ZATCA may have the invoice. Send **the same signed XML** again later. |
+
+**Unusual responses**
+
+| Result | What to do |
+| --- | --- |
+| **Unknown** because the response has no status that you know | This is no rejection. Send **the same signed XML** again. If the response is the same, look into it. |
+| HTTP 400 that does not clearly say that the invoice was rejected | Do **not** issue a new invoice. Keep the response and read its message. If it does not say what is wrong, ask ZATCA. |
+
+**Never build or sign an invoice twice**
+
+ZATCA recognizes a repeat by its UUID and hash. An invoice that you build again, with a new
+UUID or time, is a different invoice, so the sale could be reported twice. If you only sign it
+again, the hash stays the same, but the signature and the QR code change: your copy is then
+not the document that ZATCA has. Store the signed XML and send that.
+
+## Clear a standard invoice
+
+The steps are the same, with one difference: ZATCA stamps the invoice and sends it
+back. **Give the buyer that version.**
+
+Send the same `request.json` to `/invoices/clearance/single` with
+`Clearance-Status: 1`. When the response has `"clearanceStatus": "CLEARED"`, decode the
+invoice:
+
+```sh
+jq -r .clearedInvoice response.json | base64 -d > cleared.xml
+```
+
+Store the cleared invoice as soon as you get it. If you send the same invoice again, you get a duplicate. That response
+normally has the cleared invoice too, but do not count on it: use the one you stored.
+**When ZATCA has cleared an invoice, never give the buyer the XML you sent:** it does not have ZATCA's stamp.
+
+### If ZATCA has disabled clearance
+
+ZATCA can disable clearance for a time. It then responds to a clearance request with HTTP 303 and a message, and
+standard invoices are reported instead.
+
+Read the message, because a proxy can send 303 too. ZATCA documents this one, with the spelling mistake:
+
+```json
+{ "message": "Clearance is deactiviated. Please use the /invoices/reporting/single endpoint instead." }
+```
+
+Only then send the **same** `request.json` to `/invoices/reporting/single` with `Clearance-Status: 0`. Do not
+follow the redirect with `curl -L`. The invoice is reported when the response has `"reportingStatus": "REPORTED"`.
+No invoice comes back then, and ZATCA's documents do not say what to give the buyer. Ask ZATCA.
+
+If the report gets no response, send the same request to the same endpoint again. HTTP 409 can mean that the invoice was
+already reported: read the message, and do not make a new invoice.
+
+## Next
+
+- [Go live](https://docs.fatoority.com/cli/guides/go-live/)
+- [Renew your credentials](https://docs.fatoority.com/cli/guides/renewal/)
+- [Fix common errors](https://docs.fatoority.com/cli/guides/troubleshooting/)
+
+---
+
+# Sign with an HSM or KMS
+
+Source: https://docs.fatoority.com/cli/guides/external-signing/
+
+Your private key can stay inside an HSM or a cloud KMS, where fatoority never sees it.
+Your application passes 32 bytes to the key service, and the signature back:
+
+```mermaid
+%%{init: {"sequence": {"mirrorActors": false, "actorMargin": 24, "width": 120}, "themeVariables": {"signalColor": "#8a827d", "actorLineColor": "#8a827d"}}}%%
+sequenceDiagram
+    participant F as fatoority
+    participant A as Your app
+    participant K as HSM or KMS
+    A->>F: 1. Begin: invoice, certificate
+    F-->>A: 32 bytes, the prehash
+    A->>K: 2. Sign the prehash
+    K-->>A: Signature
+    A->>F: 3. Finish: signature
+    F-->>A: Signed invoice
+```
+
+Before it gives you the invoice, fatoority checks that the signature fits the certificate.
+
+You do this for the CSR once, with the public key instead of a certificate, and then for every
+invoice. The certificate comes from [your credentials](https://docs.fatoority.com/cli/guides/api/#use-the-certificate).
+
+You need [the command line installed](https://docs.fatoority.com/cli/#set-up-a-project) and
+these practice files:
+
+```sh
+curl -O https://docs.fatoority.com/assets/examples/csr.properties
+curl -O https://docs.fatoority.com/assets/examples/invoice.xml
+curl -O https://docs.fatoority.com/assets/examples/public-key.pem
+curl -O https://docs.fatoority.com/assets/examples/certificate.pem
+curl -O https://docs.fatoority.com/assets/examples/private-key.pem
+```
+
+`private-key.pem` only plays the part of the HSM here.
+
+## Sign
+
+The CSR, with OpenSSL standing in for the HSM:
+
+```sh
+fatoora prehash --csr-config csr.properties --public-key public-key.pem --format raw > csr.prehash
+openssl pkeyutl -sign -inkey private-key.pem -in csr.prehash -out csr.sig
+fatoora csr --csr-config csr.properties --public-key public-key.pem \
+  --signature csr.sig --signature-format der --generated-csr csr.pem --pem
+```
+
+An invoice:
+
+```sh
+fatoora prehash --invoice invoice.xml --cert certificate.pem --format raw > invoice.prehash
+openssl pkeyutl -sign -inkey private-key.pem -in invoice.prehash -out invoice.sig
+fatoora sign --invoice invoice.xml --cert certificate.pem \
+  --signature invoice.sig --signature-format der --signed-invoice signed.xml
+```
+
+The signature file holds bytes, so decode a base64 response from your KMS first.
+For simulation or production, add `--env` to both `prehash` and `csr`.
+
+## The prehash
+
+**Sign the 32 bytes as they are. Do not hash them again.** Most KMS services call
+this signing a *digest*.
+
+If the signature does not match, the finish step fails, and ZATCA never sees a badly
+signed invoice. To try again, start from the begin step.
+
+## Settings for your provider
+
+The key must use the curve **secp256k1**. Each provider returns the signature in one
+of two formats, so tell fatoority which one you have.
+
+| Provider | Settings | Signature format |
+| --- | --- | --- |
+| AWS KMS | Key `ECC_SECG_P256K1`, `MessageType=DIGEST`, `ECDSA_SHA_256` | DER |
+| Google Cloud KMS | `EC_SIGN_SECP256K1_SHA256`, send it as the SHA-256 digest | DER |
+| Azure Key Vault | `ES256K`, sign the digest | raw |
+| PKCS#11 HSM | `CKM_ECDSA` | raw |
+| OpenSSL | `openssl pkeyutl -sign` | DER |
+
+Pass `--signature-format der` or `--signature-format raw`.
+
+Only OpenSSL is part of our automated tests. Try the others with your account
+before you rely on them.
+
+## Public keys
+
+The CSR needs the public half of your key.
+
+`--public-key` takes the `BEGIN PUBLIC KEY` file from your provider. For the DER form,
+which AWS returns, add `--public-key-format der`.
+
+## Next
+
+- [Validate the signed invoice](https://docs.fatoority.com/cli/guides/validation/)
+- [Get credentials with the CSR](https://docs.fatoority.com/cli/guides/api/#get-credentials)
+
+---
+
+# Go live
+
+Source: https://docs.fatoority.com/cli/guides/go-live/
+
+Your integration works in the sandbox. Go through this list before you issue
+real invoices.
+
+## 1. Rehearse in simulation
+
+Simulation behaves like production but has no legal effect. Register a device
+there, and send every kind of invoice you plan to issue.
+
+Create the CSR with `--env simulation`, and replace `developer-portal` with
+`simulation` in the API address.
+
+## 2. Register every device
+
+Each till, server or branch that issues invoices is its own device. Each one needs
+its own key, CSR, certificate, token and secret. [Get credentials](https://docs.fatoority.com/cli/guides/api/#get-credentials)
+for each of them in production; sandbox and simulation credentials do not work there.
+
+Create the CSR with `--env production`, and use `core` in the API address.
+
+## 3. Keep the invoice chain safe
+
+Store these in **one database transaction** for every invoice:
+
+- the counter, which goes up by one
+- the invoice hash, which goes into the next invoice
+- the signed XML, exactly as it is
+
+Lock the device's row while you do it, so two sales cannot get the same number.
+Move on to the next invoice even if ZATCA has not responded yet: the chain follows
+what you issued, not what ZATCA accepted.
+
+## 4. Protect the private key
+
+Load it from a secret manager and never put it in your code or your app.
+Better still, [keep it in an HSM or KMS](https://docs.fatoority.com/cli/guides/external-signing/).
+
+## 5. Send reliably
+
+- Put the signed XML in a queue, and report simplified ones **within 24 hours**.
+- After a timeout or server error, send the same XML again. Do not sign it again: the hash would stay the same, but
+  you would no longer have the document that ZATCA may have received.
+- Give buyers of standard invoices the version ZATCA returned.
+- Store every response. Send yourself an alert for rejections and for a queue that grows.
+
+See [what each result means](https://docs.fatoority.com/cli/guides/api/#read-the-result).
+
+## 6. Plan the renewal
+
+Production certificates expire. Put the date in your calendar or monitoring now, and rehearse
+[a renewal](https://docs.fatoority.com/cli/guides/renewal/) in simulation. Ask ZATCA whether the invoice counter restarts then, because
+[its own sources disagree](https://docs.fatoority.com/cli/guides/renewal/#chain-after-renewal).
+
+`fatoora cert-info --cert certificate.pem` shows the date.
+
+## Requirements from ZATCA
+
+These steps cover the software. For the legal requirements, read ZATCA's
+[developer pages](https://zatca.gov.sa/en/E-Invoicing/SystemsDevelopers/Pages/default.aspx) and
+[technical guidelines](https://www.zatca.gov.sa/ar/E-Invoicing/Introduction/Guidelines/Documents/E-invoicing%20Detailed%20Technical%20Guidelines.pdf).
+
+---
+
+# Renew your credentials
+
+Source: https://docs.fatoority.com/cli/guides/renewal/
+
+Your production certificate expires, and you cannot sign with an expired one. Renew it while the old one still works.
+
+You need the credentials you use now, access to the Fatoora portal, and the sample invoices that you sent when you
+[got your first credentials](https://docs.fatoority.com/cli/guides/api/#get-credentials).
+
+## Find the expiry date
+
+Put the date in your calendar or your monitoring.
+
+`fatoora cert-info --cert certificate.pem` shows the date.
+
+## Renew
+
+1. Send the invoices that are still waiting. We do not know whether ZATCA accepts an invoice that was signed with the
+   old certificate after you renewed.
+2. [Create a new key and CSR](https://docs.fatoority.com/cli/guides/csr/), and get an OTP from the Fatoora portal.
+3. Ask for the renewal with your current credentials. ZATCA responds with new *compliance* credentials. You cannot
+   report or clear invoices with them.
+4. Sign your sample invoices with the certificate in those credentials and the new key, and send them to the
+   compliance check.
+5. Get the new production credentials.
+6. Only now replace the old key, certificate and secret, all together. ZATCA revokes the old ones.
+
+`$API` is the address of your [environment](https://docs.fatoority.com/cli/reference/configuration/), and
+`credentials.json` has the credentials you use now:
+
+```sh
+curl -s -X PATCH $API/production/csids -H 'Accept-Version: V2' -H "OTP: $ZATCA_OTP" \
+  -u "$(jq -r '.binarySecurityToken + ":" + .secret' credentials.json)" \
+  --json "{\"csr\": \"$(base64 < new-csr.pem | tr -d '\n')\"}" -w '%{stderr}HTTP %{http_code}\n' > renewal.json
+```
+
+`renewal.json` has a `dispositionMessage` that has to match the status:
+
+| Response | What to do |
+| --- | --- |
+| `HTTP 428`, `NOT_COMPLIANT` | Use `renewal.json` as `compliance.json` in [parts 2 and 3](https://docs.fatoority.com/cli/guides/api/#get-credentials) |
+| `HTTP 200`, `ISSUED` | These are the new production credentials |
+| Anything else | Do not use the response. Keep the old credentials. |
+
+**Rehearse this in simulation.** The sandbox skips the checks and gives you the production credentials in step 3. Its
+certificate is a public sample that does not match your key, so you cannot sign with it.
+
+## Decide where the chain goes on
+
+**Ask ZATCA whether the invoice counter restarts with the new credentials.**
+Its staff [say that it starts at 1 again](https://zatca1.discourse.group/t/invoice-counter-value-reset/659),
+but its [E-Invoicing Implementation Resolution](https://zatca.gov.sa/en/E-Invoicing/Introduction/LawsAndRegulations/Documents/E-Invoicing%20Implementation%20Resolution_EN.pdf)
+says that the counter cannot be reset.
+
+[What we found](https://docs.fatoority.com/development/chain-evidence/#the-counter-after-a-renewal) has all the sources.
+
+## Next
+
+- [Fix common errors](https://docs.fatoority.com/cli/guides/troubleshooting/)
+
+---
+
+# Fix common errors
+
+Source: https://docs.fatoority.com/cli/guides/troubleshooting/
+
+Search this page for the message you see.
+
+## Install and setup
+
+| You see | Do this |
+| --- | --- |
+| `command not found` | Add the folder with `fatoora` to your `PATH` and open a new terminal. |
+| The input file is not found | Run the command from the file's folder, or give the full path. |
+
+## Build and sign
+
+| You see | Do this |
+| --- | --- |
+| `private key does not match signing certificate` | Use the key you created together with the CSR for this certificate. |
+| `expected a CERTIFICATE PEM block, got PRIVATE KEY` | You swapped `--cert` and `--key`. For binary files, add `--cert-format der --key-format der`. |
+
+## Validate
+
+| You see | Do this |
+| --- | --- |
+| Not valid, but no errors | Pass the previous invoice's hash. Without it, one check cannot run. |
+| `PIH_MISMATCH` | The previous hash inside the invoice differs from the one you passed. Often a database write was lost. Save the hash and the invoice in one transaction. |
+| `SIGNATURE_DIGEST` | The XML changed after signing. Store and send exactly the text you got, without formatting it. |
+| `BR-KSA-98` (a warning) | The invoice is more than 24 hours old. Report simplified invoices within 24 hours. |
+| Another `BR-...` code | A business rule found a problem in the invoice data. The message says which field. [ZATCA errors explained](https://fatoority.com/errors/) has a page for each code. |
+
+## Send to ZATCA
+
+| You see | Do this |
+| --- | --- |
+| Status 401 | The token, the secret and the environment must belong together. Sandbox credentials work in the sandbox only. |
+| A timeout or a server error | Send the same signed XML again. Do not [sign or build it again](https://docs.fatoority.com/cli/guides/api/#read-the-result). |
+| An error from ZATCA in `validationResults` | ZATCA responded, but did not accept the invoice. If the outcome is **Rejected**, read its messages, fix the data and issue a new invoice. |
+| Status 400 | Only issue a new invoice if ZATCA says that it rejected this one. Otherwise see the rare cases below. |
+
+**Rare cases: status 303 and some 400s**
+
+Do not make a new invoice in any of these cases. Keep the response and read its message.
+
+| You see | Do this |
+| --- | --- |
+| Status 303 on clearance | The invoice was not cleared. If ZATCA's message says that clearance is disabled, [report the same invoice](https://docs.fatoority.com/cli/guides/api/#clearance-disabled). The status alone does not prove it: another server can redirect too. Then ask ZATCA. |
+| Status 400 on clearance with a message to use the other endpoint | Nothing in the invoice is wrong. Ask ZATCA. |
+| Status 400 when you report a standard invoice, because it is not a simplified document | It was not reported, and clearance is probably on again. Ask for clearance with the same signed XML. If an earlier report of it got no response, ask ZATCA first. |
+| Another status 400 without a clear rejection | Ask ZATCA if the message does not say what is wrong. |
+
+## Still stuck?
+
+If you think it is a bug, [open an issue](https://github.com/mqqz/fatoority/issues). Remove keys,
+tokens and customer data first.
+
+---
+
+# Commands
+
+Source: https://docs.fatoority.com/cli/reference/commands/
+
+Run `fatoora <command> --help` for the same list in your terminal. Commands that
+write a file replace it if it already exists.
+
+## validate
+
+Checks an invoice.
+
+```sh
+fatoora validate --invoice invoice.xml
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--invoice <file>` | The invoice to check. Required. |
+| `--profile xsd` | Check the structure only. This is the default. |
+| `--profile zatca` | Also run ZATCA's business rules and check the signature, QR code and hash chain. |
+| `--previous-invoice-hash <hash>` | The hash of the invoice before this one. Without it the ZATCA check is incomplete. |
+| `--format text`, `--format json` | The output format. The default is `text`. |
+| `--evaluated-at <time>` | Check as if it were this time, such as `2026-01-31T12:00:00+03:00`. The default is now. |
+
+See [validate an invoice](https://docs.fatoority.com/cli/guides/validation/) and [the exit codes](https://docs.fatoority.com/cli/reference/exit-codes/).
+
+## sign
+
+Signs an invoice, and adds its hash and QR code.
+
+```sh
+fatoora sign --invoice invoice.xml --cert certificate.pem --key private-key.pem --signed-invoice signed.xml
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--invoice <file>` | The unsigned invoice. Required. |
+| `--cert <file>` | The certificate. Required. |
+| `--key <file>` | The private key. |
+| `--cert-format`, `--key-format` | `pem` (default) or `der`. |
+| `--signature <file>` | A signature from your HSM or KMS, instead of `--key`. |
+| `--signature-format` | `der` or `raw`. Required with `--signature`. |
+| `--signed-invoice <file>` | Where to save the result. Without it, the XML is printed. |
+
+## csr
+
+Creates a CSR, and a private key unless you bring your own.
+
+```sh
+fatoora csr --csr-config csr.properties --generated-csr csr.pem --private-key key.pem --pem
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--csr-config <file>` | The [properties file](https://docs.fatoority.com/cli/guides/csr/#describe-your-own-device). Required. |
+| `--generated-csr <file>` | Where to save the CSR. Without it, the CSR is printed. |
+| `--private-key <file>` | Where to save the new private key. Without it, the key is printed. Only you can read the file, except on Windows, where it has the permissions of its folder. |
+| `--pem` | Write PEM text. Without it, the output is base64 DER. |
+| `--env` | `non-production` (default), `simulation` or `production`. |
+| `--public-key <file>` | The public key in your HSM or KMS, instead of a new key. |
+| `--public-key-format` | `pem` (default) or `der`. |
+| `--signature <file>`, `--signature-format` | The signature from your HSM or KMS, as in `sign`. |
+
+## prehash
+
+Prints the 32 bytes your HSM or KMS must sign. See [sign with an HSM or KMS](https://docs.fatoority.com/cli/guides/external-signing/).
+
+```sh
+fatoora prehash --invoice invoice.xml --cert certificate.pem --format raw > invoice.prehash
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--invoice <file>` with `--cert <file>` | For an invoice. |
+| `--csr-config <file>` with `--public-key <file>` | For a CSR. Use the same `--env` as in `csr`. |
+| `--format` | `base64` (default), `hex` or `raw`. |
+
+## cert-info
+
+Shows who a certificate belongs to, when it expires, its VAT number and the invoice types it allows.
+
+```sh
+fatoora cert-info --cert certificate.pem
+```
+
+It does not check whether ZATCA trusts the certificate. The certificate can also come from ZATCA's response to a
+[request for credentials](https://docs.fatoority.com/cli/guides/api/#get-credentials). This saves it for `sign`:
+
+```sh
+fatoora cert-info --credentials credentials.json --format pem > certificate.pem
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--cert <file>` | The certificate. |
+| `--credentials <file>` | In place of `--cert`: ZATCA's JSON response, with the certificate in its `binarySecurityToken`. The response to a renewal works too, but with two tokens it is an error. |
+| `--cert-format` | `pem` (default) or `der`, for `--cert`. |
+| `--format` | `text` (default), `json`, or `pem` for the certificate itself. |
+
+If the response to a renewal has `"dispositionMessage": "NOT_COMPLIANT"`, its certificate belongs to temporary
+compliance credentials, and the command warns you. Only sign your sample invoices with it. To sign real ones, get the
+production credentials first.
+
+The command never prints the token or the secret, not in an error either. So its errors leave out paths and wrong
+values. Protect `credentials.json` like a password. The certificate is not secret.
+
+## qr-read
+
+Prints the QR code text from a signed invoice.
+
+```sh
+fatoora qr-read --invoice signed.xml
+```
+
+## qr
+
+Prints the QR code text for an invoice. For an unsigned invoice it creates a basic
+code without the signature fields. For a signed one it prints the existing code.
+
+```sh
+fatoora qr --invoice invoice.xml
+```
+
+Add `--fail-on-signed` to refuse signed invoices.
+
+## generate-hash
+
+Prints the hash of an invoice, signed or not. The next invoice needs it as its previous hash.
+
+It is not a checksum of the file, so `sha256sum` gives a different value. Signing an invoice does not
+[change its hash](https://docs.fatoority.com/cli/reference/invoice-hash/#the-invoice-hash). The command does not check the signature or
+the hash inside the invoice; `validate --profile zatca` does.
+
+```sh
+fatoora generate-hash --invoice signed.xml
+```
+
+## invoice-request
+
+Writes the JSON body that ZATCA's API expects: the invoice hash, the UUID and the exact signed XML in
+Base64. It is the same for reporting, clearance and the compliance check. The JSON has no credentials, but it does have
+the whole invoice. Nothing is sent. See [report and clear invoices](https://docs.fatoority.com/cli/guides/api/).
+
+```sh
+fatoora invoice-request --invoice signed.xml --api-request request.json
+```
+
+Without `--api-request`, the JSON is printed.
+
+---
+
+# Exit codes
+
+Source: https://docs.fatoority.com/cli/reference/exit-codes/
+
+Every command returns `0` when it works. `validate` has more codes, so a script can
+tell a bad invoice from a check that did not run.
+
+## With `--profile zatca`
+
+| Code | Meaning |
+| --- | --- |
+| `0` | Valid. There may still be warnings. |
+| `2` | Not valid. Also returned for a mistake in the command's options; then there is no report. |
+| `3` | The check could not run, for example because the file is missing. |
+| `4` | Incomplete. Usually `--previous-invoice-hash` is missing. |
+
+## With the default schema check
+
+| Code | Meaning |
+| --- | --- |
+| `0` | Valid. It prints `OK`. |
+| `1` | Not valid, or the file could not be read. |
+| `2` | A mistake in the command's options. |
+
+With `--format json`, an invoice that is not valid gives `2`, and a file that could not be read
+gives `3`, as with `--profile zatca`.
+
+## In a script
+
+```sh
+if fatoora validate --invoice signed.xml --profile zatca --format json \
+  --previous-invoice-hash "$PREVIOUS_HASH" > report.json
+then
+  echo "Valid"
+else
+  echo "Stopped with code $?"
+fi
+```
+
+---
+
+# The invoice hash
+
+Source: https://docs.fatoority.com/cli/reference/invoice-hash/
+
+ZATCA identifies an invoice by its UUID and a hash of its content, and the next invoice of the device carries that hash
+as its previous invoice hash. It leaves out the signature and the QR code, so it is **not** a checksum of the XML file.
+
+## Get it
+
+```sh
+fatoora generate-hash --invoice signed.xml
+```
+
+It prints the hash of this XML, signed or not. The command does not check the signature or the hash stored in the file.
+
+To notice that a stored file changed, keep your own SHA-256 of the file. Never use that as the previous invoice hash.
+
+## Pass it to the next invoice
+
+The previous invoice hash is always the hash of the invoice that you issued just before, standard or simplified, even if
+ZATCA rejected it. You do not have to wait for clearance, because clearance does not change the hash.
+
+Pass the hash on exactly as you got it: do not decode it, encode it again or change it to hexadecimal.
+
+The first invoice of a device has no predecessor. Its previous hash is a fixed value,
+`NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODZjNmQ2OTZjNzljMmRiYzIzOWRkNGU5MWI0NjcyOWQ3M2EyN2ZiNTdlOQ==`. It is
+the Base64 of the SHA-256 of `0` written in hexadecimal, so it has 88 characters. Every other hash is
+the Base64 of 32 bytes and has 44.
+
+## How it is made
+
+1. Leave out three parts: `ext:UBLExtensions`, which holds the signature, `cac:Signature`, and the
+   `cac:AdditionalDocumentReference` with the ID `QR`.
+2. Bring the rest into a standard form (C14N 1.1).
+3. Take its SHA-256, and write the 32 bytes in Base64.
+
+| What happens to the XML | Does the hash change? |
+| --- | --- |
+| It is signed, or signed again | No |
+| The QR code is added or replaced | No |
+| ZATCA clears it and adds its own stamp and QR code | No |
+| It is reformatted or indented | Yes, and the signature is no longer valid |
+| Any other field changes, such as the ID, the UUID, the time or the previous hash | Yes |
+| You build the invoice again with a new ID, UUID or time | Yes, it is a new invoice |
+
+So two files with different signatures can have the same hash. Do not rely on that when you store an
+invoice: keep signed XML exactly as it is.
+
+---
+
+# Invoice validation
+
+Source: https://docs.fatoority.com/cli/reference/invoice-validation/
+
+For a walkthrough, see the [validation guide](https://docs.fatoority.com/cli/guides/validation/).
+
+## Checks
+
+| Step | What it tells you |
+| --- | --- |
+| Check the schema | The XML has the structure of UBL 2.1 |
+| Run the ZATCA check | The XML also passes the European and Saudi business rules, and its signature, QR code and previous invoice hash are right |
+
+Signing an invoice does not check it against the business rules. No local check proves that
+ZATCA will accept the invoice, or that the certificate is trusted or still in force.
+
+## The schema check and the ZATCA check
+
+Give both the whole XML, exactly as you will send it. They work offline.
+
+```sh
+fatoora validate --invoice invoice.xml
+fatoora validate --invoice invoice.xml --profile zatca --format json
+```
+
+The first command checks only the schema. `--profile zatca` runs every check, and
+`--format json` prints the report below.
+
+The two commands do not use the same [exit codes](https://docs.fatoority.com/cli/reference/exit-codes/) for an invoice that is not valid.
+
+## Options
+
+Both options belong to the ZATCA check.
+
+| Option | Value | Without it |
+| --- | --- | --- |
+| `--previous-invoice-hash` | The hash of the invoice before this one | The last stage cannot run, so the report is incomplete and not valid |
+| `--evaluated-at` | The moment to check against, with its time zone, such as `2026-10-15T12:30:00+03:00` | The current time |
+
+The library cannot know your earlier invoices, so take the hash from your own records.
+
+The time zone of the moment does not matter. Dates on an invoice are in Riyadh time, and are read that way.
+
+## The report
+
+These are the fields of the JSON report.
+
+| Field | Meaning |
+| --- | --- |
+| `is_valid` | Every stage ran, and there are no errors. Warnings are allowed. |
+| `is_complete` | Every stage that applies ran to the end |
+| `has_errors` | There is at least one error |
+| `stages` | The stages, in the order below |
+| `evaluated_at` | The moment the invoice was checked against |
+| `profile` | The rules that were used, now `zatca-sdk-238-R3.4.8` |
+| `schema_version` | The version of the report format, now `1` |
+
+A report without errors can still be incomplete, so always look at
+`is_valid`.
+
+### Stages
+
+| Field | Meaning |
+| --- | --- |
+| `stage` | Which stage it is |
+| `status` | How far it got |
+| `findings` | The problems it found |
+| `evaluated_assertions` | The rules it ran |
+| `provenance` | The rule file it used and its SHA-256, if any |
+
+| Stage | What it checks |
+| --- | --- |
+| `xsd` | The structure of the XML |
+| `cen` | The European business rules |
+| `ksa` | The Saudi business rules |
+| `signature` | The signature. Not for standard invoices. |
+| `qr` | The QR code. Not for standard invoices. |
+| `previous_invoice_hash` | The previous invoice hash, against the one you gave |
+
+| Status | Meaning |
+| --- | --- |
+| `completed` | It ran to the end, and may have found errors |
+| `not_run` | An earlier stage failed, so it was skipped |
+| `not_applicable` | This invoice does not need it |
+| `context_required` | You did not give the previous invoice hash |
+| `evaluation_failed` | It stopped before the end |
+
+### Findings
+
+| Field | Meaning |
+| --- | --- |
+| `code` | The rule that failed, such as `BR-KSA-CL-02`. Use this in your code. |
+| `severity` | `error` or `warning` |
+| `message` | An explanation for people. The wording can change. |
+| `layer` | `field_checks`, `xsd`, `business_rules`, `signature`, `qr` or `previous_invoice_hash` |
+| `location` | The place: a field such as `line_items[0].quantity`, an XPath, or a line and column that start at 1 |
+| `assertion_site` | The exact rule in the rule file, if known |
+
+Some findings have no location. The codes for schema problems are `XSD_INVALID`, and for invoice
+fields `FIELD_REQUIRED`, `FIELD_EMPTY`, `FIELD_INVALID_FORMAT`, `FIELD_OUT_OF_RANGE` and
+`FIELD_MISMATCH`.
+
+## When a check could not finish
+
+Malformed XML, a document type declaration (DTD), a wrong option or a document that is too large
+is an error with its own [exit code](https://docs.fatoority.com/cli/reference/exit-codes/), not a report.
+
+## Limits
+
+A document made on purpose could keep a check busy for a long time, so there are limits. An ordinary invoice
+does not come near them.
+
+- XML has at most 8 MiB, 100,000 elements, 200,000 attributes, 256 attributes on one element, and a depth of 128
+  elements. The number of namespaces has a limit too.
+- A value that is a whole number has at most 10,000 digits. Base64, such as an embedded PDF, is not a number.
+- The values that state their type with `xsi:type` have at most 1,000,000 words together. An ordinary invoice has
+  no such values, so the length of its texts does not matter.
+- The schema check stops after 1,000 errors, or after 8 MiB of messages. Its last error then says so. Correct the
+  errors that you have and check again.
+- The ZATCA check stops with `capacity_exceeded` after 10,000 findings, when the rules have to compare too many elements
+  with each other, or for a number with more than 400 digits, also as an intermediate result.
+
+---
+
+# QR payload
+
+Source: https://docs.fatoority.com/cli/reference/qr/
+
+Signing puts the QR code into the invoice as text. Give that text to any QR library to
+draw the image; [the guide](https://docs.fatoority.com/cli/guides/qr/) shows how.
+
+## What it contains
+
+The text is Base64. Decoded, it is a list of numbered fields (TLV: tag, length, value).
+
+| Tag | Field |
+| --- | --- |
+| 1 | Seller name |
+| 2 | Seller VAT number |
+| 3 | Issue time |
+| 4 | Total with VAT |
+| 5 | VAT total |
+| 6 | Invoice hash |
+| 7 | Signature |
+| 8 | Public key |
+| 9 | ZATCA's signature on the certificate; simplified invoices only |
+
+A field can hold 255 bytes, and an Arabic letter takes two. The whole text can have 700
+characters. A seller name that is too long makes signing fail.
+
+## Simplified and standard invoices
+
+The QR code of a simplified invoice is final when you sign. For a standard invoice, ZATCA
+adds its own stamp during clearance, so print the QR code of the cleared invoice it returns.
+
+## Read the text
+
+```sh
+fatoora qr-read --invoice signed.xml
+```
+
+It prints the text of a signed invoice. `fatoora qr --invoice invoice.xml` makes a code for an unsigned
+invoice, with tags 1 to 5 only. That is not enough for a Phase 2 receipt.
+
+## What is checked
+
+Reading a signed invoice checks that the QR code matches the invoice and its signature.
+A mismatch is an error; the code is never silently replaced.
+The [ZATCA check](https://docs.fatoority.com/cli/reference/invoice-validation/) also checks the exact format of the amounts.
+
+---
+
+# Schemas and licenses
+
+Source: https://docs.fatoority.com/cli/reference/xml-and-schemas/
+
+## Everything is included
+
+The UBL 2.1 schema and the business rules of ZATCA's SDK `238-R3.4.8` are part of the
+package. Nothing is downloaded, and you do not need ZATCA's SDK.
+
+A schema check tells you the XML has the right structure. It does not check the
+amounts or ZATCA's rules. See [validation](https://docs.fatoority.com/cli/reference/invoice-validation/) for each check.
+
+## The invoice hash
+
+[The invoice hash](https://docs.fatoority.com/cli/reference/invoice-hash/) has a page of its own: how it is made, what changes it, and the fixed hash
+before the first invoice.
+
+## Very large numbers
+
+The schema check accepts decimal numbers of any size. The
+invoice model and the business
+rules have limits, so a document can pass the schema check and still contain an amount
+that is too large to calculate with.
+
+## Licenses
+
+The project's own code is `MIT OR Apache-2.0`. The rules and messages come from ZATCA's SDK and
+keep their own terms, and so do the UBL schemas. The package includes the notices, and you
+can read them in [third-party notices](https://github.com/mqqz/fatoority/blob/main/THIRD_PARTY_NOTICES.md).
+
+fatoority is not affiliated with ZATCA.
+
+---
+
+# Environments
+
+Source: https://docs.fatoority.com/cli/reference/configuration/
+
+| Environment | Use it for | Address |
+| --- | --- | --- |
+| Non-production | Development, in the sandbox | `https://gw-fatoora.zatca.gov.sa/e-invoicing/developer-portal/` |
+| Simulation | A full rehearsal | `https://gw-fatoora.zatca.gov.sa/e-invoicing/simulation/` |
+| Production | Live invoices | `https://gw-fatoora.zatca.gov.sa/e-invoicing/core/` |
+
+Use the same environment for the CSR, the credentials and the requests.
+Validation and signing do not depend on the environment.
+
+## Choose one
+
+| Command | How it chooses |
+| --- | --- |
+| `fatoora csr` | `--env`, for the certificate template in the CSR |
+| `fatoora prehash --csr-config` | `--env`, the same value as for `csr` |
+
+`--env` takes `non-production`, `simulation` or `production`. The default is
+`non-production`. The other commands give the same result in every environment.
+
+## See also
+
+- [CSR and keys](https://docs.fatoority.com/cli/guides/csr/)
+- [Send an invoice to ZATCA](https://docs.fatoority.com/cli/guides/api/)
+
+---
+
+# Upgrade from 0.8 to 0.9
+
+Source: https://docs.fatoority.com/cli/upgrading/0.9/
+
+Download the 0.9 archive, or run `cargo install fatoora-cli`. All commands, options and exit codes of 0.8 are still there.
+No option has a new meaning, but some files and results are different.
+
+## What you must change
+
+| If your script… | Do this | How you notice |
+| --- | --- | --- |
+| Lets another user read the key that `csr --private-key` writes | [Give that user access yourself](https://docs.fatoority.com/cli/upgrading/0.9/#private-key-files) | "Permission denied" in the other program |
+| Compares the output of `sign` with a saved file | [Compare the hash instead](https://docs.fatoority.com/cli/upgrading/0.9/#signing-time) | The files differ each time |
+| Creates a CSR | [Check the properties file](https://docs.fatoority.com/cli/upgrading/0.9/#csr-properties) | `csr` stops with code `1` |
+| Passes `--evaluated-at` | Write `2026-03-01T09:00:00+03:00` or a `Z`. `+0300` and a leap second (`23:59:60`) are errors now. | Code `3` |
+| Reads `evaluated_at` in a report, or `Evaluated at:` in the text | Expect Riyadh time, `+03:00`. It was UTC, or the offset that you passed. The moment is the same. | Silent |
+| Validates invoices from other software | [Expect other results in rare cases](https://docs.fatoority.com/cli/upgrading/0.9/#validation) | Another [exit code](https://docs.fatoority.com/cli/reference/exit-codes/) |
+| Compares error messages | Look at the exit code or at `--format json`. Some messages changed. | Silent |
+
+## Before you update
+
+**Protect the keys that you have.** 0.8 wrote private keys with the default permissions, so other users of the computer
+could often read them. Close them, on Linux and macOS:
+
+```sh
+chmod 600 key.pem
+```
+
+If somebody else could have read a key that you use in production, create a new key and [renew the
+credentials](https://docs.fatoority.com/cli/guides/renewal/).
+
+**Look at your renewals.** If ZATCA answered a renewal with `HTTP 428` and `NOT_COMPLIANT`, you have temporary compliance
+credentials. They cannot report or clear invoices. [The renewal](https://docs.fatoority.com/cli/guides/renewal/) has the next steps.
+`cert-info --credentials` now warns you about such a response.
+
+## Details
+
+### Private key files
+
+`csr --private-key` now writes a file that only its owner can read and change (mode `600`). A file that exists gets the same
+permissions. If they cannot be changed, for example because the file belongs to somebody else, the command stops and the
+file stays as it is. If another account runs `sign`, run both as the same user, or give access after `csr`:
+
+```sh
+fatoora csr --csr-config csr.properties --generated-csr csr.pem --private-key key.pem --pem
+chgrp invoicing key.pem && chmod 640 key.pem
+```
+
+On Windows, the file has the permissions of its folder, as before. A key that you print and redirect with `>` also gets
+the default permissions, so use `--private-key`.
+
+### Signing the same file twice
+
+A signature now states when you signed. 0.8 used the issue time of the invoice, so `sign` always gave the same file. For a
+test, compare the hash, which does not depend on the signature:
+
+```sh
+fatoora generate-hash --invoice signed.xml
+```
+
+XML that already states a signing time keeps it. `prehash` gives the same bytes as in 0.8, so signing with an HSM or KMS does not change.
+
+### CSR properties
+
+`csr` and `prehash --csr-config` now check the formats that ZATCA asks for. ZATCA refused such a CSR, and the
+one-time password (OTP) was gone:
+
+- **VAT number**: 15 digits that start and end with 3
+- **Serial number**: `1-…|2-…|3-…`, with something in each part
+- **Invoice type**: a `1` as the first or second digit
+- **Unit name**: the 10-digit TIN of the member, if the 11th digit of the VAT number is 1 (a VAT group)
+
+### Validation
+
+- **Around midnight**: `--profile zatca` now reads the dates of an invoice in Riyadh time. Without `--evaluated-at`, an invoice
+  in Riyadh time had a date in the future (`BR-KSA-04`) between 00:00 and 03:00. `BR-KSA-98` can change too.
+- **Dates**: `qr` no longer makes a code for an invoice with a date such as `2026-3-1`. The checks refused it already.
+- **Newly refused**: a currency code with a character such as `|` or `.`, a no-break space between two elements, and the time
+  `24:00:00` with a very small fraction.
+- **New XML errors**: `xmlns:p=""`, a reference such as `&#xD800;`, and a processing instruction named `XML` or with a colon in its
+  name. `--profile zatca` gives code `3` for them. XML also has [more limits](https://docs.fatoority.com/cli/reference/invoice-validation/#limits),
+  far above an ordinary invoice.
+- **Newly accepted**: a certificate or signature that is wrapped in lines, and invoices with more than 315 standard-rated
+  lines, which gave code `3`.
+- **Many errors**: the schema check stops after 1,000, and its last error says so.
+- **QR codes**: a time without an offset is Riyadh time, like the issue time. If it is three hours off, you get `QR_TIMESTAMP`.
+
+## New in 0.9
+
+- `cert-info --credentials credentials.json --format pem > certificate.pem` saves the certificate from ZATCA's response, without
+  `jq` and `base64`. It never prints the token or the secret. See [`cert-info`](https://docs.fatoority.com/cli/reference/commands/#cert-info).
+- `cert-info --cert certificate.der --cert-format der --format pem` turns a certificate into PEM.
+- `fatoora --help` describes every command.
+- You can check where an archive was built: `gh attestation verify FILE --repo mqqz/fatoority`.

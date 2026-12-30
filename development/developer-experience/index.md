@@ -1,0 +1,108 @@
+# Developer experience audit
+
+Source: https://docs.fatoority.com/development/developer-experience/
+
+Before 0.9 we wrote the programs of an application that issues invoices, with the public API and the guides only.
+They are in [`interop/consumer`](https://github.com/mqqz/fatoority/tree/main/interop/consumer). It is a project of its own, outside the workspace,
+and talks to a gateway on the same machine. It also builds the Rust examples of the guides and runs all but two. CI
+runs it in the job `fresh-consumer`.
+
+## Which workflows work
+
+"Supported" means that the public API and the guides are enough. The last column says what nobody has confirmed with
+ZATCA.
+
+| Workflow | State | Seen with ZATCA | Unverified |
+| --- | --- | --- | --- |
+| Onboarding | Supported | Sandbox, by the live tests | Simulation and production. The final certificate in the sandbox does not fit your key, so signing with your own final certificate only ran against a test authority. |
+| Simplified invoice: issue, check, report | Supported | Sandbox, by the live tests | Simulation and production |
+| Lost response, restart, same document again | Supported | No | The 409 for a repeated report rests on [ZATCA's announcement](https://docs.fatoority.com/development/clearance-disabled-evidence/). The sandbox does not seem to look for duplicates. What happens after 24 hours is not known. |
+| Clearance and the returned invoice | Supported | Sandbox, and one simulation answer that others published | An answer from production, and [the body of a 208](https://docs.fatoority.com/development/cleared-invoice-evidence/#not-confirmed). Nobody can check that the stamp is ZATCA's. |
+| Reporting while clearance is disabled | Supported as documented | Sandbox only | [Simulation and production](https://docs.fatoority.com/development/clearance-disabled-evidence/#not-confirmed), and what to give the buyer |
+| Rejections and corrections | Supported | No. The answers are made up in the shape of ZATCA's documentation. | What a business owes after a rejection, and when it needs a credit note, is not for the library to say |
+| Renewal | Supported | Sandbox, which skips the checks | [The HTTP 428](https://docs.fatoority.com/development/renewal-evidence/#not-confirmed) with provisional credentials, and whether [the counter restarts](https://docs.fatoority.com/development/chain-evidence/#the-counter-after-a-renewal) |
+
+### Tests in the other languages
+
+C#, Kotlin, Java, C and the synchronous Python client send through the same Rust code as `interop/consumer`. Their tests
+cover what is their own: types, errors, ownership and each call of these workflows. A copy of the whole set would test nothing new.
+JavaScript, Dart and `AsyncZatcaClient` in Python send with the HTTP client of the language, so each of them has a test for the
+workflow that depends on it most: a lost answer, a restart and the same document again.
+
+The Rust examples of the guides run against this checkout, in the workflow `rust`. The examples of the other languages
+run against the published packages. `scripts/check_docs_examples.py` lists the ones that it skips because they need a
+newer version.
+
+## Changed because of this audit
+
+| We stumbled over | Now |
+| --- | --- |
+| `accept_language` with `AR` or `ar-SA` gave English messages without a word | Both give Arabic, and an unknown language is an error |
+| The CSR guide saves `csr.pem`, but nothing could read it again | `Csr::from_pem` in every language |
+| With your own HTTP client, `retry_after` was lost, because `decode(status, body)` has no headers. Only Rust could make an `HttpResponse`. | Every language can, from the headers that its HTTP clients give |
+| In C++17, an empty `{}` for the body of an answer aborted the program | It is an empty body, as in C++20 |
+| `Debug` of an `InvoiceBuilder` printed the customer's invoice | It has the UUID only |
+| Examples issued invoices after a check that does not look at the counter or the certificate, and copied the first previous hash by hand | They use the strict check and `ChainPosition` |
+| The storage example kept an answer without asking whether all of it had arrived | It checks that first |
+| Some examples expected `REPORTED` after `ensure_accepted`, but a duplicate passes too, with any status | They print the outcome |
+| The guides told you to correct the invoice after every error from `ensure_accepted`, also for an unknown answer | They tell the two apart, and say when a correction, the next place in the chain or a credit note is right |
+| C#, Kotlin and Java read every list by its length and an index of type `nuint` or `BigInteger`, and closed each item | Read-only lists of plain copies. JavaScript has arrays. The length and index are deprecated and go in a later release. |
+| The issue time was text without a fraction in C#, Kotlin, Java and JavaScript | `DateTimeOffset`, `OffsetDateTime` and `Date`. The library writes it in Riyadh time and drops the fraction. |
+| `null, null, null, null` for the optional arguments in C# and JavaScript | They can be left out |
+| The options of the ZATCA check were JSON in C#, Kotlin, Java and C | `ZatcaValidationOptions`, and a C function with two arguments |
+| `is_transient` was false for a successful answer that cannot be read, and for an unknown one, so an application that only looked at it never sent such an invoice again | `should_resend_to_confirm` on the error and on the response. The [reference](https://docs.fatoority.com/rust/reference/send-again/) says for each case whether it is true. |
+| In Rust, `parse_signed_invoice_xml` was in a module that nobody finds without the docs | `SignedInvoice::from_xml` and `from_file`, and the same for `FinalizedInvoice`, as in every other language |
+| `warning.finding.code` on a `ZatcaFinding` in Rust | `warning.code()`, and the same for the other parts |
+| `?` in `main` printed about 7,600 characters for an `IssuanceValidationError` with two findings | `Debug` has the code, severity and location of the findings, and nothing from the invoice |
+| `kind.clone()` for an `InvoiceType` in Rust | It is `Copy` |
+| A CSR that cannot be read was a cryptography error, "failed DER encoding" | An invalid-input error, as for a private key |
+| The certificate for `fatoora sign` needed `jq`, `base64` and `fold` | `fatoora cert-info --credentials credentials.json --format pem` |
+| "Never sign it again" came without the reason | The hash stays the same, so it does not show that your copy is no longer the document that ZATCA has |
+| In JavaScript, `new` on a class with a factory gave an empty object that still worked: the hash of an empty `SignedInvoice` was `""` | It throws a `TypeError` that names the factory, or the method that returns such an object |
+| Every call to report or clear needed a `ClearanceMode`, although our examples always used the same value for the same call. The other one made the sandbox refuse a clearance. | The call decides. `disable_sandbox_clearance` on the client shows what the sandbox answers while clearance is disabled. |
+
+## What an application still has to do itself
+
+| | Where |
+| --- | --- |
+| Write JSON | Nothing. The body for ZATCA comes from the library. |
+| Read JSON | The headers of a prepared request in JavaScript, C#, Kotlin, Java and C |
+| Parse XML | Only to read the data of a cleared invoice. UUID, hash and QR code are there. |
+| Know HTTP statuses | To tell a rejection, HTTP 400, from a refused request, such as HTTP 401 |
+| Copy ZATCA's codes | Payment means, units, VAT exemption reasons and the prepayment code `386` |
+| Repeat validation rules | Nothing found |
+| Convert types | The issue time to text in C |
+| Handle ownership | Building uses up the builder, and signing the invoice. In Kotlin, Java, C# and C every object is closed by hand, except the items of a list in the first three. |
+
+## Still open
+
+The deprecated members with a length and an index in C#, Kotlin, Java and JavaScript are removed in a later release.
+
+## When to send the same invoice again
+
+`should_resend_to_confirm` on the error and on the response is true when both parts are:
+ZATCA may have the invoice, and the same signed XML sent again is the way to find out.
+
+| Case | Value | Why |
+| --- | --- | --- |
+| No answer: `NetworkError` | true | |
+| A successful answer that broke off or is too large: `ResponseRead`, `ResponseTooLarge` | true | After the second, the limit has to be raised first |
+| HTTP 303, 400 or 409 without its whole body, also `ResponseRead` or `ResponseTooLarge` | false | The status says as much as with the body. `is_transient` is true if the body broke off, and the same request then gets the message. The 409 of a simplified report is a duplicate only with its whole body: an incomplete answer never has an outcome. |
+| HTTP 429 and 5xx | true | ZATCA's guidelines say "invoice not received", but [a gateway can answer too](https://docs.fatoority.com/development/http-client/), so we treat it as not known |
+| A successful answer that cannot be read: `ResponseDecode`, `ResponseEncoding` | true | |
+| The outcome `Unknown` of a report or a clearance | true | |
+| The outcome of a compliance check | false | It reports and clears nothing |
+| A response read with serde | false | It has lost its status and operation, so its outcome is unknown even if ZATCA accepted the invoice |
+| Unsent, also `ConnectFailed` | false | Nothing to confirm. `is_transient` says whether to send it later. |
+| HTTP 409 for a reported standard invoice | false | The invoice may be reported already. ZATCA describes this status only for simplified invoices, so a second one says no more than the first. What a repeated standard invoice gets is [not confirmed](https://docs.fatoority.com/development/clearance-disabled-evidence/#not-confirmed). |
+| Accepted, duplicate, rejected | false | The outcome is known |
+| HTTP 303, 400, 401, 403, 413 and the other statuses | false | ZATCA or its gateway refused the request |
+| A browser that hides a redirect (JavaScript) | false | The same request gives the same answer |
+| A request that the application cancelled after it left (JavaScript, Dart) | true | It is not transient, but ZATCA may have it |
+
+The names we did not take: `is_outcome_unknown` is also right for the HTTP 409 above, where sending again does not help.
+`should_resend` and `is_retryable` are also right for a request that never left, and say nothing about ZATCA. `needs_resubmission`
+can be read as sending a corrected invoice.
+
+The predicate knows neither the request nor the time. After a request for credentials it can be true as well, so only ask it about a report or a
+clearance. [ZATCA only recognises a duplicate for 24 hours](https://docs.fatoority.com/development/cleared-invoice-evidence/), which the application has to watch.

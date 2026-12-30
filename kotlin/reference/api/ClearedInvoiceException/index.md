@@ -1,0 +1,28 @@
+[All types](https://docs.fatoority.com/kotlin/reference/api/)
+
+# ClearedInvoiceException
+
+Source: https://docs.fatoority.com/kotlin/reference/api/ClearedInvoiceException/
+
+The cleared invoice in a response is unreadable or not the submitted one, or its signature could not be verified (code 3).
+
+It does not mean that ZATCA rejected the invoice, so do not issue the invoice again. `ClearedInvoice.verifySignature` sends nothing, so its exception has no `httpStatus`.
+
+```kotlin
+class ClearedInvoiceException : ParseException
+```
+
+## Constructor
+
+### `ClearedInvoiceException`
+
+```kotlin
+ClearedInvoiceException(message: String, detailsJson: String = "{}")
+```
+
+## Properties
+
+| Property | Description |
+| --- | --- |
+| `reason: String` | What is wrong, such as `invalid_xml` or `invoice_hash_mismatch`. New reasons can appear in any version. |
+| `field: String?` | The field that differs, such as `seller`, if `reason` is `field_mismatch`, otherwise `null`. |

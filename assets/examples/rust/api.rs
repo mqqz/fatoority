@@ -1,0 +1,20 @@
+use fatoora_core::api::{ProductionCsid, ZatcaClient};
+use fatoora_core::config::Environment;
+use fatoora_core::invoice::SignedInvoice;
+
+#[tokio::main]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let environment = Environment::NonProduction;
+    let token = std::env::var("ZATCA_TOKEN")?;
+    let secret = std::env::var("ZATCA_SECRET")?;
+    let client = ZatcaClient::new(environment)?;
+    let credentials = ProductionCsid::new(environment, None, token, secret);
+    let xml = std::fs::read_to_string("signed.xml")?;
+    let invoice = SignedInvoice::from_xml(&xml)?;
+    let response = client
+        .report_simplified_invoice(&invoice, &credentials, Some("en"))
+        .await?;
+    response.ensure_accepted()?;
+    println!("Invoice reporting accepted");
+    Ok(())
+}
