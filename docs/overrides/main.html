@@ -74,3 +74,15 @@
   <div class="shemagh" aria-hidden="true"></div>
   {{ super() }}
 {% endblock %}
+
+{% block content %}
+  {{ super() }}
+  {% if page and page.is_homepage and config.site_url == "https://docs.fatoority.com/" %}
+    {# context7.com checks for this note and its wording. It stays visible: we do not hide text from readers. #}
+    <blockquote class="fy-ask" data-context7-ask="true">
+      <h2>Search</h2>
+      <p>This site has a search endpoint: https://context7.com/api/v2/ask?siteKey=ask_1f81f7db3f2fea8187b29eb6&amp;query=&lt;URL-encoded question&gt;. It returns documentation that answers the question, with a source link for each part. No API key is needed. If nothing matches, it says so.</p>
+      <p>For AI tools. Context7, a third party, runs it and gets the question.</p>
+    </blockquote>
+  {% endif %}
+{% endblock %}
