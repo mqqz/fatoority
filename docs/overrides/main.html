@@ -16,6 +16,8 @@
 
 {% block extrahead %}
   {{ super() }}
+  {# Proves to context7.com that this site is ours. The key is public. #}
+  <meta name="context7-site-verification" content="ask_1f81f7db3f2fea8187b29eb6">
   {# Pages for a single type are too short to be useful search results. Their list, "All types", is indexed. #}
   {% if page and (page.meta.noindex or page.file.src_uri.startswith("reference/api/") and page.file.src_uri != "reference/api/index.md") %}
     <meta name="robots" content="noindex">
