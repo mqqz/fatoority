@@ -270,3 +270,26 @@
   inset: 0;
   border-radius: 8px;
 }
+
+/* A small note for AI tools, at the end of the page. */
+.md-typeset blockquote.fy-ask {
+  margin: 2.5em 0 0;
+  padding: 0.8em 0 0;
+  border: 0;
+  border-top: 1px solid var(--rule);
+  color: var(--ink-soft);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.md-typeset .fy-ask :is(h2, p) {
+  margin: 0;
+  color: inherit;
+  font-size: inherit;
+  line-height: inherit;
+  overflow-wrap: anywhere;
+}
+
+.md-typeset .fy-ask h2 {
+  font-weight: 600;
+}
