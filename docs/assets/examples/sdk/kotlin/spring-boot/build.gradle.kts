@@ -8,5 +8,5 @@ repositories { mavenCentral() }
 dependencies {
     implementation("org.springframework.boot:spring-boot-starter-web")
     implementation("com.fasterxml.jackson.module:jackson-module-kotlin")
-    implementation("com.fatoority:fatoority:0.8.0")
+    implementation("com.fatoority:fatoority:0.9.0")
 }
