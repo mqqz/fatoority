@@ -1,6 +1,6 @@
 # One documentation site is built per entry, from docs/sdk plus the overlays.
 # Tabs in shared pages use these `tabs` labels; see docs/contributing.md.
-version: 0.8.0
+version: 0.9.0
 
 languages:
   python:

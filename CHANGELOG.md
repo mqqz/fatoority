@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.9.0] - Unreleased
+## [0.9.0] - 2026-12-30
 
 Invoices now state their issue time in Riyadh time. In UTC, a sale between 00:00 and 03:00 has the date of the day before.
 A renewal of production credentials says whether you got compliance or production credentials.

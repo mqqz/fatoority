@@ -149,16 +149,16 @@ Open your pull request against `next`, where the next release is prepared. `main
 proposes `main`, so change the base branch when you open the pull request.
 
 CI runs [`cargo-semver-checks`](https://github.com/obi1kenobi/cargo-semver-checks) on `fatoora-core` and `fatoora-ffi`
-against the released `v0.8.0` tag. A breaking change to the public Rust API is reported on a pull request into `next`, and
+against the released `v0.9.0` tag. A breaking change to the public Rust API is reported on a pull request into `next`, and
 fails the check on a pull request into any other branch. To run it locally:
 
 ```sh
 cargo install --locked cargo-semver-checks@0.51.0
-cargo semver-checks -p fatoora-core --baseline-rev v0.8.0
-cargo semver-checks -p fatoora-ffi --baseline-rev v0.8.0
+cargo semver-checks -p fatoora-core --baseline-rev v0.9.0
+cargo semver-checks -p fatoora-ffi --baseline-rev v0.9.0
 ```
 
-The baseline is built from the git tag, so your checkout needs the `v0.8.0` tag (`git fetch --tags`).
+The baseline is built from the git tag, so your checkout needs the `v0.9.0` tag (`git fetch --tags`).
 
 ## Submit a pull request
 
