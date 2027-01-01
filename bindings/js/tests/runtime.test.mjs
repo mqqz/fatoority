@@ -1659,6 +1659,11 @@ test('enum value unions in raw.d.mts match the runtime enum classes', () => {
     const values = [...Enum.getAllEntries()].map(([value]) => value);
     assert.deepEqual(unions.get(name), values, name);
     for (const value of values) assert.equal(new Enum(value).value, value);
+    for (const value of values) {
+      const instance = new Enum(value);
+      assert.equal(String(instance), value);
+      assert.deepEqual(JSON.parse(JSON.stringify(instance)), value);
+    }
   }
 });
 

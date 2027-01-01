@@ -1,5 +1,7 @@
 # Changelog
 
+- JavaScript enum values now serialize to their string value and display correctly with `String()`.
+
 ## [0.9.0] - 2026-12-30
 
 Invoices now state their issue time in Riyadh time. In UTC, a sale between 00:00 and 03:00 has the date of the day before.
