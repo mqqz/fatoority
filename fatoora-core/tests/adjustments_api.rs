@@ -365,3 +365,46 @@ fn payment_means_appends() {
         .collect();
     assert_eq!(codes, ["10", "30"]);
 }
+
+proptest::proptest! {
+    #[test]
+    fn copied_and_requested_charges_preserve_the_same_wire_values(
+        percent in 0i64..=150, count in 1usize..=4, supplied in proptest::bool::ANY
+    ) {
+        let mut amount = Adjustment::percent_of(d("100.00"), percent.into());
+        if supplied {
+            amount = amount.supplied_amount(percent.into());
+        }
+        let request = DocumentAdjustment::new(amount, VatCategory::Standard, d("15.00"))
+            .with_reason("Shipping").with_tax_category_count(count);
+        let original = standard().charge(request).build().unwrap();
+        let entry = original.data().adjustments()[0].clone();
+        let copy = standard().adjustment(entry).build().unwrap();
+        proptest::prop_assert_eq!(serde_json::to_vec(copy.data()).unwrap(), serde_json::to_vec(original.data()).unwrap());
+        proptest::prop_assert_eq!(copy.to_xml().unwrap(), original.to_xml().unwrap());
+    }
+}
+
+#[test]
+fn copied_calculations_are_checked_before_tax_classification() {
+    let entry = AllowanceCharge::new(
+        AdjustmentKind::Charge,
+        d("4.99"),
+        VatCategory::Exempt,
+        d("15"),
+    )
+    .with_base_amount(d("100"))
+    .with_percentage(d("5"));
+    assert_eq!(
+        validation_issue(standard().adjustment(entry.clone()).build().unwrap_err()),
+        (InvoiceField::InvoiceLevelCharge, ValidationKind::Mismatch)
+    );
+    let invalid_text = entry.with_reason("bad\u{1d}reason");
+    assert_eq!(
+        validation_issue(standard().adjustment(invalid_text).build().unwrap_err()),
+        (
+            InvoiceField::InvoiceLevelCharge,
+            ValidationKind::InvalidFormat
+        )
+    );
+}

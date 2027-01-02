@@ -370,58 +370,59 @@ fn parse_finalized_invoice_doc(doc: &Document<'_>) -> Result<FinalizedInvoice, P
 
     for adjustment in nav::allowance_charges(ctx) {
         let amount = decimal_required(adjustment.basic("Amount").content(), "AdjustmentAmount")?;
-        let category = text_required(
-            adjustment.aggregate("TaxCategory").basic("ID").content(),
-            "AdjustmentVatCategory",
-        )?;
-        let rate_text = adjustment
-            .aggregate("TaxCategory")
-            .basic("Percent")
-            .content();
-        let rate = match rate_text.clone() {
-            None if category == "O" => Decimal::ZERO,
+        let mut categories = adjustment.children(super::constants::CAC_NS, "TaxCategory");
+        let first = categories.next().unwrap_or(Element(None));
+        let id = text_required(first.basic("ID").content(), "AdjustmentVatCategory")?;
+        let rate_text = first.basic("Percent").content();
+        let omitted_rate = rate_text.is_none();
+        let rate = match rate_text {
+            None if id == "O" => Decimal::ZERO,
             value => decimal_required(value, "AdjustmentVatRate")?,
         };
-        let category = parse_vat_category(category, "AdjustmentVatCategory")?;
-        let categories: Vec<_> = adjustment
-            .children(super::constants::CAC_NS, "TaxCategory")
-            .collect();
-        if let Some(first) = categories.first() {
-            for other in categories.iter().skip(1) {
-                let same_id = text_required(first.basic("ID").content(), "AdjustmentVatCategory")?
-                    == text_required(other.basic("ID").content(), "AdjustmentVatCategory")?;
-                let other_rate_text = other.basic("Percent").content();
-                let other_rate = match other_rate_text.clone() {
-                    None if category == VatCategory::OutOfScope => Decimal::ZERO,
-                    value => decimal_required(value, "AdjustmentVatRate")?,
-                };
-                if rate_text.is_none() != other_rate_text.is_none()
-                    || !same_id
-                    || rate != other_rate
-                    || parse_exemption(*first) != parse_exemption(*other)
-                {
-                    return Err(ParseError::InvalidValue {
-                        field: "AllowanceCharge",
-                        value: "distinct VAT classifications on one adjustment are not supported"
-                            .into(),
-                    });
-                }
-            }
-        }
-        let is_charge = text_required(
-            adjustment.basic("ChargeIndicator").content(),
-            "ChargeIndicator",
-        )?;
-        match is_charge.as_str() {
-            "true" | "1" => charge = charge.add(amount).map_err(ParseError::from)?,
-            "false" | "0" => discount = discount.add(amount).map_err(ParseError::from)?,
-            _ => {
+        let category = parse_vat_category(id, "AdjustmentVatCategory")?;
+        let exemption = parse_exemption(first);
+        let mut tax_category_count = 1;
+        for other in categories {
+            tax_category_count += 1;
+            let other_id = text_required(other.basic("ID").content(), "AdjustmentVatCategory")?;
+            let other_rate_text = other.basic("Percent").content();
+            let other_omitted = other_rate_text.is_none();
+            let other_rate = match other_rate_text {
+                None if category == VatCategory::OutOfScope => Decimal::ZERO,
+                value => decimal_required(value, "AdjustmentVatRate")?,
+            };
+            if omitted_rate != other_omitted
+                || vat_category_code(&category) != other_id
+                || rate != other_rate
+                || exemption != parse_exemption(other)
+            {
                 return Err(ParseError::InvalidValue {
-                    field: "ChargeIndicator",
-                    value: is_charge,
+                    field: "AllowanceCharge",
+                    value: "distinct VAT classifications on one adjustment are not supported"
+                        .into(),
                 });
             }
         }
+        let indicator = text_required(
+            adjustment.basic("ChargeIndicator").content(),
+            "ChargeIndicator",
+        )?;
+        let kind = match indicator.as_str() {
+            "true" | "1" => {
+                charge = charge.add(amount).map_err(ParseError::from)?;
+                crate::invoice::AdjustmentKind::Charge
+            }
+            "false" | "0" => {
+                discount = discount.add(amount).map_err(ParseError::from)?;
+                crate::invoice::AdjustmentKind::Allowance
+            }
+            _ => {
+                return Err(ParseError::InvalidValue {
+                    field: "ChargeIndicator",
+                    value: indicator,
+                });
+            }
+        };
         if amount < Decimal::ZERO || amount.scale() > 2 {
             return Err(ParseError::InvalidValue {
                 field: "AdjustmentAmount",
@@ -429,7 +430,7 @@ fn parse_finalized_invoice_doc(doc: &Document<'_>) -> Result<FinalizedInvoice, P
             });
         }
         let entry = crate::invoice::AllowanceCharge {
-            omitted_rate: rate_text.is_none(),
+            omitted_rate,
             base_amount: adjustment
                 .basic("BaseAmount")
                 .content()
@@ -440,19 +441,14 @@ fn parse_finalized_invoice_doc(doc: &Document<'_>) -> Result<FinalizedInvoice, P
                 .content()
                 .map(|v| decimal_required(Some(v), "AdjustmentPercentage"))
                 .transpose()?,
-            tax_category_count: adjustment
-                .children(super::constants::CAC_NS, "TaxCategory")
-                .count(),
-            kind: crate::invoice::AdjustmentKind::from_charge_indicator(matches!(
-                is_charge.as_str(),
-                "true" | "1"
-            )),
+            tax_category_count,
+            kind,
             amount,
             reason: adjustment.basic("AllowanceChargeReason").content(),
             reason_code: adjustment.basic("AllowanceChargeReasonCode").content(),
             category,
             rate,
-            exemption: parse_exemption(adjustment.aggregate("TaxCategory")),
+            exemption,
         };
         builder = builder.adjustment(entry);
     }

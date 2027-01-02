@@ -155,27 +155,7 @@ impl Adjustment {
     }
     /// [`value`](Self::value), with errors for `field`.
     fn value_for(&self, field: InvoiceField) -> Result<Decimal> {
-        if self.base_amount.is_some_and(amount_out_of_range)
-            || self.percentage.is_some_and(amount_out_of_range)
-        {
-            return Err(invalid(field, ValidationKind::OutOfRange));
-        }
-        let calculated = match (self.base_amount, self.percentage) {
-            (Some(base), Some(percent)) => Some(base.product_rounded(percent, true)?),
-            (None, None) => None,
-            _ => return Err(invalid(field, ValidationKind::Missing)),
-        };
-        let amount = self
-            .amount
-            .or(calculated)
-            .ok_or_else(|| invalid(field, ValidationKind::Missing))?;
-        if amount_out_of_range(amount) {
-            return Err(invalid(field, ValidationKind::OutOfRange));
-        }
-        if let Some(expected) = calculated {
-            check_supplied(field, amount, expected, Decimal::ZERO)?;
-        }
-        Ok(amount)
+        adjustment_value(field, self.amount, self.base_amount, self.percentage)
     }
     /// Returns the free-text reason, if set.
     pub fn reason(&self) -> Option<&str> {
@@ -193,6 +173,32 @@ impl Adjustment {
     pub fn percentage(&self) -> Option<Decimal> {
         self.percentage
     }
+}
+
+fn adjustment_value(
+    field: InvoiceField,
+    supplied: Option<Decimal>,
+    base_amount: Option<Decimal>,
+    percentage: Option<Decimal>,
+) -> Result<Decimal> {
+    if base_amount.is_some_and(amount_out_of_range) || percentage.is_some_and(amount_out_of_range) {
+        return Err(invalid(field, ValidationKind::OutOfRange));
+    }
+    let calculated = match (base_amount, percentage) {
+        (Some(base), Some(percent)) => Some(base.product_rounded(percent, true)?),
+        (None, None) => None,
+        _ => return Err(invalid(field, ValidationKind::Missing)),
+    };
+    let amount = supplied
+        .or(calculated)
+        .ok_or_else(|| invalid(field, ValidationKind::Missing))?;
+    if amount_out_of_range(amount) {
+        return Err(invalid(field, ValidationKind::OutOfRange));
+    }
+    if let Some(expected) = calculated {
+        check_supplied(field, amount, expected, Decimal::ZERO)?;
+    }
+    Ok(amount)
 }
 
 /// One finalized line allowance or charge, in insertion order.
@@ -266,48 +272,6 @@ pub struct DocumentAdjustment {
     tax_category_count: usize,
 }
 impl DocumentAdjustment {
-    /// Checks the adjustment and converts it into the entry of an invoice.
-    pub(crate) fn into_entry(self, kind: AdjustmentKind) -> Result<AllowanceCharge> {
-        let field = kind.document_field();
-        let amount = self.adjustment.document_value(kind)?;
-        if rate_out_of_range(self.rate)
-            || (self.omitted_rate && self.category != VatCategory::OutOfScope)
-            || self.category.rate_mismatch(self.rate)
-            || !(1..=AllowanceCharge::MAX_TAX_CATEGORY_COUNT).contains(&self.tax_category_count)
-        {
-            return Err(invalid(field, ValidationKind::OutOfRange));
-        }
-        Ok(AllowanceCharge {
-            omitted_rate: self.omitted_rate,
-            tax_category_count: self.tax_category_count,
-            kind,
-            amount,
-            base_amount: self.adjustment.base_amount,
-            percentage: self.adjustment.percentage,
-            reason: self.adjustment.reason,
-            reason_code: self.adjustment.reason_code,
-            category: self.category,
-            rate: self.rate,
-            exemption: self.exemption,
-        })
-    }
-    /// The values of an entry without its kind, which the caller must keep.
-    pub(super) fn from_entry(entry: AllowanceCharge) -> Self {
-        Self {
-            adjustment: Adjustment {
-                amount: Some(entry.amount),
-                base_amount: entry.base_amount,
-                percentage: entry.percentage,
-                reason: entry.reason,
-                reason_code: entry.reason_code,
-            },
-            category: entry.category,
-            rate: entry.rate,
-            exemption: entry.exemption,
-            omitted_rate: entry.omitted_rate,
-            tax_category_count: entry.tax_category_count,
-        }
-    }
     /// Creates a document adjustment with the given VAT category and rate and no exemption reason.
     pub fn new(adjustment: Adjustment, category: VatCategory, rate: Decimal) -> Self {
         Self {
@@ -384,6 +348,63 @@ impl DocumentAdjustment {
     /// Returns how many identical `cac:TaxCategory` elements are emitted.
     pub fn tax_category_count(&self) -> usize {
         self.tax_category_count
+    }
+}
+
+/// Builder inputs in insertion order. Imported and copied entries already
+/// carry an amount, but still need the same arithmetic and VAT checks.
+#[derive(Clone)]
+pub(super) enum PendingAdjustment {
+    Requested(AdjustmentKind, DocumentAdjustment),
+    Supplied(AllowanceCharge),
+}
+
+impl PendingAdjustment {
+    pub(super) fn into_entry(self) -> Result<AllowanceCharge> {
+        let entry = match self {
+            Self::Requested(kind, request) => {
+                let amount = request.adjustment.document_value(kind)?;
+                request.into_entry(kind, amount)
+            }
+            Self::Supplied(entry) => {
+                adjustment_value(
+                    entry.kind.document_field(),
+                    Some(entry.amount),
+                    entry.base_amount,
+                    entry.percentage,
+                )?;
+                entry
+            }
+        };
+        if rate_out_of_range(entry.rate)
+            || (entry.omitted_rate && entry.category != VatCategory::OutOfScope)
+            || entry.category.rate_mismatch(entry.rate)
+            || !(1..=AllowanceCharge::MAX_TAX_CATEGORY_COUNT).contains(&entry.tax_category_count)
+        {
+            return Err(invalid(
+                entry.kind.document_field(),
+                ValidationKind::OutOfRange,
+            ));
+        }
+        Ok(entry)
+    }
+}
+
+impl DocumentAdjustment {
+    fn into_entry(self, kind: AdjustmentKind, amount: Decimal) -> AllowanceCharge {
+        AllowanceCharge {
+            omitted_rate: self.omitted_rate,
+            tax_category_count: self.tax_category_count,
+            kind,
+            amount,
+            base_amount: self.adjustment.base_amount,
+            percentage: self.adjustment.percentage,
+            reason: self.adjustment.reason,
+            reason_code: self.adjustment.reason_code,
+            category: self.category,
+            rate: self.rate,
+            exemption: self.exemption,
+        }
     }
 }
 
@@ -815,7 +836,9 @@ impl LineItem {
     /// without a valid amount is reported by [`expected_net`](Self::expected_net).
     pub(super) fn calculate_adjustments(&mut self) {
         for entry in &mut self.adjustments {
-            entry.adjustment.amount = entry.value().ok().or(entry.adjustment.amount);
+            if entry.adjustment.amount.is_none() {
+                entry.adjustment.amount = entry.value().ok();
+            }
         }
     }
     pub(super) fn expected_net(&self) -> Result<Decimal> {
