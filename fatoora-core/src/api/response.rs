@@ -170,6 +170,21 @@ pub enum InvoiceOperation {
 }
 
 impl InvoiceOperation {
+    pub(super) fn check_scope(self, simplified: bool) -> Result<(), ZatcaError> {
+        use super::ClientStateProblem;
+        match (self, simplified) {
+            (Self::Reporting, false) => Err(ZatcaError::ClientState(
+                ClientStateProblem::InvoiceNotSimplified,
+            )),
+            (Self::Clearance | Self::StandardReporting, true) => Err(ZatcaError::ClientState(
+                ClientStateProblem::InvoiceNotStandard,
+            )),
+            (Self::Reporting, true)
+            | (Self::Clearance | Self::StandardReporting, false)
+            | (Self::Compliance, _) => Ok(()),
+        }
+    }
+
     pub(super) fn path(self) -> &'static str {
         match self {
             Self::Reporting | Self::StandardReporting => "invoices/reporting/single",
