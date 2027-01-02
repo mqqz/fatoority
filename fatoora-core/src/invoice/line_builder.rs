@@ -747,9 +747,7 @@ impl LineItem {
         .map(|(field, _)| field)
     }
     pub(super) fn tax_presence_error(&self) -> Option<InvoiceField> {
-        if self.omitted_vat_rate
-            && (self.vat_category != VatCategory::OutOfScope || self.vat_rate != Decimal::ZERO)
-        {
+        if self.omitted_vat_rate && !self.vat_category.allows_omitted_rate(self.vat_rate) {
             return Some(InvoiceField::LineItemVatRate);
         }
         if self.omitted_tax_amount
