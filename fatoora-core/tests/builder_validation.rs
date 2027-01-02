@@ -255,3 +255,51 @@ fn credit_note_invalid_line_item_reports_issues() {
             && issue.kind() == ValidationKind::OutOfRange
     }));
 }
+
+#[test]
+fn field_and_line_issues_precede_document_adjustment_errors() {
+    use fatoora_core::invoice::{Adjustment, DocumentAdjustment};
+    let error = InvoiceBuilder::new(InvoiceType::Tax(InvoiceSubType::Standard))
+        .id("  ")
+        .payment_instruction("note")
+        .charge(DocumentAdjustment::new(
+            Adjustment::amount((-1).into()),
+            VatCategory::Standard,
+            15.into(),
+        ))
+        .line_item(invalid_line_item())
+        .build()
+        .unwrap_err();
+    let InvoiceError::Validation(error) = error else {
+        panic!("expected validation issues")
+    };
+    let issues: Vec<_> = error
+        .issues()
+        .iter()
+        .map(|i| (i.field(), i.kind(), i.line_item_index()))
+        .collect();
+    use InvoiceField::{
+        Currency, Id, InvoiceCounter, LineItemDescription, LineItemQuantity, LineItemTotalAmount,
+        LineItemUnitPrice, LineItemVatAmount, PaymentMeansCode, PreviousInvoiceHash, Seller, Uuid,
+    };
+    use ValidationKind::{Empty, Mismatch, Missing, OutOfRange};
+    assert_eq!(
+        issues,
+        [
+            (Id, Empty, None),
+            (LineItemDescription, Empty, Some(0)),
+            (Uuid, Missing, None),
+            (InvoiceField::IssueDateTime, Missing, None),
+            (Currency, Missing, None),
+            (PreviousInvoiceHash, Missing, None),
+            (InvoiceCounter, Missing, None),
+            (Seller, Missing, None),
+            (PaymentMeansCode, Missing, None),
+            (LineItemQuantity, OutOfRange, Some(0)),
+            (LineItemUnitPrice, OutOfRange, Some(0)),
+            (LineItemTotalAmount, OutOfRange, Some(0)),
+            (LineItemVatAmount, OutOfRange, Some(0)),
+            (LineItemTotalAmount, Mismatch, Some(0)),
+        ]
+    );
+}
