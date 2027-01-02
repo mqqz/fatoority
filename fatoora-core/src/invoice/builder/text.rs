@@ -2,10 +2,11 @@
 //!
 //! The patterns here name every field and have no `..`, so a new field does not compile until it
 //! has a rule.
-use super::InvoiceBuilder;
+use super::{InvoiceBuilder, PendingAdjustment};
 use crate::invoice::{
-    Address, Adjustment, InvoiceField, InvoiceNote, LineItem, OriginalInvoiceRef, OtherId, Party,
-    PartyRole, PaymentAccount, PaymentMeans, TaxExemption, ValidationIssue, ValidationKind,
+    Address, Adjustment, AllowanceCharge, InvoiceField, InvoiceNote, LineItem, OriginalInvoiceRef,
+    OtherId, Party, PartyRole, PaymentAccount, PaymentMeans, TaxExemption, ValidationIssue,
+    ValidationKind,
 };
 
 /// Whether XML 1.0 can have the character. It cannot have the others as a reference either.
@@ -94,9 +95,30 @@ impl InvoiceBuilder {
             texts.payment(payment);
         }
         texts.optional(InvoiceField::PaymentInstruction, payment_instruction);
-        for (kind, entry) in adjustments {
-            texts.adjustment(kind.document_field(), entry.adjustment());
-            texts.exemption(entry.exemption());
+        for entry in adjustments {
+            match entry {
+                PendingAdjustment::Requested(kind, request) => {
+                    texts.adjustment(kind.document_field(), request.adjustment());
+                    texts.exemption(request.exemption());
+                }
+                PendingAdjustment::Supplied(AllowanceCharge {
+                    reason,
+                    reason_code,
+                    exemption,
+                    kind,
+                    omitted_rate: _,
+                    base_amount: _,
+                    percentage: _,
+                    tax_category_count: _,
+                    amount: _,
+                    category: _,
+                    rate: _,
+                }) => {
+                    texts.optional(kind.document_field(), reason);
+                    texts.optional(kind.document_field(), reason_code);
+                    texts.exemption(exemption);
+                }
+            }
         }
         for (_, _, exemption) in exemptions {
             texts.exemption(exemption);

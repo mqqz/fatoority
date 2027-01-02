@@ -4,7 +4,9 @@ use super::{
     Buyer, ChainPosition, CurrencyCode, InvoiceData, InvoiceError, InvoiceField, InvoiceFlags,
     InvoiceHash, InvoiceNote, InvoiceTotals, InvoiceType, InvoiceUuid, IssueTimestamp, LineItem,
     Seller, ValidationError, ValidationIssue, ValidationKind, VatCategory,
-    line_builder::{amount_out_of_range, check_supplied, invalid, rate_out_of_range},
+    line_builder::{
+        PendingAdjustment, amount_out_of_range, check_supplied, invalid, rate_out_of_range,
+    },
     validation::integrity::IntegrityError,
 };
 use crate::Decimal;
@@ -127,7 +129,7 @@ pub struct InvoiceBuilder {
     imported: bool,
     payable_rounding_amount: Decimal,
     flags: InvoiceFlags,
-    adjustments: Vec<(super::AdjustmentKind, super::DocumentAdjustment)>,
+    adjustments: Vec<PendingAdjustment>,
     exemptions: Vec<(VatCategory, Decimal, super::TaxExemption)>,
     supplied_breakdowns: Vec<super::VatBreakdown>,
     // The party of an identifier that was added before the party was set.
@@ -262,8 +264,10 @@ impl InvoiceBuilder {
     /// # let _ = builder;
     /// ```
     pub fn allowance(mut self, adjustment: super::DocumentAdjustment) -> Self {
-        self.adjustments
-            .push((super::AdjustmentKind::Allowance, adjustment));
+        self.adjustments.push(PendingAdjustment::Requested(
+            super::AdjustmentKind::Allowance,
+            adjustment,
+        ));
         self
     }
     /// Append a document-level charge (`cac:AllowanceCharge` with
@@ -273,8 +277,10 @@ impl InvoiceBuilder {
     ///
     /// Appends; allowances and charges keep their relative call order.
     pub fn charge(mut self, adjustment: super::DocumentAdjustment) -> Self {
-        self.adjustments
-            .push((super::AdjustmentKind::Charge, adjustment));
+        self.adjustments.push(PendingAdjustment::Requested(
+            super::AdjustmentKind::Charge,
+            adjustment,
+        ));
         self
     }
     /// Append a document-level allowance or charge that was read from an invoice with
@@ -296,9 +302,7 @@ impl InvoiceBuilder {
     /// }
     /// ```
     pub fn adjustment(mut self, entry: super::AllowanceCharge) -> Self {
-        let kind = entry.kind();
-        self.adjustments
-            .push((kind, super::DocumentAdjustment::from_entry(entry)));
+        self.adjustments.push(PendingAdjustment::Supplied(entry));
         self
     }
     /// Append payment means.
@@ -704,7 +708,7 @@ impl InvoiceBuilder {
     fn prepare_adjustments(&mut self) -> Result<Vec<super::AllowanceCharge>, InvoiceError> {
         std::mem::take(&mut self.adjustments)
             .into_iter()
-            .map(|(kind, adjustment)| adjustment.into_entry(kind))
+            .map(PendingAdjustment::into_entry)
             .collect()
     }
 
