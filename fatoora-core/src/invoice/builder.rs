@@ -232,10 +232,8 @@ impl InvoiceBuilder {
     /// Append a document-level allowance (`cac:AllowanceCharge` with
     /// `cbc:ChargeIndicator` `false`); validation occurs in `build`.
     ///
-    /// This is the way to add document-level allowances. Each entry carries its own
-    /// amount or percentage calculation, reason, reason code and VAT category and rate.
-    ///
-    /// Appends; allowances and charges keep their relative call order.
+    /// Each entry carries its calculation, reason, reason code and VAT classification.
+    /// The invoice preserves insertion order across allowances and charges.
     ///
     /// # Examples
     /// ```rust
@@ -273,9 +271,7 @@ impl InvoiceBuilder {
     /// Append a document-level charge (`cac:AllowanceCharge` with
     /// `cbc:ChargeIndicator` `true`); validation occurs in `build`.
     ///
-    /// This is the way to add document-level charges; see [`allowance`](Self::allowance).
-    ///
-    /// Appends; allowances and charges keep their relative call order.
+    /// Preserves insertion order with [allowances](Self::allowance).
     pub fn charge(mut self, adjustment: super::DocumentAdjustment) -> Self {
         self.adjustments.push(PendingAdjustment::Requested(
             super::AdjustmentKind::Charge,
@@ -286,10 +282,8 @@ impl InvoiceBuilder {
     /// Append a document-level allowance or charge that was read from an invoice with
     /// [`InvoiceData::adjustments`], or made with [`AllowanceCharge::new`](super::AllowanceCharge::new).
     ///
-    /// The entry says itself whether it is an allowance or a charge. All its other values are
-    /// kept too, and `build` checks them again.
-    ///
-    /// Appends; allowances and charges keep their relative call order.
+    /// Preserves the entry's kind, calculation metadata, VAT classification and position
+    /// relative to other adjustments. [`build`](Self::build) revalidates supplied entries.
     ///
     /// # Examples
     /// ```rust
@@ -584,38 +578,32 @@ impl InvoiceBuilder {
         self
     }
 
-    /// Run the implemented field checks and compute totals.
+    /// Consume the builder, validate invoice fields and compute totals.
     ///
-    /// Checks include required fields, supported formats, numeric ranges, and
-    /// selected amount consistency checks. An identifier that is set must not be blank, and loses
-    /// the white space around it. At least one line or document-level charge must be for something else than a
-    /// [prepayment](super::LineItem::prepayment). This does not run XSD validation,
-    /// full business rules, or signature verification.
+    /// Checks required fields, formats, numeric ranges and selected amount relationships.
+    /// Identifiers are trimmed and cannot be blank. A VAT breakdown requires at least one
+    /// line other than a [prepayment deduction](super::LineItem::prepayment) or a document
+    /// adjustment. Schema validation, business rules and signature checks run separately.
     ///
-    /// The VAT amounts of [prepayment lines](super::LineItem::prepayment) are checked too, also
-    /// in a line that was read from another invoice. A wrong one is a
-    /// [`ValidationKind::Mismatch`] issue for [`InvoiceField::VatBreakdownTaxAmount`], with the
-    /// index of the line.
+    /// The builder checks prepayment VAT even on lines copied from another invoice.
+    /// An inconsistent subtotal produces a [`ValidationKind::Mismatch`] for
+    /// [`InvoiceField::VatBreakdownTaxAmount`] with the line index.
     ///
-    /// The XML of every invoice that this returns can be read again:
-    /// [`FinalizedInvoice::from_xml`] gives an equal invoice for the text of
-    /// [`FinalizedInvoice::to_xml`]. So a character that XML cannot have, such as U+001D, is a
-    /// [`ValidationKind::InvalidFormat`] issue for its field. Only the size is not checked here:
-    /// `to_xml` refuses an invoice above [`XmlLimit::Bytes`](super::xml::XmlLimit::Bytes) or
-    /// [`XmlLimit::Elements`](super::xml::XmlLimit::Elements). Signing has limits of its own, see
-    /// [`SigningError::TooLarge`] and, for a long seller name,
-    /// [`QrCodeError`](super::QrCodeError).
+    /// To preserve round-tripping through [`FinalizedInvoice::to_xml`] and
+    /// [`FinalizedInvoice::from_xml`], the builder rejects characters forbidden in XML,
+    /// such as U+001D, with [`ValidationKind::InvalidFormat`]. Serialization enforces
+    /// [`XmlLimit::Bytes`](super::xml::XmlLimit::Bytes) and
+    /// [`XmlLimit::Elements`](super::xml::XmlLimit::Elements). Signing can also fail with
+    /// [`SigningError::TooLarge`] or [`QrCodeError`](super::QrCodeError) for an oversized
+    /// QR field such as a long seller name.
     ///
     /// # Errors
     /// Returns [`InvoiceError::Validation`] when required fields are missing or invalid,
     /// or [`InvoiceError::Decimal`] if an amount calculation overflows.
     ///
     /// # Panics
-    /// Does not panic in practice. Internal `expect` calls unwrap required fields only after
-    /// every missing or invalid required field has been reported as an error, so they are
-    /// unreachable.
-    ///
-    /// Consumes the builder.
+    /// A panic would indicate an internal invariant violation. Required fields are
+    /// unwrapped only after validation has ruled out missing values.
     pub fn build(mut self) -> Result<FinalizedInvoice, InvoiceError> {
         self.prepare_lines();
         let mut issues = self.resolve_chain_position();
@@ -1112,14 +1100,12 @@ impl FinalizedInvoice {
         signer.sign(self, None)
     }
 
-    /// [`sign`](Self::sign) at a time that you give, instead of the time of the system clock.
+    /// Sign with an explicit timestamp instead of the system clock.
     ///
-    /// The certificate must be valid at `at`, and `at` is the signing time that the signature
-    /// states. Use it if your application decides with another clock, such as that of its
-    /// database, so that signing and
-    /// [`validate_for_issuance`](super::validation::Validator::validate_for_issuance) see
-    /// the same instant, or to fix the time in a test. The issue time of the invoice is not
-    /// changed.
+    /// The certificate must be valid at `at`. The invoice issue time is unchanged.
+    /// Use the same instant for signing and
+    /// [`validate_for_issuance`](super::validation::Validator::validate_for_issuance)
+    /// when using a database clock or a fixed test time.
     ///
     /// ```
     /// # fn run(invoice: fatoora_core::invoice::FinalizedInvoice, signer: &fatoora_core::invoice::sign::InvoiceSigner) -> Result<(), Box<dyn std::error::Error>> {
@@ -1155,8 +1141,7 @@ impl FinalizedInvoice {
         super::sign::PendingInvoiceSignature::prepare(self.clone(), certificate, None)
     }
 
-    /// [`begin_signing`](Self::begin_signing) at a time that you give, instead of the time of
-    /// the system clock: see [`sign_at`](Self::sign_at).
+    /// Start external signing with an explicit timestamp. See [`sign_at`](Self::sign_at).
     ///
     /// # Errors
     /// Returns [`SigningError`] if XML generation fails, the certificate does not

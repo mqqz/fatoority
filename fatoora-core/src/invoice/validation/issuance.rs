@@ -20,13 +20,12 @@ pub enum IssuanceOutcome {
     Incomplete,
 }
 
-/// Everything one run of [`Validator::validate_for_issuance`] established, whether it passed
-/// or not.
+/// Evidence from one [`Validator::validate_for_issuance`] run, including failed attempts.
 ///
-/// This is the record to store: [`outcome`](Self::outcome) is the verdict on the whole run, and
-/// the findings include those of the counter and certificate checks, which the
-/// [profile report](Self::profile_report) alone does not have. It serializes as JSON and is not
-/// read back, so a stored report never stands in for a run.
+/// Store the full report to retain the [outcome](Self::outcome), invoice counter and
+/// certificate findings alongside the [profile report](Self::profile_report).
+/// You can serialize the report to JSON. The library cannot deserialize it or reconstruct a
+/// [`LocallyValidatedInvoice`].
 #[derive(Debug, Clone, PartialEq, serde::Serialize)]
 pub struct IssuanceReport {
     schema_version: u32,
@@ -54,12 +53,10 @@ impl IssuanceReport {
         self.outcome
     }
 
-    /// The report of [`Validator::validate_zatca`] alone, with the profile, the evaluation time
-    /// and the coverage of each stage; a partial one if the run is
-    /// [incomplete](IssuanceOutcome::Incomplete).
-    ///
-    /// It is not the verdict: it can be valid in a rejected run, when only the counter or the
-    /// certificate is wrong.
+    /// The [`Validator::validate_zatca`] result, including evaluation time and stage coverage.
+    /// An [incomplete](IssuanceOutcome::Incomplete) run can return partial findings.
+    /// A valid profile report can accompany a rejected invoice if the counter or certificate
+    /// check failed. Use [`outcome`](Self::outcome) for the issuance decision.
     pub fn profile_report(&self) -> &ZatcaValidationReport {
         &self.profile_report
     }
@@ -83,15 +80,13 @@ impl IssuanceReport {
 
 /// A signed invoice that passed [`Validator::validate_for_issuance`].
 ///
-/// Holds the invoice, whose [`xml`](SignedInvoice::xml) is exactly the text that was
-/// checked, and the evidence. Only a completed run creates one: it cannot be built from a
-/// report, and it cannot be deserialized.
+/// [`SignedInvoice::xml`] returns the exact XML checked at
+/// [`evaluated_at`](ZatcaValidationReport::evaluated_at). This result cannot prove delivery,
+/// clearance, remote acceptance, certificate trust, revocation status or exclusive use of a
+/// chain position.
 ///
-/// It says that the local checks passed at [`evaluated_at`](ZatcaValidationReport::evaluated_at).
-/// It does not say that ZATCA accepted, cleared or received the invoice, that the certificate
-/// is trusted or not revoked, or that no other invoice took the same chain position.
-///
-/// A report is not enough to get one:
+/// Only successful validation produces this type. It cannot be constructed from a report
+/// or deserialized.
 /// ```compile_fail
 /// use fatoora_core::invoice::validation::LocallyValidatedInvoice;
 /// fn restore(json: &str) -> LocallyValidatedInvoice {
@@ -129,17 +124,14 @@ impl LocallyValidatedInvoice {
         self.invoice
     }
 
-    /// The whole evidence, to store. Its outcome is always [`IssuanceOutcome::Passed`].
+    /// The complete issuance report. Its outcome is always [`IssuanceOutcome::Passed`].
     pub fn report(&self) -> &IssuanceReport {
         &self.report
     }
 
-    /// Every warning: those of the profile report, then those of the additional checks.
-    ///
-    /// The additional checks have the layers [`ValidationLayer::InvoiceCounter`] and
-    /// [`ValidationLayer::Certificate`]. One that has no warning passed.
+    /// Profile warnings followed by any [`ValidationLayer::InvoiceCounter`] or
+    /// [`ValidationLayer::Certificate`] warnings. Successful reports contain no errors.
     pub fn warnings(&self) -> impl Iterator<Item = &ZatcaFinding> {
-        // Errors never get here, so every finding is a warning.
         self.report.findings()
     }
 }
@@ -292,7 +284,6 @@ fn summary(report: &IssuanceReport) -> String {
     format!("local validation found errors: {}", codes.join(", "))
 }
 
-/// Implementation of [`Validator::validate_for_issuance`].
 pub(super) fn validate(
     validator: &Validator,
     invoice: &SignedInvoice,
@@ -316,8 +307,7 @@ fn conclude(
     profile_report: ZatcaValidationReport,
     additional_findings: Vec<ZatcaFinding>,
 ) -> Result<LocallyValidatedInvoice, IssuanceValidationError> {
-    // Every run of `validate` that gets here is complete. The last case keeps a report that is
-    // not, and has no error either, from ever counting as a pass.
+    // An incomplete report without errors still cannot authorize issuance.
     let rejected = profile_report.has_errors() || additional_findings.iter().any(|f| is_error(&f));
     let outcome = if rejected {
         IssuanceOutcome::Rejected
@@ -336,7 +326,7 @@ fn conclude(
     })
 }
 
-/// The profile compares the previous hash itself, but knows nothing about the counter.
+/// The profile checks the previous hash. Issuance also requires a matching counter.
 fn check_counter(
     invoice: &SignedInvoice,
     position: &ChainPosition,

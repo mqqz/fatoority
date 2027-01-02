@@ -8,10 +8,9 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ZatcaValidationOptions {
-    /// The time for the time-dependent rules; the current time if `None`. Required on WASM,
-    /// which has no clock.
+    /// Evaluation time. Defaults to the current time on native targets. Required on WASM.
     pub evaluated_at: Option<Timestamp>,
-    /// Expected predecessor invoice hash, when chain context is available.
+    /// Expected predecessor hash. Omitting it leaves the report incomplete.
     pub previous_invoice_hash: Option<InvoiceHash>,
 }
 
@@ -112,7 +111,7 @@ pub struct ZatcaStageReport {
     pub status: ZatcaStageStatus,
     /// Pinned rule source, for the CEN and KSA business-rule stages.
     pub provenance: Option<ZatcaRuleSource>,
-    /// Assertion sites whose selected contexts were all evaluated.
+    /// Assertion sites evaluated for every selected context. A rule ID can occur at multiple sites.
     pub evaluated_assertions: Vec<String>,
     /// Findings produced by the stage.
     pub findings: Vec<ZatcaFinding>,
@@ -123,7 +122,7 @@ pub struct ZatcaStageReport {
 /// Completion and validity describe only this local profile. They do not
 /// establish acceptance by a remote service or certificate issuer trust.
 ///
-/// A report that is dropped can be of an invalid invoice, so that is a warning:
+/// Discarding the report can hide validation errors. The compiler warns on unused reports.
 /// ```compile_fail
 /// #![deny(unused_must_use)]
 /// use fatoora_core::invoice::validation::{Validator, ZatcaValidationError};

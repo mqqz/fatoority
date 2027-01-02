@@ -193,11 +193,11 @@ impl SignedProperties {
 
     /// XAdES signing time (`xades:SigningTime`), in whole seconds.
     ///
-    /// This is the time of the clock when signing began, not the issue time of the invoice.
-    /// XML that already states a signing time keeps it.
+    /// New signatures default to the time signing begins. An explicit signing timestamp
+    /// overrides the clock. Re-signing XML can preserve an existing signing time.
+    /// The invoice issue time is independent.
     ///
-    /// The XML states it in UTC without a `Z`. [`Timestamp::to_utc_string`] gives the same
-    /// clock with it.
+    /// XML stores UTC without a `Z` suffix. [`Timestamp::to_utc_string`] includes the suffix.
     pub fn signing_time(&self) -> Timestamp {
         self.signing_time
     }
@@ -325,8 +325,9 @@ impl InvoiceSigner {
         self.sign_xml_with(xml, None)
     }
 
-    /// [`sign_xml`](Self::sign_xml) at a time that you give, instead of the time of the system
-    /// clock: see [`FinalizedInvoice::sign_at`].
+    /// Sign XML using `at` for certificate validity and as the default signing time.
+    /// An existing signing time for the same certificate takes precedence in the XML.
+    /// See [`FinalizedInvoice::sign_at`].
     ///
     /// # Errors
     /// Returns [`SigningError`] if XML parsing or signature application fails, or
@@ -552,7 +553,7 @@ impl Prepared {
             .public_key()
             .map_err(certificate_input)?
             .verifying_key();
-        // One reading of the clock: the certificate is valid at the stated signing time.
+        // Check validity at the requested instant even if the XML retains a previous signing time.
         let now = match at {
             Some(at) => at,
             None => crate::clock::now()?,

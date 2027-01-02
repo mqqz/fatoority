@@ -139,8 +139,8 @@ impl ZatcaClientBuilder {
             config,
             timeout: Duration::from_secs(60),
             connect_timeout: Duration::from_secs(10),
-            // ZATCA accepts invoices of about 10 MB. A clearance response returns
-            // one as Base64, which is at most 4/3 of that, with its messages.
+            // Allow for a Base64-encoded clearance invoice (~4/3 of the XML size)
+            // plus the JSON envelope and validation messages.
             max_response_bytes: 16 * 1024 * 1024,
             endpoint: None,
             proxy: ProxyChoice::System,
@@ -203,14 +203,13 @@ impl ZatcaClientBuilder {
         self
     }
 
-    /// Makes the sandbox answer every clearance as if ZATCA had disabled clearance, to try
-    /// what your application does then. [`clear_standard_invoice`] fails with
-    /// [`ZatcaError::ClearanceDisabled`], and [`report_standard_invoice`] works as always.
+    /// Simulate disabled clearance in the sandbox. [`clear_standard_invoice`] returns
+    /// [`ZatcaError::ClearanceDisabled`] so applications can test the fallback to
+    /// [`report_standard_invoice`]. Reporting requests are unchanged.
     ///
-    /// Only for tests: [`build`](Self::build) refuses it for every environment except
-    /// [`Environment::NonProduction`], and for an [`endpoint`](Self::endpoint) on ZATCA's
-    /// server that is not the sandbox. It sends the clearance with the header
-    /// `Clearance-Status: 0` in place of `1` and changes nothing at ZATCA.
+    /// [`build`](Self::build) requires [`Environment::NonProduction`] and rejects
+    /// non-sandbox ZATCA [endpoints](Self::endpoint). The client sends
+    /// `Clearance-Status: 0` instead of `1` without changing server configuration.
     ///
     /// [`clear_standard_invoice`]: ZatcaClient::clear_standard_invoice
     /// [`report_standard_invoice`]: ZatcaClient::report_standard_invoice
