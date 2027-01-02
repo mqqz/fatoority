@@ -2748,7 +2748,7 @@ impl VatBreakdown {
             Decimal::ZERO,
         )?;
         let tolerance = if self.category == VatCategory::Standard {
-            Decimal::from(line_count as i64).product_rounded("0.01".parse()?, false)?
+            Decimal::from(line_count as i64).product_rounded(Decimal::ONE_HUNDREDTH, false)?
         } else {
             Decimal::ZERO
         };

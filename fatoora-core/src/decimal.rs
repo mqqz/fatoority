@@ -28,6 +28,9 @@ impl DecimalError {
     }
 }
 impl Decimal {
+    pub(crate) const ONE_HUNDREDTH: Self =
+        Self(rust_decimal::Decimal::from_parts(1, 0, 0, false, 2));
+
     /// Extend a price exactly, rounding only the resulting monetary amount.
     pub(crate) fn product_divided_rounded(
         self,

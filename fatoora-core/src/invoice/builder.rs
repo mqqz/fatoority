@@ -4,7 +4,7 @@ use super::{
     Buyer, ChainPosition, CurrencyCode, InvoiceData, InvoiceError, InvoiceField, InvoiceFlags,
     InvoiceHash, InvoiceNote, InvoiceTotals, InvoiceType, InvoiceUuid, IssueTimestamp, LineItem,
     Seller, ValidationError, ValidationIssue, ValidationKind, VatCategory,
-    line_builder::{amount_out_of_range, check_supplied},
+    line_builder::{amount_out_of_range, check_supplied, invalid, rate_out_of_range},
     validation::integrity::IntegrityError,
 };
 use crate::Decimal;
@@ -613,189 +613,29 @@ impl InvoiceBuilder {
     ///
     /// Consumes the builder.
     pub fn build(mut self) -> Result<FinalizedInvoice, InvoiceError> {
-        for (index, line) in self.line_items.iter_mut().enumerate() {
-            if line.id.is_none() {
-                line.id = Some((index + 1).to_string());
-            }
-            line.calculate_adjustments();
-        }
-
-        let mut issues = Vec::new();
-        if let Some(position) = self.chain_position.take() {
-            issues = position.mismatches(self.invoice_counter, self.previous_invoice_hash.as_ref());
-            self.invoice_counter = Some(position.invoice_counter());
-            self.previous_invoice_hash = Some(position.previous_invoice_hash().clone());
-        }
+        self.prepare_lines();
+        let mut issues = self.resolve_chain_position();
         self.check_texts(&mut issues);
-        // Conversion errors are reported with the other adjustment checks below,
-        // after the field checks.
-        let entries: Vec<_> = std::mem::take(&mut self.adjustments)
-            .into_iter()
-            .map(|(kind, adjustment)| adjustment.into_entry(kind))
-            .collect();
-        let mut push_issue = |field: InvoiceField, kind: ValidationKind, line_item_index| {
-            issues.push(ValidationIssue::new(field, kind, line_item_index));
-        };
-
-        if self.id.is_none() {
-            push_issue(InvoiceField::Id, ValidationKind::Missing, None);
-        }
-        if self.uuid.is_none() {
-            push_issue(InvoiceField::Uuid, ValidationKind::Missing, None);
-        }
-        if self.issue_datetime.is_none() {
-            push_issue(InvoiceField::IssueDateTime, ValidationKind::Missing, None);
-        }
-        if self.currency.is_none() {
-            push_issue(InvoiceField::Currency, ValidationKind::Missing, None);
-        }
-        if self.previous_invoice_hash.is_none() {
-            push_issue(
-                InvoiceField::PreviousInvoiceHash,
-                ValidationKind::Missing,
-                None,
-            );
-        }
-        if self.invoice_counter.is_none() {
-            push_issue(InvoiceField::InvoiceCounter, ValidationKind::Missing, None);
-        }
-        // A seller that was loaded from saved data can lack its address or VAT number.
-        if self
-            .seller
-            .as_ref()
-            .is_none_or(|seller| seller.address.is_none() || seller.vat_id.is_none())
-        {
-            push_issue(InvoiceField::Seller, ValidationKind::Missing, None);
-        }
-        if let Some(note) = self.payment_instruction.take() {
-            if self.payment_means.is_empty() {
-                push_issue(
-                    InvoiceField::PaymentMeansCode,
-                    ValidationKind::Missing,
-                    None,
-                );
-            }
-            let count = match self.invoice_type {
-                InvoiceType::CreditNote(_) | InvoiceType::DebitNote(_) => self.payment_means.len(),
-                InvoiceType::Tax(_) | InvoiceType::Prepayment(_) => 1,
-            };
-            for payment in self.payment_means.iter_mut().take(count) {
-                // Payment means copied from another invoice can start with this note already.
-                if payment.instruction_notes.first() != Some(&note) {
-                    payment.instruction_notes.insert(0, note.clone());
-                }
-            }
-        }
-        if self.line_items.is_empty() {
-            push_issue(InvoiceField::LineItems, ValidationKind::Missing, None);
-        } else {
-            for (idx, item) in self.line_items.iter().enumerate() {
-                let mut push_issue = |field: InvoiceField, kind: ValidationKind| {
-                    issues.push(ValidationIssue::new(field, kind, Some(idx)));
-                };
-                if item.quantity() < Decimal::ZERO {
-                    push_issue(InvoiceField::LineItemQuantity, ValidationKind::OutOfRange);
-                }
-                if item.unit_price() < Decimal::ZERO {
-                    push_issue(InvoiceField::LineItemUnitPrice, ValidationKind::OutOfRange);
-                }
-                if item.total_amount() < Decimal::ZERO {
-                    push_issue(
-                        InvoiceField::LineItemTotalAmount,
-                        ValidationKind::OutOfRange,
-                    );
-                }
-                if item.vat_rate() < Decimal::ZERO
-                    || item.vat_rate() > Decimal::from(100)
-                    || item.vat_rate().scale() > 2
-                {
-                    push_issue(InvoiceField::LineItemVatRate, ValidationKind::OutOfRange);
-                }
-                if item.vat_amount() < Decimal::ZERO {
-                    push_issue(InvoiceField::LineItemVatAmount, ValidationKind::OutOfRange);
-                }
-                if let Some(field) = item.tax_presence_error() {
-                    push_issue(field, ValidationKind::OutOfRange);
-                }
-                if item.vat_amount().scale() > 2 {
-                    push_issue(InvoiceField::LineItemVatAmount, ValidationKind::OutOfRange);
-                }
-                if item.vat_category() != VatCategory::Standard && item.vat_rate() != Decimal::ZERO
-                {
-                    push_issue(InvoiceField::LineItemVatRate, ValidationKind::Mismatch);
-                }
-                if item.is_prepayment_adjustment() {
-                    let amounts = [
-                        (InvoiceField::LineItemQuantity, item.quantity()),
-                        (InvoiceField::LineItemUnitPrice, item.unit_price()),
-                        (InvoiceField::LineItemTotalAmount, item.total_amount()),
-                        (InvoiceField::LineItemVatAmount, item.vat_amount()),
-                    ];
-                    let adjustments = item
-                        .adjustments()
-                        .iter()
-                        .filter_map(|a| Some((a.field(), a.value().ok()?)));
-                    issues.extend(
-                        amounts
-                            .into_iter()
-                            .chain(adjustments)
-                            .filter(|(_, amount)| *amount != Decimal::ZERO)
-                            .map(|(field, amount)| ValidationIssue {
-                                line_item_index: Some(idx),
-                                ..ValidationIssue::mismatch(field, amount, Decimal::ZERO)
-                            }),
-                    );
-                }
-                // The check above has reported this total already.
-                let reported =
-                    item.is_prepayment_adjustment() && item.total_amount() != Decimal::ZERO;
-                let net = item.expected_net().and_then(|expected| {
-                    if reported {
-                        return Ok(());
-                    }
-                    check_supplied(
-                        InvoiceField::LineItemTotalAmount,
-                        item.total_amount(),
-                        expected,
-                        "0.01".parse()?,
-                    )
-                });
-                let paid = item
-                    .tax_subtotals()
-                    .iter()
-                    .filter(|_| item.is_prepayment_adjustment() && !self.imported)
-                    .map(super::VatBreakdown::check_prepayment);
-                let subtotals = item.tax_subtotals().iter().map(super::VatBreakdown::check);
-                for result in std::iter::once(net).chain(subtotals).chain(paid) {
-                    match result.map_err(|error| error.at_line(idx)) {
-                        Err(InvoiceError::Validation(error)) => issues.extend(error.issues),
-                        result => result?,
-                    }
-                }
-                item.total_amount().add(item.vat_amount())?;
-            }
-        }
+        // Defer adjustment errors until after the accumulated field and line issues.
+        let adjustments = self.prepare_adjustments();
+        self.check_required_fields(&mut issues);
+        self.apply_payment_instruction(&mut issues);
+        self.check_lines(&mut issues)?;
         if !issues.is_empty() {
-            return Err(InvoiceError::Validation(ValidationError::new(issues)));
+            return Err(ValidationError::new(issues).into());
         }
-
-        let adjustments = entries.into_iter().collect::<Result<Vec<_>, _>>()?;
+        let adjustments = adjustments?;
         // An identifier was added while its party was not set.
         if let Some(party) = self.identifier_without_party {
-            return Err(ValidationError::new(vec![ValidationIssue::new(
-                party,
-                ValidationKind::Missing,
-                None,
-            )])
-            .into());
+            return Err(invalid(party, ValidationKind::Missing));
         }
-        let issue_datetime = self.issue_datetime.expect("validated issue datetime");
+
         let mut invoice = InvoiceData {
             document_tax_first: false,
             invoice_type: self.invoice_type,
             id: self.id.expect("validated id"),
             uuid: self.uuid.expect("validated uuid"),
-            issue_datetime,
+            issue_datetime: self.issue_datetime.expect("validated issue datetime"),
             currency: self.currency.expect("validated currency"),
             tax_currency: self.tax_currency,
             tax_currency_amount: self.tax_currency_amount,
@@ -817,155 +657,366 @@ impl InvoiceBuilder {
             adjustments,
         };
 
-        let issues: Vec<_> = [
-            (
-                InvoiceField::PrepaidAmount,
-                self.prepaid_amount.is_some_and(amount_out_of_range),
-            ),
-            (
-                InvoiceField::PayableRoundingAmount,
-                self.payable_rounding_amount.scale() > 2,
-            ),
-            (
-                InvoiceField::TaxCurrencyAmount,
-                invoice.tax_currency_amount.is_some_and(amount_out_of_range),
-            ),
-        ]
-        .into_iter()
-        .filter(|(_, out_of_range)| *out_of_range)
-        .map(|(field, _)| ValidationIssue::new(field, ValidationKind::OutOfRange, None))
-        .collect();
-        if !issues.is_empty() {
-            return Err(ValidationError::new(issues).into());
-        }
+        check_document_amounts(
+            self.prepaid_amount,
+            self.payable_rounding_amount,
+            invoice.tax_currency_amount,
+        )?;
         let mut totals = InvoiceTotals::from_data(&invoice)?;
-        if totals.groups.is_empty() {
-            // Every line deducts an advance payment. An invoice needs a VAT breakdown (BR-CO-18).
-            return Err(ValidationError::new(vec![ValidationIssue::new(
-                InvoiceField::LineItems,
-                ValidationKind::Missing,
-                None,
-            )])
-            .into());
-        }
-        let mut seen_groups = Vec::new();
-        for supplied in self.supplied_breakdowns {
-            supplied.check()?;
-            let key = (supplied.category, supplied.rate);
-            if seen_groups.contains(&key) {
-                return Err(ValidationError::new(vec![ValidationIssue::new(
-                    InvoiceField::VatCategory,
-                    ValidationKind::Mismatch,
-                    None,
-                )])
-                .into());
-            }
-            seen_groups.push(key);
-            let expected = totals
-                .groups
-                .iter_mut()
-                .find(|g| (g.category, g.rate) == key)
-                .ok_or_else(|| {
-                    ValidationError::new(vec![ValidationIssue::new(
-                        InvoiceField::VatCategory,
-                        ValidationKind::Mismatch,
-                        None,
-                    )])
-                })?;
-            supplied.check_against(expected, invoice.line_items.len())?;
-            *expected = supplied;
-        }
-        totals.tax_amount = totals
-            .groups
-            .iter()
-            .try_fold(Decimal::ZERO, |sum, g| sum.add(g.tax_amount))?;
-        totals.tax_inclusive_amount = totals.taxable_amount.add(totals.tax_amount)?;
-        if invoice.tax_currency.as_ref() == Some(&invoice.currency)
-            && let Some(amount) = invoice.tax_currency_amount
-        {
-            check_supplied(
-                InvoiceField::TaxCurrencyAmount,
-                amount,
-                totals.tax_amount,
-                Decimal::ZERO,
-            )?;
-        }
-        if invoice.tax_currency.is_none() {
-            invoice.tax_currency = Some(invoice.currency.clone());
-        }
-        if invoice.tax_currency_amount.is_none() {
-            invoice.tax_currency_amount = Some(totals.tax_amount);
-        }
-
-        let prepayments: Vec<_> = invoice
-            .line_items
-            .iter()
-            .filter(|l| l.is_prepayment_adjustment())
-            .collect();
-        let expected = prepayments
-            .iter()
-            .flat_map(|l| l.tax_subtotals())
-            .try_fold(Decimal::ZERO, |sum, g| {
-                sum.add(g.taxable_amount)?.add(g.tax_amount)
-            })?;
-        let prepaid = self.prepaid_amount.unwrap_or(expected);
-        if !prepayments.is_empty() {
-            check_supplied(
-                InvoiceField::PrepaidAmount,
-                prepaid,
-                expected,
-                Decimal::ZERO,
-            )?;
-        }
-        totals.prepaid_amount = prepaid;
-        totals.payable_rounding_amount = self.payable_rounding_amount;
-        totals.payable_amount = totals
-            .tax_inclusive_amount
-            .sub(prepaid)?
-            .add(self.payable_rounding_amount)?;
-        let mut assigned = Vec::new();
-        for (category, rate, exemption) in self.exemptions {
-            if let Some((_, _, previous)) = assigned
-                .iter()
-                .find(|(c, r, _)| *c == category && *r == rate)
-            {
-                if previous != &exemption {
-                    return Err(ValidationError::new(vec![ValidationIssue::new(
-                        InvoiceField::TaxExemption,
-                        ValidationKind::Mismatch,
-                        None,
-                    )])
-                    .into());
-                }
-            } else {
-                assigned.push((category, rate, exemption.clone()));
-            }
-            let group = totals
-                .groups
-                .iter_mut()
-                .find(|g| g.category == category && g.rate == rate)
-                .ok_or_else(|| {
-                    ValidationError::new(vec![ValidationIssue::new(
-                        InvoiceField::VatCategory,
-                        ValidationKind::Mismatch,
-                        None,
-                    )])
-                })?;
-            if seen_groups.contains(&(category, rate)) && group.exemption != exemption {
-                return Err(ValidationError::new(vec![ValidationIssue::new(
-                    InvoiceField::TaxExemption,
-                    ValidationKind::Mismatch,
-                    None,
-                )])
-                .into());
-            }
-            group.exemption = exemption;
-        }
+        let supplied = reconcile_breakdowns(
+            &mut totals,
+            self.supplied_breakdowns,
+            invoice.line_items.len(),
+        )?;
+        resolve_accounting_currency(&mut invoice, &totals)?;
+        calculate_payable(
+            &mut totals,
+            &invoice,
+            self.prepaid_amount,
+            self.payable_rounding_amount,
+        )?;
+        apply_exemptions(&mut totals, supplied, self.exemptions)?;
         Ok(FinalizedInvoice {
             totals,
             data: invoice,
         })
     }
+
+    fn prepare_lines(&mut self) {
+        for (index, line) in self.line_items.iter_mut().enumerate() {
+            if line.id.is_none() {
+                line.id = Some((index + 1).to_string());
+            }
+            line.calculate_adjustments();
+        }
+    }
+
+    fn resolve_chain_position(&mut self) -> Vec<ValidationIssue> {
+        let Some(position) = self.chain_position.take() else {
+            return Vec::new();
+        };
+        let issues = position.mismatches(self.invoice_counter, self.previous_invoice_hash.as_ref());
+        self.invoice_counter = Some(position.invoice_counter());
+        self.previous_invoice_hash = Some(position.previous_invoice_hash().clone());
+        issues
+    }
+
+    fn prepare_adjustments(&mut self) -> Result<Vec<super::AllowanceCharge>, InvoiceError> {
+        std::mem::take(&mut self.adjustments)
+            .into_iter()
+            .map(|(kind, adjustment)| adjustment.into_entry(kind))
+            .collect()
+    }
+
+    fn check_required_fields(&self, issues: &mut Vec<ValidationIssue>) {
+        let mut missing = |field| {
+            issues.push(ValidationIssue::new(field, ValidationKind::Missing, None));
+        };
+
+        if self.id.is_none() {
+            missing(InvoiceField::Id);
+        }
+        if self.uuid.is_none() {
+            missing(InvoiceField::Uuid);
+        }
+        if self.issue_datetime.is_none() {
+            missing(InvoiceField::IssueDateTime);
+        }
+        if self.currency.is_none() {
+            missing(InvoiceField::Currency);
+        }
+        if self.previous_invoice_hash.is_none() {
+            missing(InvoiceField::PreviousInvoiceHash);
+        }
+        if self.invoice_counter.is_none() {
+            missing(InvoiceField::InvoiceCounter);
+        }
+        // A seller that was loaded from saved data can lack its address or VAT number.
+        if self
+            .seller
+            .as_ref()
+            .is_none_or(|seller| seller.address.is_none() || seller.vat_id.is_none())
+        {
+            missing(InvoiceField::Seller);
+        }
+    }
+
+    fn apply_payment_instruction(&mut self, issues: &mut Vec<ValidationIssue>) {
+        if let Some(note) = self.payment_instruction.take() {
+            if self.payment_means.is_empty() {
+                issues.push(ValidationIssue::new(
+                    InvoiceField::PaymentMeansCode,
+                    ValidationKind::Missing,
+                    None,
+                ));
+            }
+            let count = match self.invoice_type {
+                InvoiceType::CreditNote(_) | InvoiceType::DebitNote(_) => self.payment_means.len(),
+                InvoiceType::Tax(_) | InvoiceType::Prepayment(_) => 1,
+            };
+            for payment in self.payment_means.iter_mut().take(count) {
+                // Payment means copied from another invoice can start with this note already.
+                if payment.instruction_notes.first() != Some(&note) {
+                    payment.instruction_notes.insert(0, note.clone());
+                }
+            }
+        }
+    }
+
+    fn check_lines(&self, issues: &mut Vec<ValidationIssue>) -> Result<(), InvoiceError> {
+        if self.line_items.is_empty() {
+            issues.push(ValidationIssue::new(
+                InvoiceField::LineItems,
+                ValidationKind::Missing,
+                None,
+            ));
+        }
+        for (idx, item) in self.line_items.iter().enumerate() {
+            check_line(item, idx, self.imported, issues)?;
+        }
+        Ok(())
+    }
+}
+
+fn check_line(
+    item: &LineItem,
+    idx: usize,
+    imported: bool,
+    issues: &mut Vec<ValidationIssue>,
+) -> Result<(), InvoiceError> {
+    let mut push_issue = |field: InvoiceField, kind: ValidationKind| {
+        issues.push(ValidationIssue::new(field, kind, Some(idx)));
+    };
+    if item.quantity() < Decimal::ZERO {
+        push_issue(InvoiceField::LineItemQuantity, ValidationKind::OutOfRange);
+    }
+    if item.unit_price() < Decimal::ZERO {
+        push_issue(InvoiceField::LineItemUnitPrice, ValidationKind::OutOfRange);
+    }
+    if item.total_amount() < Decimal::ZERO {
+        push_issue(
+            InvoiceField::LineItemTotalAmount,
+            ValidationKind::OutOfRange,
+        );
+    }
+    if rate_out_of_range(item.vat_rate()) {
+        push_issue(InvoiceField::LineItemVatRate, ValidationKind::OutOfRange);
+    }
+    if item.vat_amount() < Decimal::ZERO {
+        push_issue(InvoiceField::LineItemVatAmount, ValidationKind::OutOfRange);
+    }
+    if let Some(field) = item.tax_presence_error() {
+        push_issue(field, ValidationKind::OutOfRange);
+    }
+    if item.vat_amount().scale() > 2 {
+        push_issue(InvoiceField::LineItemVatAmount, ValidationKind::OutOfRange);
+    }
+    if item.vat_category().rate_mismatch(item.vat_rate()) {
+        push_issue(InvoiceField::LineItemVatRate, ValidationKind::Mismatch);
+    }
+    let prepayment = item.is_prepayment_adjustment();
+    if prepayment {
+        check_prepayment_amounts(item, idx, issues);
+    }
+    // The check above has reported this total already.
+    let reported = prepayment && item.total_amount() != Decimal::ZERO;
+    let net = item.expected_net().and_then(|expected| {
+        if reported {
+            return Ok(());
+        }
+        check_supplied(
+            InvoiceField::LineItemTotalAmount,
+            item.total_amount(),
+            expected,
+            Decimal::ONE_HUNDREDTH,
+        )
+    });
+    let paid = item
+        .tax_subtotals()
+        .iter()
+        .filter(|_| prepayment && !imported)
+        .map(super::VatBreakdown::check_prepayment);
+    let subtotals = item.tax_subtotals().iter().map(super::VatBreakdown::check);
+    for result in std::iter::once(net).chain(subtotals).chain(paid) {
+        match result.map_err(|error| error.at_line(idx)) {
+            Err(InvoiceError::Validation(error)) => issues.extend(error.issues),
+            result => result?,
+        }
+    }
+    item.total_amount().add(item.vat_amount())?;
+    Ok(())
+}
+
+fn check_prepayment_amounts(item: &LineItem, idx: usize, issues: &mut Vec<ValidationIssue>) {
+    let amounts = [
+        (InvoiceField::LineItemQuantity, item.quantity()),
+        (InvoiceField::LineItemUnitPrice, item.unit_price()),
+        (InvoiceField::LineItemTotalAmount, item.total_amount()),
+        (InvoiceField::LineItemVatAmount, item.vat_amount()),
+    ];
+    let adjustments = item
+        .adjustments()
+        .iter()
+        .filter_map(|a| Some((a.field(), a.value().ok()?)));
+    issues.extend(
+        amounts
+            .into_iter()
+            .chain(adjustments)
+            .filter(|(_, amount)| *amount != Decimal::ZERO)
+            .map(|(field, amount)| ValidationIssue {
+                line_item_index: Some(idx),
+                ..ValidationIssue::mismatch(field, amount, Decimal::ZERO)
+            }),
+    );
+}
+
+fn check_document_amounts(
+    prepaid: Option<Decimal>,
+    rounding: Decimal,
+    tax_amount: Option<Decimal>,
+) -> Result<(), InvoiceError> {
+    let issues: Vec<_> = [
+        (
+            InvoiceField::PrepaidAmount,
+            prepaid.is_some_and(amount_out_of_range),
+        ),
+        (InvoiceField::PayableRoundingAmount, rounding.scale() > 2),
+        (
+            InvoiceField::TaxCurrencyAmount,
+            tax_amount.is_some_and(amount_out_of_range),
+        ),
+    ]
+    .into_iter()
+    .filter(|(_, out_of_range)| *out_of_range)
+    .map(|(field, _)| ValidationIssue::new(field, ValidationKind::OutOfRange, None))
+    .collect();
+    if !issues.is_empty() {
+        return Err(ValidationError::new(issues).into());
+    }
+    Ok(())
+}
+
+type VatKey = (VatCategory, Decimal);
+
+fn reconcile_breakdowns(
+    totals: &mut InvoiceTotals,
+    supplied_groups: Vec<super::VatBreakdown>,
+    line_count: usize,
+) -> Result<Vec<VatKey>, InvoiceError> {
+    if totals.groups.is_empty() {
+        // Every line deducts an advance payment. An invoice needs a VAT breakdown (BR-CO-18).
+        return Err(invalid(InvoiceField::LineItems, ValidationKind::Missing));
+    }
+    if supplied_groups.is_empty() {
+        // from_data already summed these exact groups.
+        return Ok(Vec::new());
+    }
+    let mut seen_groups = Vec::new();
+    for supplied in supplied_groups {
+        supplied.check()?;
+        let key = (supplied.category, supplied.rate);
+        if seen_groups.contains(&key) {
+            return Err(invalid(InvoiceField::VatCategory, ValidationKind::Mismatch));
+        }
+        seen_groups.push(key);
+        let expected = totals
+            .groups
+            .iter_mut()
+            .find(|g| (g.category, g.rate) == key)
+            .ok_or_else(|| invalid(InvoiceField::VatCategory, ValidationKind::Mismatch))?;
+        supplied.check_against(expected, line_count)?;
+        *expected = supplied;
+    }
+    totals.tax_amount = totals
+        .groups
+        .iter()
+        .try_fold(Decimal::ZERO, |sum, g| sum.add(g.tax_amount))?;
+    totals.tax_inclusive_amount = totals.taxable_amount.add(totals.tax_amount)?;
+    Ok(seen_groups)
+}
+
+fn resolve_accounting_currency(
+    invoice: &mut InvoiceData,
+    totals: &InvoiceTotals,
+) -> Result<(), InvoiceError> {
+    if invoice.tax_currency.as_ref() == Some(&invoice.currency)
+        && let Some(amount) = invoice.tax_currency_amount
+    {
+        check_supplied(
+            InvoiceField::TaxCurrencyAmount,
+            amount,
+            totals.tax_amount,
+            Decimal::ZERO,
+        )?;
+    }
+    if invoice.tax_currency.is_none() {
+        invoice.tax_currency = Some(invoice.currency.clone());
+    }
+    if invoice.tax_currency_amount.is_none() {
+        invoice.tax_currency_amount = Some(totals.tax_amount);
+    }
+
+    Ok(())
+}
+
+fn calculate_payable(
+    totals: &mut InvoiceTotals,
+    invoice: &InvoiceData,
+    supplied: Option<Decimal>,
+    rounding: Decimal,
+) -> Result<(), InvoiceError> {
+    let mut prepayments = invoice
+        .line_items
+        .iter()
+        .filter(|l| l.is_prepayment_adjustment())
+        .peekable();
+    let has_prepayments = prepayments.peek().is_some();
+    let expected = prepayments
+        .flat_map(|l| l.tax_subtotals())
+        .try_fold(Decimal::ZERO, |sum, g| {
+            sum.add(g.taxable_amount)?.add(g.tax_amount)
+        })?;
+    let prepaid = supplied.unwrap_or(expected);
+    if has_prepayments {
+        check_supplied(
+            InvoiceField::PrepaidAmount,
+            prepaid,
+            expected,
+            Decimal::ZERO,
+        )?;
+    }
+    totals.prepaid_amount = prepaid;
+    totals.payable_rounding_amount = rounding;
+    totals.payable_amount = totals.tax_inclusive_amount.sub(prepaid)?.add(rounding)?;
+    Ok(())
+}
+
+fn apply_exemptions(
+    totals: &mut InvoiceTotals,
+    mut assigned: Vec<VatKey>,
+    exemptions: Vec<(VatCategory, Decimal, super::TaxExemption)>,
+) -> Result<(), InvoiceError> {
+    for (category, rate, exemption) in exemptions {
+        let key = (category, rate);
+        let group = totals
+            .groups
+            .iter_mut()
+            .find(|g| (g.category, g.rate) == key)
+            .ok_or_else(|| invalid(InvoiceField::VatCategory, ValidationKind::Mismatch))?;
+        // Both supplied breakdowns and earlier assignments fix the group's exemption.
+        if assigned.contains(&key) {
+            if group.exemption != exemption {
+                return Err(invalid(
+                    InvoiceField::TaxExemption,
+                    ValidationKind::Mismatch,
+                ));
+            }
+        } else {
+            assigned.push(key);
+            group.exemption = exemption;
+        }
+    }
+    Ok(())
 }
 
 impl FinalizedInvoice {

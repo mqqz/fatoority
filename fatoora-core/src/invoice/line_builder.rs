@@ -13,6 +13,12 @@ pub(super) fn rate_out_of_range(rate: Decimal) -> bool {
     amount_out_of_range(rate) || rate > Decimal::from(100)
 }
 
+impl VatCategory {
+    pub(super) fn rate_mismatch(self, rate: Decimal) -> bool {
+        self != Self::Standard && rate != Decimal::ZERO
+    }
+}
+
 /// Checks the gross price and the price discount, which come together, against the unit price.
 fn check_price(
     unit_price: Decimal,
@@ -266,7 +272,7 @@ impl DocumentAdjustment {
         let amount = self.adjustment.document_value(kind)?;
         if rate_out_of_range(self.rate)
             || (self.omitted_rate && self.category != VatCategory::OutOfScope)
-            || (self.category != VatCategory::Standard && self.rate != Decimal::ZERO)
+            || self.category.rate_mismatch(self.rate)
             || !(1..=AllowanceCharge::MAX_TAX_CATEGORY_COUNT).contains(&self.tax_category_count)
         {
             return Err(invalid(field, ValidationKind::OutOfRange));
@@ -651,7 +657,7 @@ impl LineItemBuilder {
             // The price was calculated: the discount is larger than the gross price.
             return Err(out_of_range(InvoiceField::LineItemPriceDiscount));
         }
-        if rate_out_of_range(rate) || (category != VatCategory::Standard && rate != Decimal::ZERO) {
+        if rate_out_of_range(rate) || category.rate_mismatch(rate) {
             return Err(out_of_range(InvoiceField::LineItemVatRate));
         }
         let adjustments = self
@@ -690,7 +696,7 @@ impl LineItemBuilder {
             InvoiceField::LineItemTotalAmount,
             line.total_amount,
             expected,
-            "0.01".parse()?,
+            Decimal::ONE_HUNDREDTH,
         )?;
         if line.total_amount < Decimal::ZERO {
             return Err(invalid(
