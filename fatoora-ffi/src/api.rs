@@ -457,6 +457,37 @@ pub mod ffi {
         };
     }
 
+    #[diplomat::macro_rules]
+    macro_rules! request_decoders {
+        ($response:ident) => {
+            pub fn decode(
+                &self,
+                status: u16,
+                body: &[u8],
+            ) -> Result<Box<$response>, Box<BindingError>> {
+                boundary(|| {
+                    self.0
+                        .decode_response(&core_api::HttpResponse::new(status, [], body))
+                        .map(|v| Box::new($response(v)))
+                        .map_err(core_error)
+                })
+            }
+            /// Decode a response from `ZatcaClient.send`. A body that is not complete is a network
+            /// error, unless the status says enough.
+            pub fn decode_response(
+                &self,
+                response: &HttpResponse,
+            ) -> Result<Box<$response>, Box<BindingError>> {
+                boundary(|| {
+                    self.0
+                        .decode_response(&response.0)
+                        .map(|v| Box::new($response(v)))
+                        .map_err(core_error)
+                })
+            }
+        };
+    }
+
     /// Owned request and decoding context; contains credentials.
     #[diplomat::opaque]
     #[diplomat::attr(dotnet, manually_disposable)]
@@ -468,31 +499,7 @@ pub mod ffi {
         pub fn operation(&self) -> Result<InvoiceOperation, Box<BindingError>> {
             boundary(|| operation_to_ffi(self.0.operation()))
         }
-        pub fn decode(
-            &self,
-            status: u16,
-            body: &[u8],
-        ) -> Result<Box<ValidationResponse>, Box<BindingError>> {
-            boundary(|| {
-                self.0
-                    .decode_response(&core_api::HttpResponse::new(status, [], body))
-                    .map(|v| Box::new(ValidationResponse(v)))
-                    .map_err(core_error)
-            })
-        }
-        /// Decode a response from `ZatcaClient.send`. A body that is not complete is a network
-        /// error, unless the status says enough.
-        pub fn decode_response(
-            &self,
-            response: &HttpResponse,
-        ) -> Result<Box<ValidationResponse>, Box<BindingError>> {
-            boundary(|| {
-                self.0
-                    .decode_response(&response.0)
-                    .map(|v| Box::new(ValidationResponse(v)))
-                    .map_err(core_error)
-            })
-        }
+        request_decoders!(ValidationResponse);
     }
     /// Owned request and decoding context; contains credentials.
     #[diplomat::opaque]
@@ -505,31 +512,7 @@ pub mod ffi {
         pub fn env(&self) -> Result<Environment, Box<BindingError>> {
             boundary(|| environment_to_ffi(self.0.env()))
         }
-        pub fn decode(
-            &self,
-            status: u16,
-            body: &[u8],
-        ) -> Result<Box<ComplianceCsid>, Box<BindingError>> {
-            boundary(|| {
-                self.0
-                    .decode_response(&core_api::HttpResponse::new(status, [], body))
-                    .map(|v| Box::new(ComplianceCsid(v)))
-                    .map_err(core_error)
-            })
-        }
-        /// Decode a response from `ZatcaClient.send`. A body that is not complete is a network
-        /// error, unless the status says enough.
-        pub fn decode_response(
-            &self,
-            response: &HttpResponse,
-        ) -> Result<Box<ComplianceCsid>, Box<BindingError>> {
-            boundary(|| {
-                self.0
-                    .decode_response(&response.0)
-                    .map(|v| Box::new(ComplianceCsid(v)))
-                    .map_err(core_error)
-            })
-        }
+        request_decoders!(ComplianceCsid);
     }
     /// Owned request and decoding context; contains credentials.
     #[diplomat::opaque]
@@ -542,31 +525,7 @@ pub mod ffi {
         pub fn env(&self) -> Result<Environment, Box<BindingError>> {
             boundary(|| environment_to_ffi(self.0.env()))
         }
-        pub fn decode(
-            &self,
-            status: u16,
-            body: &[u8],
-        ) -> Result<Box<ProductionCsid>, Box<BindingError>> {
-            boundary(|| {
-                self.0
-                    .decode_response(&core_api::HttpResponse::new(status, [], body))
-                    .map(|v| Box::new(ProductionCsid(v)))
-                    .map_err(core_error)
-            })
-        }
-        /// Decode a response from `ZatcaClient.send`. A body that is not complete is a network
-        /// error, unless the status says enough.
-        pub fn decode_response(
-            &self,
-            response: &HttpResponse,
-        ) -> Result<Box<ProductionCsid>, Box<BindingError>> {
-            boundary(|| {
-                self.0
-                    .decode_response(&response.0)
-                    .map(|v| Box::new(ProductionCsid(v)))
-                    .map_err(core_error)
-            })
-        }
+        request_decoders!(ProductionCsid);
     }
     /// Owned request and decoding context; contains credentials.
     #[diplomat::opaque]
@@ -579,31 +538,7 @@ pub mod ffi {
         pub fn env(&self) -> Result<Environment, Box<BindingError>> {
             boundary(|| environment_to_ffi(self.0.env()))
         }
-        pub fn decode(
-            &self,
-            status: u16,
-            body: &[u8],
-        ) -> Result<Box<RenewalOutcome>, Box<BindingError>> {
-            boundary(|| {
-                self.0
-                    .decode_response(&core_api::HttpResponse::new(status, [], body))
-                    .map(|v| Box::new(RenewalOutcome(v)))
-                    .map_err(core_error)
-            })
-        }
-        /// Decode a response from `ZatcaClient.send`. A body that is not complete is a network
-        /// error, unless the status says enough.
-        pub fn decode_response(
-            &self,
-            response: &HttpResponse,
-        ) -> Result<Box<RenewalOutcome>, Box<BindingError>> {
-            boundary(|| {
-                self.0
-                    .decode_response(&response.0)
-                    .map(|v| Box::new(RenewalOutcome(v)))
-                    .map_err(core_error)
-            })
-        }
+        request_decoders!(RenewalOutcome);
     }
 
     /// What ZATCA returned for a renewal. Exactly one of the two credentials is

@@ -898,13 +898,6 @@ impl ZatcaClient {
         credentials: &CsidCredentials<Production>,
         accept_language: Option<&str>,
     ) -> Result<InvoiceRequest, ZatcaError> {
-        self.ensure_env(credentials)?;
-        if !invoice.data().invoice_type().is_simplified() {
-            return Err(ZatcaError::ClientState(
-                ClientStateProblem::InvoiceNotSimplified,
-            ));
-        }
-
         self.prepare_submission(
             InvoiceOperation::Reporting,
             invoice,
@@ -929,13 +922,6 @@ impl ZatcaClient {
         credentials: &CsidCredentials<Production>,
         accept_language: Option<&str>,
     ) -> Result<InvoiceRequest, ZatcaError> {
-        self.ensure_env(credentials)?;
-        if invoice.data().invoice_type().is_simplified() {
-            return Err(ZatcaError::ClientState(
-                ClientStateProblem::InvoiceNotStandard,
-            ));
-        }
-
         self.prepare_submission(
             InvoiceOperation::Clearance,
             invoice,
@@ -979,12 +965,6 @@ impl ZatcaClient {
         credentials: &CsidCredentials<Production>,
         accept_language: Option<&str>,
     ) -> Result<InvoiceRequest, ZatcaError> {
-        self.ensure_env(credentials)?;
-        if invoice.data().invoice_type().is_simplified() {
-            return Err(ZatcaError::ClientState(
-                ClientStateProblem::InvoiceNotStandard,
-            ));
-        }
         self.prepare_submission(
             InvoiceOperation::StandardReporting,
             invoice,
@@ -1509,6 +1489,8 @@ impl ZatcaClient {
         credentials: &CsidCredentials<Production>,
         accept_language: Option<&str>,
     ) -> Result<InvoiceRequest, ZatcaError> {
+        self.ensure_env(credentials)?;
+        operation.check_scope(invoice.data().invoice_type().is_simplified())?;
         let language = message_language(accept_language)?;
         let request = self
             .new_request("POST", operation.path())

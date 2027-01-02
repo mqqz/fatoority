@@ -410,3 +410,38 @@ async fn refused_credentials_are_an_unauthorized_error() {
     assert_eq!(error.kind(), ErrorKind::Unauthorized);
     reporting.assert();
 }
+
+#[test]
+fn submission_checks_environment_then_scope_then_language() {
+    let server = MockServer::start();
+    let client = client(&server);
+    let elsewhere = CsidCredentials::new(Environment::Production, None, "token", "secret");
+    let simplified = &invoices(true)[0].1;
+    let standard = standard_invoice();
+    for (prepare, invoice, scope) in [
+        (
+            ZatcaClient::prepare_clear_standard_invoice
+                as fn(&ZatcaClient, &SignedInvoice, &ProductionCsid, Option<&str>) -> _,
+            simplified,
+            ClientStateProblem::InvoiceNotStandard,
+        ),
+        (
+            ZatcaClient::prepare_report_standard_invoice,
+            simplified,
+            ClientStateProblem::InvoiceNotStandard,
+        ),
+        (
+            ZatcaClient::prepare_report_simplified_invoice,
+            &standard,
+            ClientStateProblem::InvoiceNotSimplified,
+        ),
+    ] {
+        for (credentials, expected) in [
+            (&elsewhere, ClientStateProblem::EnvironmentMismatch),
+            (&credentials(), scope),
+        ] {
+            let error = prepare(&client, invoice, credentials, Some("fr")).unwrap_err();
+            assert!(matches!(error, ZatcaError::ClientState(problem) if problem == expected));
+        }
+    }
+}
