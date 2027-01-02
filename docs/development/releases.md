@@ -27,8 +27,6 @@ Create a `release/<version>` branch. Keep one version across all packages:
 
 After publication, set the new version in `docs/languages.yml` and in the example projects under `docs/assets/examples/`, run `scripts/package_journey_examples.py`, and run `scripts/docs/refresh_inventory.py`. The docs examples run against the published packages, so this cannot happen before the release. The release checker requires the example projects to have the version of `docs/languages.yml`. For 0.9.0, also replace the deprecated invoice hash names in those examples; 0.8.0 does not have the new ones. Also set the new tag as `SEMVER_BASELINE` in `.github/workflows/rust.yml` and in the [contributing guide](../contributing.md#choose-the-target-branch).
 
-Version 1.0 removes the [code for backward compatibility](../contributing.md#mark-code-for-backward-compatibility). `git grep "COMPAT(1.0)"` lists it, and `scripts/check_release.py` refuses 1.0.0 or later while any is left.
-
 Refresh the numbers that age in the [benchmarks](../benchmarks.md), with the version, date and machine beside each:
 
 - the size that each library adds to a .NET app
@@ -36,6 +34,34 @@ Refresh the numbers that age in the [benchmarks](../benchmarks.md), with the ver
 - the C# and Java times, if hashing, signing or validation changed. Keep the old results and add a folder with the new date.
 
 Avoid unrelated dependency upgrades. Add a curated changelog entry, including migration instructions for changed public contracts. Leave the release date as `Unreleased` until publication.
+
+## Prepare the 1.0 migration
+
+Version 1.0 removes the [code for backward compatibility](../contributing.md#mark-code-for-backward-compatibility). `git grep "COMPAT(1.0)"` lists it, and `scripts/check_release.py` refuses 1.0.0 or later while any is left.
+
+### Migrate callers on 0.9 first
+
+| Old usage | Replacement |
+| --- | --- |
+| Invoice-level VAT setter or Python builder argument | Drop the no-op. Keep the VAT category on each line and document adjustment. |
+| Invoice-level VAT getter | Read the VAT breakdown from the totals. Read the first line explicitly if that was the intent. |
+| Rust builder identifier methods | Append identifiers with `Party::identifier` in order before setting the party. Keep the flat binding methods that append to the current party. |
+| `LineItem::from_totals` and `try_from_parts` | Use `LineItem::builder()` with `line_net_amount` and, only when supplied, `line_vat_amount`. |
+| `hash_xml`, invoice `hash` and binding aliases | Use `compute_invoice_hash` on the same XML or invoice. For the stored signed hash use `invoice_hash` (Dart `invoiceHash` replaces `signedHash`). |
+| Free XML parse functions | Use `from_xml` or `from_file` on the same invoice type and import `invoice::ParseError`. |
+| Prepared request `decode(status, body)` | Pass the whole response to `decode_response` so the decoder sees headers and body completeness. Check the renewal outcome before reading credentials. |
+| Deprecated length and index methods in managed bindings | Use the generated list. Keep the raw accessors that implement it. |
+
+Check deployments for `FATOORA_ZATCA_BASE_URL` before retiring its startup error. Configure the intended endpoint on the client and verify the destination with a prepared request before enabling sends.
+
+Remove deprecated methods and corresponding generator entries together in a dedicated 1.0 change. Regenerate the bindings, review the public API and ABI differences, and run the installed-package tests with migrated callers. Keep the first-line helper while serialization still needs it.
+
+### Migrate stored data separately
+
+- Keep original signed XML and backups of saved records. Inventory the writer version and format before changing readers. Test old JSON and binary fixtures with the old reader first.
+- For credentials without a kind, establish compliance or production from trusted provisioning records. For old binary records use `LegacyCsidCredentials` and the corresponding conversion. Save typed credentials again under the same protection and verify the kind and environment on reload.
+- For invoices, compare adjustment entries, VAT groups, totals and hashes after migration. Stop on aggregate-only discounts or charges without a known allocation. Never silently discard them or infer their tax category from the first line.
+- Before changing the five legacy invoice fields, provide a tested conversion path or an explicit rejection for each older format. Change positional binary readers and writers together. Test that unknown legacy JSON fields cannot cause silent loss. Document which versions the new reader refuses and retain the old reader for recovery.
 
 ## Validate before tagging
 
