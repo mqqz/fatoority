@@ -195,7 +195,11 @@ fn adjustment_value(
     if amount_out_of_range(amount) {
         return Err(invalid(field, ValidationKind::OutOfRange));
     }
-    if let Some(expected) = calculated {
+    // Scale was checked above. Keep checked subtraction for unequal
+    // amounts because their difference can overflow before a mismatch.
+    if let Some(expected) = calculated
+        && amount != expected
+    {
         check_supplied(field, amount, expected, Decimal::ZERO)?;
     }
     Ok(amount)

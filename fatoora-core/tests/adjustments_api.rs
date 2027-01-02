@@ -408,3 +408,10 @@ fn copied_calculations_are_checked_before_tax_classification() {
         )
     );
 }
+
+#[test]
+fn a_supplied_mismatch_can_overflow_before_it_is_reported() {
+    let adjustment =
+        Adjustment::percent_of(d("1"), d("1")).supplied_amount(d("79228162514264337593543950335"));
+    assert!(matches!(adjustment.value(), Err(InvoiceError::Decimal(_))));
+}
