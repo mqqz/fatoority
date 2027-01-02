@@ -12,7 +12,7 @@ Documentation: [Java](https://docs.fatoority.com/java/) · [Kotlin](https://docs
 
 - Standard and simplified invoices, credit notes, debit notes and prepayments, as UBL 2.1 XML
 - VAT and totals, calculated with `BigDecimal`
-- Checks on your own machine: the UBL schema and all 257 business rules of ZATCA's SDK 238-R3.4.8
+- Offline UBL 2.1 validation and ZATCA SDK 238-R3.4.8 business rules (257 assertion sites, 245 distinct rule IDs)
 - Signatures, invoice hashes and QR codes, with the key in memory or in an HSM or KMS
 - CSRs, and the compliance and production credentials (CSIDs) of a device
 - Reporting and clearance, with the built-in client or your own
@@ -115,7 +115,7 @@ public class Main {
              // Sign with the certificate and key of your device.
              InvoiceSigner signer = InvoiceSigner.fromPem(read("certificate.pem"), read("private-key.pem"));
              SignedInvoice signed = signer.sign(invoice);
-             // The strict check throws an IssuanceValidationException if anything is wrong.
+             // The strict check throws IssuanceValidationException on failure. Warnings allow issuance.
              LocallyValidatedInvoice validated = signed.validateForIssuance(position)) {
             System.out.println(totals.getTaxAmount() + " " + totals.getPayableAmount()); // 15 115
             for (ZatcaFindingData warning : validated.getWarnings()) {
@@ -162,7 +162,7 @@ fun main() = ChainPosition.first().use { position ->
         // Sign with the certificate and key of your device.
         InvoiceSigner.fromPem(File("certificate.pem").readText(), File("private-key.pem").readText()).use { signer ->
             signer.sign(invoice).use { signed ->
-                // The strict check throws an IssuanceValidationException if anything is wrong.
+                // The strict check throws IssuanceValidationException on failure. Warnings allow issuance.
                 signed.validateForIssuance(position).use { validated ->
                     for (warning in validated.warnings) println("${warning.code} ${warning.message}")
                 }
@@ -281,8 +281,8 @@ and [Kotlin](https://docs.fatoority.com/kotlin/guides/api/).
 | Timeout | A request can take 60 seconds. Another limit: `ZatcaClient.create(config, timeout = 30.seconds)` in Kotlin, `ZatcaClient.withTimeout(config, Duration.ofSeconds(30))` in Java. |
 | Renewal | `renewCsid` returns a `RenewalOutcome`. `Renewed` has the new production credentials. `ComplianceRequired` has temporary ones: send your sample invoices again with them, then call `requestProductionCsid`. Keep the current credentials until you have the new ones. |
 | Android | Requests trust the certificates inside the library, not the ones of the user or your network security configuration. Use prepared requests with your own HTTP client if you need those. |
-| No clear result | After a timeout or a server error, send the same signed XML again. Do not sign or build the invoice again. The library never repeats a request by itself. |
-| Local checks | They cannot tell if ZATCA trusts your certificate or will accept the invoice. The signature and QR checks do not apply to standard invoices, because ZATCA adds its own stamp when it clears them. |
+| No clear result | A timeout or server error can leave submission status unknown. The client does not retry automatically. Retry the same operation with the exact signed XML, without rebuilding or signing again. |
+| Local checks | The ZATCA validation profile skips signature and QR stages for standard invoices. Local checks cannot establish certificate trust or predict acceptance. |
 
 In the project's [benchmarks](https://docs.fatoority.com/benchmarks/) of version 0.9, a warm validation took 1.2 to 1.3 ms
 and was 88 to 95 times faster than ZATCA's Java SDK. Signing was 3 to 4 times faster. The numbers are
@@ -292,7 +292,7 @@ for two invoices on one Linux computer.
 
 These tools run in your browser, and nothing you paste is uploaded:
 
-- [ZATCA XML validator](https://fatoority.com/tools/xml-validator/): the UBL schema and all 257 business rules
+- [ZATCA XML validator](https://fatoority.com/tools/xml-validator/): UBL schema and ZATCA business rule checks
 - [ZATCA QR code decoder](https://fatoority.com/tools/qr-decoder/): the seller, VAT number, totals, hash and signature
 - [Invoice hash calculator](https://fatoority.com/tools/invoice-hash/): compare the hash with the one in the XML
 - [All tools](https://fatoority.com/tools/): also sample invoices, an XML viewer, and CSR and certificate inspectors

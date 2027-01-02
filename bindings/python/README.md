@@ -9,7 +9,7 @@ checks and submits ZATCA invoices, and it needs neither Java nor ZATCA's own SDK
 
 - Standard and simplified invoices, credit notes, debit notes and prepayments, as UBL 2.1 XML
 - VAT and totals, calculated with exact decimals
-- Checks on your own machine: the UBL schema and all 257 business rules of ZATCA's SDK 238-R3.4.8
+- Offline UBL 2.1 validation and ZATCA SDK 238-R3.4.8 business rules (257 assertion sites, 245 distinct rule IDs)
 - Signatures, invoice hashes and QR codes, with the key in memory or in an HSM or KMS
 - CSRs, and the compliance and production credentials (CSIDs) of a device
 - Reporting and clearance, synchronous or `async`
@@ -82,7 +82,7 @@ signer = InvoiceSigner.from_pem(Path("certificate.pem").read_text(),
                                 Path("private-key.pem").read_text())
 signed = invoice.sign(signer)
 
-# The strict check raises IssuanceValidationError if anything is wrong.
+# The strict check raises IssuanceValidationError on failure. Warnings allow issuance.
 validated = signed.validate_for_issuance(position)
 for warning in validated.warnings:
     print(warning.code, warning.message)
@@ -153,14 +153,14 @@ final credentials with `request_production_csid`. [API requests](https://docs.fa
 | Errors | Each kind has a subclass of `FatooraError`, such as `InvalidInputError` or `NetworkError`, with `.code`, `.kind`, `.message` and `.details`. |
 | Timeout | A request can take 60 seconds. Use `ZatcaClient(config, timeout=30)` for another limit. |
 | Reports | `validate_zatca` returns a report and does not raise for a bad invoice. Without the previous invoice hash, the report is incomplete. |
-| No clear result | After a timeout or a server error, send the same signed XML again. Do not sign or build the invoice again. The library never repeats a request by itself. |
-| Local checks | They cannot tell if ZATCA trusts your certificate or will accept the invoice. The signature and QR checks do not apply to standard invoices, because ZATCA adds its own stamp when it clears them. |
+| No clear result | A timeout or server error can leave submission status unknown. The client does not retry automatically. Retry the same operation with the exact signed XML, without rebuilding or signing again. |
+| Local checks | The ZATCA validation profile skips signature and QR stages for standard invoices. Local checks cannot establish certificate trust or predict acceptance. |
 
 ## Free tools and error lookup
 
 These tools run in your browser, and nothing you paste is uploaded:
 
-- [ZATCA XML validator](https://fatoority.com/tools/xml-validator/): the UBL schema and all 257 business rules
+- [ZATCA XML validator](https://fatoority.com/tools/xml-validator/): UBL schema and ZATCA business rule checks
 - [ZATCA QR code decoder](https://fatoority.com/tools/qr-decoder/): the seller, VAT number, totals, hash and signature
 - [Invoice hash calculator](https://fatoority.com/tools/invoice-hash/): compare the hash with the one in the XML
 - [All tools](https://fatoority.com/tools/): also sample invoices, an XML viewer, and CSR and certificate inspectors

@@ -5,7 +5,7 @@ description: Understand fatoority validation coverage, differences from the ZATC
 
 # SDK compatibility and limits
 
-fatoority uses recorded evidence from ZATCA SDK `238-R3.4.8` to check invoice hashes, canonical XML, signatures, QR data, CSR structure and validation outcomes. Running the library requires neither Java nor an SDK installation.
+fatoority uses recorded evidence from ZATCA SDK `238-R3.4.8` to check invoice hashes, canonical XML, signatures, QR data, CSR structure and validation outcomes. The Rust core runs these checks without Java or an SDK installation.
 
 ## What is covered
 
@@ -16,6 +16,8 @@ fatoority uses recorded evidence from ZATCA SDK `238-R3.4.8` to check invoice ha
 | QR | Encoded fields and their relationship to invoice and certificate data |
 | CSR | English/Arabic subjects, environments, encoding and signatures |
 | Local validation | Bundled UBL schema, 105 CEN assertion sites, 152 Saudi assertion sites and applicable integrity checks |
+
+The [pinned catalogue](https://github.com/mqqz/fatoority/blob/main/fatoora-core/tests/fixtures/business-rules/catalog.json) records 257 distinct `site` values and 245 distinct `rule_id` values. Eight rule IDs occur at multiple sites. Compare coverage by site to avoid overlooking checks that share an ID.
 
 The [validation reference](/rust/reference/invoice-validation/) explains report stages and outcomes. The schema-only operation checks XSD; the local ZATCA operation runs the wider pipeline. Signature and QR checks are inapplicable to standard documents under this profile.
 

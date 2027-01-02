@@ -5,11 +5,9 @@ description: "How ZATCA's e-invoicing SDK and fatoority differ: languages, Java,
 
 # fatoority or ZATCA's official SDK?
 
-Use fatoority to build ZATCA Phase 2 e-invoicing into an application. It creates the invoice from
-your data, signs it, checks it and sends it, in eight languages, and needs no Java. Use ZATCA's own
-SDK when you already have the invoice XML and want the result of ZATCA's own tool, or when you need
-.NET Framework or a system that fatoority does not support. You can also use both: fatoority in the
-application, and ZATCA's SDK for a second check in your tests.
+Use fatoority to build, sign and validate ZATCA Phase 2 e-invoices in your application.
+Use ZATCA's official SDK to check existing XML with the official validator, or when targeting
+.NET Framework. You can also validate the XML produced by fatoority with the official SDK in CI.
 
 fatoority is an independent project. It is not affiliated with ZATCA or endorsed by it.
 
@@ -23,9 +21,9 @@ This compares fatoority 0.9.0 with ZATCA's SDK `238-R3.4.8`, which has a Java an
 | Languages | Python, JavaScript and TypeScript, C#, Java, Kotlin, Dart and Flutter, Rust, C and C++. There is also a command line. | A command line in Java, and a .NET library with a command line. The guide for Java applications starts the command line as a separate program. |
 | Is Java needed? | No, unless your application uses Java or Kotlin. Then Java 8 or later is enough. | The Java edition needs Java 11 or later, but older than 15. The .NET edition includes a Java runtime for .NET (IKVM). |
 | .NET versions | .NET 8 or later | .NET 8 and .NET Framework 4.8 |
-| Systems | Ready-made packages for Linux on x86-64, Windows on x86-64 and macOS on Apple silicon, for Android and iOS, and for Node.js and browsers. The Dart package also has macOS on Intel. Alpine Linux is not supported. | The Java edition needs a suitable Java, and `jq` on Linux. The .NET edition also has files for ARM, for Macs with Intel and for Alpine Linux. |
+| Systems | Available targets vary by package. They include Linux on x86-64, Windows on x86-64 and macOS on Apple silicon, for Android and iOS, and for Node.js and browsers. The Dart package also has macOS on Intel. Alpine Linux is not supported. | The Java edition needs a suitable Java, and `jq` on Linux. The .NET edition also has files for ARM, for Macs with Intel and for Alpine Linux. |
 | Create an invoice from your data, with VAT and totals | Yes, but not from the command line | No, it works on XML that you already have |
-| Check the schema and the business rules | Yes, the same 257 rules | Yes, it is where the rules come from |
+| Check the schema and the business rules | UBL schema and 257 assertion sites covering 245 distinct rule IDs, with [documented differences](/development/sdk-parity/) | Reference implementation for these checks |
 | Sign, compute the hash, make the QR code | Yes | Yes |
 | Create a CSR and private key | Yes | Yes |
 | Sign with a key in an HSM or cloud KMS | [Yes](/guides/external-signing/) | Its guides only describe a private key that you pass as a file or as text |
@@ -36,9 +34,10 @@ This compares fatoority 0.9.0 with ZATCA's SDK `238-R3.4.8`, which has a Java an
 | License | MIT or Apache 2.0. ZATCA's rules and the UBL schemas inside it [keep their own terms](/python/reference/xml-and-schemas/#licenses). | It comes with the text of the GNU LGPL 3.0 |
 | Support | [GitHub issues](https://github.com/mqqz/fatoority/issues), from the maintainer of the project | ZATCA, which also has a [developer community](https://zatca1.discourse.group/) |
 
-The times are for repeated calls in a program that is already running. A program that starts, checks
-one invoice and stops takes 97 ms with fatoority in .NET and 1,313 ms with ZATCA's SDK. Version 0.8.0
-of fatoority is slower than the table: it needs about 6 ms for each invoice. See
+These are warm-call medians for a simplified and a standard invoice on one Linux x64 host.
+Including .NET process startup, validating the simplified invoice took 97 ms with fatoority
+and 1,313 ms with ZATCA's SDK. Earlier validation runs took about 6 ms per warm call with
+the pre-0.9 validator. See
 [the benchmarks](benchmarks.md) for hashing, signing and the exact setup.
 
 ## What only ZATCA can do

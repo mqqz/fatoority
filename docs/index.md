@@ -9,8 +9,8 @@ hide: [navigation, toc]
 
 # Saudi e-invoices, from your own code
 
-Create an invoice, sign it, check it against ZATCA's rules, and send it. fatoority is
-free and open source, and works offline.
+Build, sign and validate Saudi e-invoices offline with fatoority, a free and open-source SDK.
+Connect to ZATCA for onboarding, reporting and clearance.
 
 [Choose your language](#choose-your-language){ .md-button .md-button--primary }
 [View on GitHub](https://github.com/mqqz/fatoority){ .md-button }
@@ -70,16 +70,16 @@ You only see code and pages for the language you choose.
 You give the seller and the items. The library calculates VAT and totals, and writes the XML.
 
 **Signs them**  
-With a key file, or with a key that stays in your HSM or cloud KMS.
+Use a local key file or delegate signing to an HSM or cloud KMS.
 
 **Checks them on your computer**  
-Against the schema and all 257 business rules of ZATCA's SDK.
+Validate UBL XML against the schema and 257 assertion sites covering 245 distinct business rule IDs in ZATCA's SDK.
 
 **Makes the QR code**  
 Ready to print on a receipt or show on a screen.
 
 **Talks to ZATCA**  
-Get your credentials, then report and clear invoices.
+Obtain device credentials, report simplified invoices and request clearance for standard invoices.
 
 **Compared with ZATCA's SDK**  
 See [which one you need](zatca-sdk-comparison.md) and [how fast each one is](benchmarks.md).

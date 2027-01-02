@@ -2,39 +2,42 @@
 
 ## [0.9.0] - 2026-12-30
 
-Invoices now state their issue time in Riyadh time. In UTC, a sale between 00:00 and 03:00 has the date of the day before.
-A renewal of production credentials says whether you got compliance or production credentials.
-The API client has time and size limits, and its errors say whether ZATCA can have the invoice.
-A new strict check fails if a signed invoice is not ready to send.
-This release has breaking changes: [what to change in your language](https://docs.fatoority.com/guides/migrate-0.9/).
+**Breaking changes.** Review the [0.9 migration guide for your language](https://docs.fatoority.com/guides/migrate-0.9/).
+Check credentials renewed with 0.8, logs containing credential errors and private key permissions first.
 
-Names are in the spelling of Rust and Python. What is above the language sections applies to every language, and what
-concerns XML also to the command line.
+- **API clients** now distinguish compliance and production credentials after renewal, limit request duration
+  and response size, and expose whether a failed submission may have reached ZATCA.
+- **Invoice timestamps** default to Riyadh time. This preserves the local sale date between midnight and
+  03:00, when UTC still falls on the previous day.
+- **Issuance validation** checks a signed invoice against the expected chain position and signing certificate.
+
+Shared changes use Rust and Python names. XML changes also apply to the CLI.
 
 ### Security and action needed
 
-- **Renewed with 0.8?** In simulation and production ZATCA normally answers a renewal with compliance credentials (HTTP 428).
-  0.8 returned them as production credentials, but they cannot report or clear invoices. Create a `ComplianceCsid` from the
-  same request ID, token and secret, check your sample invoices, and request the production credentials.
-- **Logged errors about credentials?** Their messages could have the token and the secret of an unexpected response. Treat
-  those credentials as leaked. Errors no longer have them.
-- **Created a key with `fatoora csr --private-key`?** Other users of the computer could often read the file. Run
-  `chmod 600 key.pem`. New files can only be read by their owner. On Windows they have the permissions of their folder.
+- **Credential renewal in 0.8.** Simulation and production normally return compliance credentials (HTTP 428).
+  Version 0.8 treated them as production credentials. Reconstruct a `ComplianceCsid` with the same request ID,
+  token and secret, validate your sample invoices and request production credentials before reporting or clearing.
+- **Credential exposure in logs.** Unexpected credential responses could expose tokens and secrets in error
+  messages. Treat affected credentials as compromised. Version 0.9 redacts these values.
+- **CLI private key permissions.** For existing keys created with `fatoora csr --private-key` on Unix, run
+  `chmod 600 key.pem`. New files restrict access to the owner. On Windows, files inherit directory permissions.
 - The error details no longer have the cleared invoice.
 - `quick-xml` 0.42 fixes RUSTSEC-2026-0194 and RUSTSEC-2026-0195, `roxmltree` is updated to 0.21.3, and `chrono`
   (RUSTSEC-2026-0543) is gone. The other built-in dependencies are updated past their known advisories.
-- XML has [more limits](https://docs.fatoority.com/rust/reference/invoice-validation/#limits), far above any real invoice. The
-  schema check stops after 1,000 errors or 8 MiB of messages, and the memory that it keeps between documents has a limit.
+- [XML resource limits](https://docs.fatoority.com/rust/reference/invoice-validation/#limits) bound parsing and validation work.
+  Schema validation stops after 1,000 errors or 8 MiB of diagnostics and limits memory retained between documents.
 
 ### Breaking changes
 
 #### API client
 
-- `renew_csid` returns an outcome with compliance or production credentials, and `prepare_renew_csid` a `RenewalRequest`. A
-  response with a status and `dispositionMessage` that do not agree, or with a missing value, is an error, `api_renewal_response`.
+- `renew_csid` returns a typed outcome containing either compliance or production credentials.
+  `prepare_renew_csid` returns a `RenewalRequest`. Missing fields or a conflict between HTTP status
+  and `dispositionMessage` produce `api_renewal_response`.
 - `ClearanceMode` is removed. The call decides the `Clearance-Status` header.
-- `FATOORA_ZATCA_BASE_URL` no longer changes the address. While it is set, a client without an endpoint is an error.
-- A request ends after 60 seconds, a connection attempt after 10 (not in JavaScript), and a response can have at most 16 MiB.
+- `FATOORA_ZATCA_BASE_URL` no longer changes the address. If it is set, client construction requires an explicit endpoint.
+- Defaults are a 60-second request timeout, a 10-second connection timeout (except in JavaScript) and a 16 MiB response limit.
 - `accept_language` takes `en` or `ar`, also as `AR` or `ar-SA`. Another language, which silently meant English, is an error.
 - A refused request for credentials is an API error with the HTTP status, and HTTP 401 an unauthorized error. Both were parse errors.
 - An error of a request with an OTP is never transient, because ZATCA takes an OTP once. Without a complete response, its type
@@ -56,20 +59,19 @@ concerns XML also to the command line.
 - The ZATCA check reads dates in Riyadh time, and states `evaluated_at` with `+03:00`. `BR-KSA-04` and `BR-KSA-98` were three
   hours off with a UTC clock.
 - A time without an offset in a QR code is Riyadh time. A code that is three hours later than the invoice is `QR_TIMESTAMP`.
-- The signing time is the time when you sign. It was the issue time, so signing twice no longer gives the same XML.
+- Signing now defaults to the current timestamp. Version 0.8 used the invoice issue time. Re-signing can change the signed XML without changing the invoice hash.
 
 #### Building and reading invoices
 
 - `CsrProperties` checks the formats of ZATCA's guideline: VAT number, serial number, invoice type, and the TIN of a VAT group member.
-- Set the seller or buyer before you add an identifier to it. Another party replaces it with its identifiers, which used to
-  stay on the invoice.
+- Set the seller or buyer before adding identifiers. Replacing a party now replaces its identifiers too. Previously, the invoice retained them.
 - The reason of a credit or debit note is the first note of every payment means, and setting it late no longer deletes notes. Some
   notes that pass ZATCA's check gain one. Without payment means, the error kind is `missing` instead of `empty`.
 - Building refuses a VAT amount above zero on a line without VAT, a VAT amount of an advance payment that does not fit its rate,
   and an invoice on which every line deducts an advance payment (`BR-CO-18`).
-- It also refuses a blank purchase order, contract, identifier or seller name, and characters that XML cannot have. Spaces around
-  identifiers, unit codes and payment codes are removed. So every invoice that you build can be read again, and is equal.
-- An invoice has no VAT category of its own. The one that you read is the category of the first line.
+- It also refuses a blank purchase order, contract, identifier or seller name, and characters that XML cannot have. The builder trims
+  identifiers, unit codes and payment codes to preserve XML round-tripping.
+- The deprecated invoice VAT getter returns the first line’s category. Use the VAT breakdown for mixed invoices.
 - Validation errors name the field to correct, with [new names](https://docs.fatoority.com/guides/migrate-0.9/#error-fields).
   A price base quantity of zero or less is a validation error.
 - [Other changed errors](https://docs.fatoority.com/guides/migrate-0.9/#changed-errors): a signed invoice that was changed is `invoice_integrity`, a CSR that
@@ -113,7 +115,7 @@ concerns XML also to the command line.
 - Signed invoices with a blank note, buyer name or part of an address can be read again.
 - The ZATCA check accepts more than 315 standard-rated lines, and reports a problem with a VAT category once.
   It also gives findings for issue dates in years up to 999999.
-- Checking is much faster: about 0.13 ms instead of 4.8 ms for a repeated schema check of a sample. Large invoices gain too.
+- Reusing prepared UBL content models reduced repeated schema validation of a sample invoice from about 4.8 ms to 0.13 ms.
 - The schema check accepts Base64 that is wrapped in lines, and times with very long fractions. The message for a wrong amount has the value and its place.
 - Signing works with certificates that state a default value, such as `critical FALSE`.
 - The invoice hash is right for XML with rare line ends: an old Mac line end next to a reference, or a CR in a processing
@@ -208,15 +210,12 @@ These still work and give the same values, and a later release will remove them.
 
 ## [0.8.0] - 2026-12-24
 
-Keys can now stay in an HSM, cloud KMS or other external signer: invoices, invoice
-XML and CSRs are signed in two steps, in Rust, the CLI and every binding. This
-release also adds the first Dart and Flutter package, certificate inspection, a
-duplicate outcome for invoices ZATCA already accepted, and a flag for errors that
-are safe to resend. It has breaking changes; upgrade language packages and native
-libraries together.
+**Breaking changes.** Upgrade language packages and native libraries together.
+See the [0.7 to 0.8 migration guide](https://docs.fatoority.com/guides/migrate-0.8/) for examples in each language.
 
-Migration guide with before-and-after code for each language:
-[0.7 to 0.8](https://docs.fatoority.com/guides/migrate-0.8/).
+- Rust, the CLI and all bindings support two-step signing of invoices, XML and CSRs with an HSM, cloud KMS or other external signer.
+- This release introduces the Dart and Flutter package and adds certificate inspection.
+- The API distinguishes duplicates of accepted invoices and flags errors eligible for retry.
 
 ### Rust (`fatoora-core`)
 

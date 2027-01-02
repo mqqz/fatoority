@@ -18,10 +18,13 @@
   <a href="https://github.com/mqqz/fatoority/blob/main/CHANGELOG.md">Changelog</a>
 </p>
 
-fatoority is an open-source library and command line tool for Saudi e-invoicing (Fatoora). It builds
-standard and simplified invoices from your data, signs them, checks them against ZATCA's rules on your
-own machine, and reports or clears them through ZATCA's API. The same Rust core runs in every
-language below, and you need neither Java nor ZATCA's own SDK.
+fatoority is an open-source SDK and CLI for Saudi e-invoicing (Fatoora). Build standard and
+simplified UBL invoices, sign them and validate them locally. Use the API client to report
+simplified invoices or request clearance for standard invoices. The CLI prepares submission
+payloads without sending them.
+
+The language bindings share a Rust core. Validation runs offline without installing ZATCA's SDK
+or a separate Java runtime.
 
 <p dir="rtl" lang="ar">مكتبة برمجية مفتوحة المصدر للمرحلة الثانية (الربط والتكامل) من الفوترة الإلكترونية في السعودية: تنشئ الفواتير وتوقّعها وتتحقق منها وترسلها إلى هيئة الزكاة والضريبة والجمارك.</p>
 
@@ -75,26 +78,22 @@ dependencies {
 
 </details>
 
-On Android, use `com.fatoority:fatoority-android:0.9.0` instead. In both, the package to import is
-`com.fatoora`.
+For Android, use `com.fatoority:fatoority-android:0.9.0`. Both JVM and Android packages use
+the `com.fatoora` namespace.
 
-For C and C++, download the `fatoora-ffi-*` archive for your platform. The
-[fatoora-ffi README](https://github.com/mqqz/fatoority/blob/main/fatoora-ffi/README.md)
-shows how to compile and link. The
-[releases](https://github.com/mqqz/fatoority/releases) also have the command line tool as a ready program
-(`fatoora-cli-*`).
+For C and C++, download the `fatoora-ffi-*` archive for your platform and follow the
+[compilation and linking instructions](https://github.com/mqqz/fatoority/blob/main/fatoora-ffi/README.md).
+Prebuilt CLI binaries (`fatoora-cli-*`) are available on [GitHub Releases](https://github.com/mqqz/fatoority/releases).
 
 ## Your first invoice
 
-This program builds a simplified invoice, signs it and runs the strict check: the schema,
-ZATCA's rules, the signature, the QR code, the certificate and the invoice's place in the chain.
-Nothing is sent. You need fatoority 0.9 or later.
+This Python example builds and signs a simplified invoice, then runs the local issuance check
+against the expected chain position. It writes `signed.xml` without contacting ZATCA.
+The installation table links to equivalent examples for each language.
 
-To try it without a ZATCA account, save
+Use fatoority 0.9 or later. Save
 [`certificate.pem` and `private-key.pem`](https://github.com/mqqz/fatoority/tree/main/docs/assets/examples)
-next to your program. They are public, so use them only for testing.
-
-This is Python. The guides in the table above have the same program for each language.
+beside the program. These public test credentials require no ZATCA account. Never use them in production.
 
 ```python
 from datetime import datetime, timezone
@@ -134,7 +133,7 @@ signer = InvoiceSigner.from_pem(Path("certificate.pem").read_text(),
                                 Path("private-key.pem").read_text())
 signed = invoice.sign(signer)
 
-# The strict check raises IssuanceValidationError if anything is wrong.
+# IssuanceValidationError blocks issuance. Warnings remain available on success.
 validated = signed.validate_for_issuance(position)
 for warning in validated.warnings:
     print(warning.code, warning.message)
@@ -142,41 +141,40 @@ Path("signed.xml").write_bytes(validated.invoice.xml.encode())
 print(signed.invoice_hash, signed.qr_code)
 ```
 
-Next, [create a CSR](https://docs.fatoority.com/python/guides/csr/) for your device and
-[send the invoice to ZATCA](https://docs.fatoority.com/python/guides/api/). The
-[sandbox walkthrough](https://docs.fatoority.com/guides/sandbox-walkthrough/) is one complete program, from an
-invoice to a report in ZATCA's sandbox.
+Use the [sandbox walkthrough](https://docs.fatoority.com/guides/sandbox-walkthrough/) to test reporting.
+For your own device, [create a CSR](https://docs.fatoority.com/python/guides/csr/) and obtain credentials
+before you [send an invoice to ZATCA](https://docs.fatoority.com/python/guides/api/).
 
 ## What it does
-
-The links open a page where you choose your language.
 
 | Task | What you get |
 | --- | --- |
 | [Create invoices](https://docs.fatoority.com/guides/invoice-creation/) | Standard and simplified invoices, credit notes, debit notes and prepayments, as UBL XML |
 | [Calculate VAT](https://docs.fatoority.com/guides/invoice-recipes/) | Exact decimal totals, with mixed rates, exemptions, discounts and charges |
-| [Read XML](https://docs.fatoority.com/reference/xml/) | The invoice as data. A signed invoice is only accepted if its signature, hash and QR code agree. |
-| [Check invoices](https://docs.fatoority.com/guides/validation/) | The UBL schema and all 257 business rules of ZATCA's SDK 238-R3.4.8, plus the signature, QR code and hash chain |
+| [Read XML](https://docs.fatoority.com/reference/xml/) | Parse UBL XML. Signed import also verifies signature, digest and QR consistency. |
+| [Check invoices](https://docs.fatoority.com/guides/validation/) | UBL 2.1 schema, 257 assertion sites covering 245 distinct business rule IDs in ZATCA SDK 238-R3.4.8, and applicable signature, QR and previous-hash checks |
 | [Sign](https://docs.fatoority.com/guides/invoice-signing/) | The signature, invoice hash and [QR code](https://docs.fatoority.com/guides/qr/), with a PEM or DER key |
-| [Use an HSM or KMS](https://docs.fatoority.com/guides/external-signing/) | CSRs and signatures from a key that never leaves it |
+| [Use an HSM or KMS](https://docs.fatoority.com/guides/external-signing/) | Sign CSRs and invoices without exporting the private key |
 | [Onboard a device](https://docs.fatoority.com/guides/csr/) | The private key, the CSR and the credentials (CSIDs) |
 | [Use ZATCA's API](https://docs.fatoority.com/guides/api/) | Compliance checks, reporting, clearance and renewal |
 
-A check on your own machine cannot tell if ZATCA trusts your certificate or will accept the invoice.
+Local validation cannot establish certificate trust, revocation status or ZATCA's acceptance.
 [What local validation proves](https://docs.fatoority.com/python/concepts/validation/) has the details.
 
 ## Speed, size and tests
+
+These results compare fatoority 0.9.0 with ZATCA SDK 238-R3.4.8 on Linux x64.
+Validation timings are warm-call medians for one simplified and one standard invoice.
+The startup measurement uses the simplified invoice.
 
 | | fatoority | ZATCA's .NET SDK | ZATCA's Java SDK |
 | --- | --- | --- | --- |
 | Validate an invoice | 1.2 to 1.3 ms | 269 ms | 106 to 123 ms |
 | Start a .NET process and sign an invoice | 51 ms | 249 ms | |
-| Added to a .NET app for Linux | 17 MB | 105 MB | |
+| Uncompressed size added to a .NET 8 app for Linux x64 | 17 MB | 105 MB | |
 
-So validation is over 200 times faster than with the .NET SDK, and 88 to 95 times faster than with the
-Java SDK. The times are for version 0.9.0, with two invoices on one Linux computer; version 0.8 takes
-about 6 ms for each validation. See
-[how all of this was measured](https://docs.fatoority.com/benchmarks/), and
+On these fixtures, warm validation was over 200× faster than the .NET SDK and 88–95× faster
+than the Java SDK. See the [benchmark methodology and results](https://docs.fatoority.com/benchmarks/) and
 [fatoority or ZATCA's own SDK?](https://docs.fatoority.com/zatca-sdk-comparison/) for the other differences.
 
 The tests include property tests of the calculations, fuzzing of the XML, QR code and signing inputs,
@@ -186,7 +184,7 @@ and [recorded comparisons with ZATCA's own SDK](https://docs.fatoority.com/devel
 
 These tools run in your browser, and nothing you paste is uploaded:
 
-- [ZATCA XML validator](https://fatoority.com/tools/xml-validator/): the UBL schema and all 257 business rules
+- [ZATCA XML validator](https://fatoority.com/tools/xml-validator/): UBL schema and ZATCA business rule checks
 - [ZATCA QR code decoder](https://fatoority.com/tools/qr-decoder/): the seller, VAT number, totals, hash and signature
 - [Invoice hash calculator](https://fatoority.com/tools/invoice-hash/): compare the hash with the one in the XML
 - [All tools](https://fatoority.com/tools/): also sample invoices, an XML viewer, and CSR and certificate inspectors
@@ -201,8 +199,7 @@ Bug reports, fixes and documentation are welcome. Read
 
 ## Author
 
-[@mqqz](https://github.com/mqqz) started fatoority and maintains it next to other work. Need help with
-a ZATCA integration? Get in touch.
+[@mqqz](https://github.com/mqqz) created and maintains fatoority. Contact the maintainer for help with ZATCA integrations.
 
 ## ZATCA's own pages
 

@@ -8,7 +8,7 @@ own SDK.
 [ZATCA errors explained](https://fatoority.com/errors/) · [Source](https://github.com/mqqz/fatoority) ·
 [Changelog](https://github.com/mqqz/fatoority/blob/main/CHANGELOG.md)
 
-- Checks an invoice against the UBL schema and all 257 business rules of ZATCA's SDK 238-R3.4.8, with JSON reports and exit codes
+- Validates UBL XML against ZATCA SDK 238-R3.4.8 business rules (257 assertion sites, 245 distinct rule IDs) with JSON reports and exit codes
 - Signs invoices with a PEM or DER key, or with a key in an HSM or cloud KMS
 - Computes invoice hashes, and creates and reads QR codes
 - Creates the CSR and private key of a device
@@ -126,7 +126,7 @@ no report. So check for a report before a script calls an invoice rejected.
 | --- | --- |
 | Speed | In the project's [benchmarks](https://docs.fatoority.com/benchmarks/), hashing an invoice took about 1.4 ms, compared with about 550 ms for the command line of ZATCA's SDK. |
 | Existing files | Commands that write a file replace it if it exists. |
-| Local checks | They cannot tell if ZATCA trusts your certificate or will accept the invoice. The signature and QR checks do not apply to standard invoices, because ZATCA adds its own stamp when it clears them. |
+| Local checks | The ZATCA validation profile skips signature and QR stages for standard invoices. Local checks cannot establish certificate trust or predict acceptance. |
 
 The [documentation](https://docs.fatoority.com/cli/) has guides for
 [validation](https://docs.fatoority.com/cli/guides/validation/),
@@ -139,7 +139,7 @@ use [fatoora-core](https://crates.io/crates/fatoora-core) in Rust or
 
 These tools run in your browser, and nothing you paste is uploaded:
 
-- [ZATCA XML validator](https://fatoority.com/tools/xml-validator/): the UBL schema and all 257 business rules
+- [ZATCA XML validator](https://fatoority.com/tools/xml-validator/): UBL schema and ZATCA business rule checks
 - [ZATCA QR code decoder](https://fatoority.com/tools/qr-decoder/): the seller, VAT number, totals, hash and signature
 - [Invoice hash calculator](https://fatoority.com/tools/invoice-hash/): compare the hash with the one in the XML
 - [All tools](https://fatoority.com/tools/): also sample invoices, an XML viewer, and CSR and certificate inspectors
