@@ -22,13 +22,15 @@ struct PartyData {
     vat_id: Option<inv_core::VatId>,
     identifiers: Vec<inv_core::OtherId>,
 }
-/// Which parties an [`ffi::InvoiceBuilder`] has, so that an identifier is only
-/// added to a party that is set.
-#[derive(Default)]
-pub(crate) struct PartiesSet {
+/// Missing-party errors historically precede consumption errors. Only a
+/// consumed builder needs a record of which parties it had.
+#[derive(Clone, Copy)]
+pub(crate) struct Consumed {
     seller: bool,
     buyer: bool,
 }
+pub(crate) type BuilderState = Result<inv_core::InvoiceBuilder, Consumed>;
+
 fn party<R: inv_core::PartyRole>(p: &inv_core::Party<R>) -> ffi::Party {
     ffi::Party(PartyData {
         name: p.name().into(),
@@ -979,10 +981,7 @@ pub mod ffi {
     }
     #[diplomat::opaque_mut]
     #[diplomat::attr(dotnet, manually_disposable)]
-    pub struct InvoiceBuilder(
-        pub(crate) Option<inv_core::InvoiceBuilder>,
-        pub(crate) super::PartiesSet,
-    );
+    pub struct InvoiceBuilder(pub(crate) super::BuilderState);
     impl InvoiceBuilder {
         /// Add another identifier to the seller that is set.
         ///
@@ -995,14 +994,14 @@ pub mod ffi {
         ) -> Result<(), Box<BindingError>> {
             boundary(|| {
                 let value = Self::identifier(value, scheme)?;
-                if !self.1.seller {
-                    return Err(local_error(
-                        1,
-                        "set the seller before adding an identifier to it",
-                    ));
+                let missing = || local_error(1, "set the seller before adding an identifier to it");
+                match &mut self.0 {
+                    Ok(builder) => builder
+                        .try_add_seller_identifier(value)
+                        .map_err(|_| missing()),
+                    Err(state) if !state.seller => Err(missing()),
+                    Err(_) => Err(local_error(1, "builder has been consumed")),
                 }
-                #[allow(deprecated)] // The flat setters of the bridge have no party value.
-                self.update(|b| b.seller_identifier(value))
             })
         }
         /// Add another identifier to the buyer that is set.
@@ -1016,14 +1015,14 @@ pub mod ffi {
         ) -> Result<(), Box<BindingError>> {
             boundary(|| {
                 let value = Self::identifier(value, scheme)?;
-                if !self.1.buyer {
-                    return Err(local_error(
-                        1,
-                        "set the buyer before adding an identifier to it",
-                    ));
+                let missing = || local_error(1, "set the buyer before adding an identifier to it");
+                match &mut self.0 {
+                    Ok(builder) => builder
+                        .try_add_buyer_identifier(value)
+                        .map_err(|_| missing()),
+                    Err(state) if !state.buyer => Err(missing()),
+                    Err(_) => Err(local_error(1, "builder has been consumed")),
                 }
-                #[allow(deprecated)] // The flat setters of the bridge have no party value.
-                self.update(|b| b.buyer_identifier(value))
             })
         }
 
@@ -1092,9 +1091,7 @@ pub mod ffi {
                     .transpose()
                     .map_err(core_error)?;
                 let buyer = inv_core::Buyer::new(name, None, vat_id, other);
-                self.update(|b| b.buyer(buyer))?;
-                self.1.buyer = true;
-                Ok(())
+                self.update(|b| b.buyer(buyer))
             })
         }
 
@@ -1118,14 +1115,10 @@ pub mod ffi {
                         ));
                     }
                 };
-                Ok(Box::new(Self(
-                    Some(
-                        inv_core::InvoiceBuilder::new(invoice_type)
-                            .billing_reference(reference.0.clone())
-                            .payment_instruction(reason),
-                    ),
-                    Default::default(),
-                )))
+                let builder = inv_core::InvoiceBuilder::new(invoice_type)
+                    .billing_reference(reference.0.clone())
+                    .payment_instruction(reason);
+                Ok(Box::new(Self(Ok(builder))))
             })
         }
 
@@ -1276,7 +1269,7 @@ pub mod ffi {
                 if let Some(reason) = instruction {
                     builder = builder.payment_instruction(reason);
                 }
-                Ok(Box::new(InvoiceBuilder(Some(builder), Default::default())))
+                Ok(Box::new(InvoiceBuilder(Ok(builder))))
             })
         }
         pub fn add_billing_reference(
@@ -1400,9 +1393,7 @@ pub mod ffi {
                     vat_id,
                     other,
                 );
-                self.update(|b| b.seller(seller))?;
-                self.1.seller = true;
-                Ok(())
+                self.update(|b| b.seller(seller))
             })
         }
         pub fn set_buyer(
@@ -1426,9 +1417,7 @@ pub mod ffi {
                     vat_id,
                     other,
                 );
-                self.update(|b| b.buyer(buyer))?;
-                self.1.buyer = true;
-                Ok(())
+                self.update(|b| b.buyer(buyer))
             })
         }
         pub fn add_line_item(
@@ -1455,10 +1444,7 @@ pub mod ffi {
         }
         pub fn build(&mut self) -> Result<Box<FinalizedInvoice>, Box<BindingError>> {
             boundary(|| {
-                let b = self
-                    .0
-                    .take()
-                    .ok_or_else(|| local_error(1, "builder has been consumed"))?;
+                let b = self.take()?;
                 Ok(Box::new(FinalizedInvoice(Some(
                     b.build().map_err(core_error)?,
                 ))))
@@ -2352,15 +2338,23 @@ impl ffi::InvoiceBuilder {
         )
         .with_exemption(exemption.0.clone()))
     }
+    fn take(&mut self) -> Result<inv_core::InvoiceBuilder, Box<BindingError>> {
+        let consumed = match &self.0 {
+            Ok(builder) => {
+                let (seller, buyer) = builder.party_presence();
+                Consumed { seller, buyer }
+            }
+            Err(state) => *state,
+        };
+        std::mem::replace(&mut self.0, Err(consumed))
+            .map_err(|_| local_error(1, "builder has been consumed"))
+    }
+
     fn update(
         &mut self,
         f: impl FnOnce(inv_core::InvoiceBuilder) -> inv_core::InvoiceBuilder,
     ) -> Result<(), Box<BindingError>> {
-        let b = self
-            .0
-            .take()
-            .ok_or_else(|| local_error(1, "builder has been consumed"))?;
-        self.0 = Some(f(b));
+        self.0 = Ok(f(self.take()?));
         Ok(())
     }
     fn identifier(
