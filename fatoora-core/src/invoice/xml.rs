@@ -13,15 +13,14 @@ use quick_xml::se::Serializer as QuickXmlSerializer;
 use serde::ser::{Serialize, SerializeStruct, Serializer};
 use thiserror::Error;
 
-/// Wrapper for serializing invoices to XML.
 #[derive(Debug, Clone, Copy)]
 struct InvoiceXml<'a, T: InvoiceView + ?Sized>(&'a T);
 
-/// A limit on the size of the XML of one invoice.
+/// Resource limits for invoice XML processing.
 ///
-/// The library writes, signs and validates no invoice above these limits. They are limits of
-/// the library, not of ZATCA. An invoice of about 2,000 lines reaches [`Nodes`](Self::Nodes)
-/// first; the other limits lie far above it for an invoice that the library builds.
+/// These limits apply to the library. ZATCA may impose different limits. The first limit
+/// reached depends on the document. For example, whitespace contributes to
+/// [`Nodes`](Self::Nodes) and embedded attachments count toward [`Bytes`](Self::Bytes).
 ///
 /// ```
 /// use fatoora_core::invoice::xml::XmlLimit;
@@ -52,7 +51,7 @@ pub enum XmlLimit {
 }
 
 impl XmlLimit {
-    /// The largest value that the library takes.
+    /// Maximum permitted value, inclusive.
     pub const fn max(self) -> usize {
         match self {
             Self::Bytes => constants::MAX_XML_DOCUMENT_BYTES,

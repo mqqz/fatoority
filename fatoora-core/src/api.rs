@@ -232,29 +232,23 @@ impl ZatcaError {
         )
     }
 
-    /// Whether the same request may succeed later without a change: a failed or broken
-    /// connection, a timeout, an unread response body, HTTP 429, or HTTP 5xx.
+    /// Whether the same request may succeed later without modification. Covers connection
+    /// failures, timeouts, interrupted reads, HTTP 429 and HTTP 5xx, subject to the OTP
+    /// restrictions below. The client never retries automatically.
     ///
-    /// It says nothing about what happened to this request. For an invoice submission,
-    /// ZATCA may already have accepted the invoice, unless
-    /// [`is_unsent`](Self::is_unsent) is `true`. That is also possible for some errors that are
-    /// not transient: see [`should_resend_to_confirm`](Self::should_resend_to_confirm).
-    /// Resend the exact same signed XML. ZATCA detects a repeated clearance or report of a
-    /// simplified invoice and answers with [`InvoiceOutcome::Duplicate`]. A copy that you sign
-    /// again keeps the hash, but it is not the document that ZATCA may already have.
-    /// The client never retries on its own.
+    /// Unless [unsent](Self::is_unsent), a submission may already have reached ZATCA.
+    /// Even a permanent error can leave the outcome uncertain. See
+    /// [`should_resend_to_confirm`](Self::should_resend_to_confirm). Resend the original
+    /// signed XML. Re-signing preserves the hash but can change the submitted document.
     ///
-    /// A request with an OTP is different, for first credentials or for a renewal. ZATCA
-    /// takes an OTP once, also for a request that failed, so do not count on the same request
-    /// working later. This is `false` for every such request that left, also after HTTP 429 or
-    /// 5xx: wait if there is a [`retry_after`](Self::retry_after), and get a new OTP before you
-    /// ask again. Without a complete answer the error is
-    /// [`CredentialsResponseLost`](Self::CredentialsResponseLost).
+    /// An OTP can be consumed even on failure. Once an OTP request leaves the client,
+    /// this method returns `false`, including for HTTP 429 and 5xx. Respect
+    /// [`retry_after`](Self::retry_after) and obtain a new OTP before retrying.
+    /// An incomplete response yields [`CredentialsResponseLost`](Self::CredentialsResponseLost).
     ///
-    /// After a renewal without a complete answer, the new credentials are lost with it, and
-    /// the current ones may be gone too. They are expected to keep working if the lost answer
-    /// was the HTTP 428 that asks for compliance checks. If it was the final answer, ZATCA has
-    /// revoked them. The device list of the Fatoora portal shows the state of the device.
+    /// After a lost renewal response, check the device status in the Fatoora portal.
+    /// An HTTP 428 requesting compliance checks should leave the current credentials valid.
+    /// A completed renewal revokes them, and the replacement credentials may be lost.
     pub fn is_transient(&self) -> bool {
         match self {
             Self::ConnectFailed(_) | Self::NetworkError(_) | Self::ResponseRead { .. } => true,
@@ -266,49 +260,44 @@ impl ZatcaError {
         }
     }
 
-    /// Whether ZATCA may have the invoice of this request, and sending the same signed XML
-    /// again is the way to find out: no answer arrived, it was HTTP 429 or 5xx, or it was
-    /// successful but broke off, is too large, cannot be read, or does not clearly say what
-    /// ZATCA decided.
+    /// Whether to resend the same signed XML to confirm an uncertain submission.
+    /// This includes network failures, HTTP 429 or 5xx, and successful HTTP responses
+    /// that are incomplete, too large, unreadable or ambiguous.
     ///
-    /// For a simplified invoice or a clearance, the second answer is
-    /// [`InvoiceOutcome::Duplicate`] if ZATCA had the invoice already. What a repeated
-    /// [`report_standard_invoice`](ZatcaClient::report_standard_invoice) gets is not confirmed:
-    /// an HTTP 409 can mean that the invoice was already reported, so read its message, or ask
-    /// ZATCA. ZATCA only recognises a duplicate for 24 hours: ask ZATCA about an older one.
+    /// For clearance and simplified reporting, expect [`InvoiceOutcome::Duplicate`] if
+    /// ZATCA already processed the invoice. For [standard reporting](ZatcaClient::report_standard_invoice),
+    /// duplicate handling is unconfirmed. HTTP 409 may indicate a previous report.
+    /// Inspect the message or contact ZATCA. Contact ZATCA for submissions older than
+    /// the 24-hour duplicate detection window.
     ///
-    /// For [`ResponseTooLarge`](Self::ResponseTooLarge), raise the limit first, or you get the
-    /// same error again. The client never sends anything again on its own.
+    /// Raise the response limit before retrying [`ResponseTooLarge`](Self::ResponseTooLarge).
+    /// The client never retries automatically.
     ///
-    /// `false` does **not** mean that the outcome is known, or that there is nothing to send:
-    /// - An [unsent](Self::is_unsent) request has nothing to confirm. Send it later if it
-    ///   [is transient](Self::is_transient).
-    /// - A standard invoice that was reported with HTTP 409 may be reported already, but
-    ///   sending it again does not settle that. Read the message, or ask ZATCA.
-    /// - After HTTP 401 or 403, fix the credentials first.
-    /// - After HTTP 303, 400 or 409 without its whole body
-    ///   ([`ResponseRead`](Self::ResponseRead), [`ResponseTooLarge`](Self::ResponseTooLarge)),
-    ///   the message is lost, and with it what ZATCA decided: HTTP 400 alone does not prove a
-    ///   rejection. Send the same request once more to get it:
-    ///   [`is_transient`](Self::is_transient) is `true` if the body broke off. An incomplete
-    ///   answer is never decoded to an outcome, so the HTTP 409 for a simplified invoice
-    ///   that was already reported is [`InvoiceOutcome::Duplicate`] only on that second,
-    ///   complete answer.
+    /// A `false` result can still require action.
     ///
-    /// Only ask about the error of a report or a clearance. A timeout is `true` for a compliance
-    /// check and for the exchange for production credentials too. It is `false` for every
-    /// request with an OTP.
+    /// - An [unsent](Self::is_unsent) request needs no confirmation. Retry later if
+    ///   [transient](Self::is_transient).
+    /// - Repeating a standard report after HTTP 409 cannot resolve the ambiguity.
+    /// - Correct credentials before retrying HTTP 401 or 403.
+    /// - An incomplete HTTP 303, 400 or 409 body ([`ResponseRead`](Self::ResponseRead)
+    ///   or [`ResponseTooLarge`](Self::ResponseTooLarge)) cannot establish an outcome.
+    ///   HTTP 400 alone does not prove rejection. Resend the same request to recover
+    ///   the message. Interrupted reads are transient. Only a complete HTTP 409 response
+    ///   can establish a duplicate simplified report.
+    ///
+    /// Use this method only for reporting and clearance. Timeouts during compliance
+    /// checks and production credential exchange can also return `true`. Requests
+    /// carrying an OTP always return `false`.
     ///
     /// # Examples
-    /// The example is the answer for one error, not a retry policy. A queue also needs a limit
-    /// on the attempts, a pause between them ([`retry_after`](Self::retry_after) if ZATCA gave
-    /// one), the time of the first attempt, because of the 24 hours above, and the earlier
-    /// attempts without an answer: one of them may have reached ZATCA, whatever a later
-    /// attempt says.
+    /// This example classifies a single error. A queue should also limit attempts,
+    /// delay retries according to [`retry_after`](Self::retry_after) when available,
+    /// and track the first submission time and all unconfirmed attempts. A later
+    /// response cannot rule out acceptance of an earlier attempt.
     /// ```rust
     /// use fatoora_core::api::ZatcaError;
     ///
-    /// /// Whether this error alone asks for the same signed XML once more.
+    /// /// Whether this submission error warrants resending the same signed XML.
     /// fn send_again(error: &ZatcaError) -> bool {
     ///     error.should_resend_to_confirm() || error.is_transient()
     /// }
@@ -320,7 +309,6 @@ impl ZatcaError {
             Self::ResponseDecode { response, .. } | Self::ResponseEncoding(response) => {
                 !response.had_otp
             }
-            // A refusal is one without its message too.
             Self::ResponseRead { http_status, .. } | Self::ResponseTooLarge { http_status, .. } => {
                 response::leaves_outcome_open(*http_status)
             }
@@ -557,14 +545,16 @@ impl std::fmt::Debug for ZatcaClient {
 
 /// API validation response.
 ///
-/// Serialized, it has only ZATCA's fields: not the HTTP status or the operation, so
-/// a deserialized one always has the outcome [`InvoiceOutcome::Unknown`]. To keep a
-/// response, store the [`HttpResponse`] that it came from and decode that with
+/// Serialization preserves ZATCA's fields but omits the HTTP status and operation.
+/// A deserialized response therefore has outcome [`InvoiceOutcome::Unknown`].
+/// For replay, store the original [`HttpResponse`] and the operation, then call
 /// [`ValidationResponse::decode_response`].
 ///
-/// `Debug` leaves out the cleared invoice.
+/// `Debug` omits the cleared invoice.
 ///
-/// A response that is dropped can be a rejection, so that is a warning:
+/// A successful HTTP response can contain a rejection. Ignoring the response triggers
+/// an `unused_must_use` warning.
+///
 /// ```compile_fail
 /// #![deny(unused_must_use)]
 /// use fatoora_core::api::{HttpResponse, InvoiceOperation, ValidationResponse, ZatcaError};
@@ -933,27 +923,24 @@ impl ZatcaClient {
     /// Report a standard invoice, credit note or debit note while ZATCA has disabled
     /// clearance.
     ///
-    /// Use it only after ZATCA answered the clearance of this invoice with
-    /// [`ZatcaError::ClearanceDisabled`], and pass the same signed invoice. If the clearance
-    /// ended with a timeout, a server error or a broken answer, do not use it: submit the
-    /// invoice for clearance again. Another redirect does not allow a report either: keep the
-    /// answer and ask ZATCA.
+    /// Only use this fallback after [`ZatcaError::ClearanceDisabled`] for the same signed
+    /// invoice. Retry clearance after a timeout, server error or incomplete response.
+    /// For other redirects, retain the response and contact ZATCA.
     ///
-    /// Every clearance of this invoice counts, not only the last. If an earlier one got no
-    /// answer, ZATCA may have cleared the invoice then, and a report would make it cleared and
-    /// reported. Ask ZATCA what happened to it before you report.
+    /// Resolve **all** earlier uncertain clearance attempts with ZATCA before reporting.
+    /// An earlier attempt may have succeeded even if clearance is now disabled.
+    /// Reporting would then submit an already cleared invoice.
     ///
-    /// If the report itself gets no answer, ZATCA may have the invoice. Report the same signed
-    /// invoice again. HTTP 409 is an error here and can mean that the invoice was reported the
-    /// first time: read its message, and do not make a new invoice.
+    /// If the report response is lost, repeat the report with the same signed XML.
+    /// HTTP 409 is an error here and may indicate a successful earlier report.
+    /// Inspect the message before taking further action. Do not issue a new invoice.
     ///
-    /// The invoice is then reported, not cleared: the response has no cleared invoice, and
-    /// ZATCA adds no stamp or QR code.
+    /// Reporting returns no cleared invoice. ZATCA adds neither a stamp nor a QR code.
     ///
-    /// Prepare an owned request without sending it; decode through the returned request.
-    ///
-    /// `accept_language` is the language of ZATCA's messages: `en`, which is the default, or
-    /// `ar`. A region, such as `ar-SA`, makes no difference.
+    /// This method prepares an owned request without sending it. Use the returned
+    /// request to decode the response. `accept_language` selects English (`en`, default)
+    /// or Arabic (`ar`) for ZATCA messages. Region subtags such as the `SA` in `ar-SA`
+    /// do not affect the selection.
     ///
     /// # Errors
     /// Returns [`ZatcaError`] for invalid credentials, invoice scope, or request data. A

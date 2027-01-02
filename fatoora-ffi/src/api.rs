@@ -47,7 +47,7 @@ fn run<T: Send>(
     })
 }
 
-// The input of a request. An error in it says that nothing was sent.
+// Input conversion precedes dispatch, so a decoding error guarantees the request was unsent.
 fn request_text(value: &DiplomatStr) -> Result<&str, Box<BindingError>> {
     text(value).map_err(unsent)
 }
@@ -362,7 +362,7 @@ pub mod ffi {
                 Ok(())
             })
         }
-        // For the languages that send the requests themselves.
+        // Bindings with their own HTTP transport supply the response here.
         #[diplomat::attr(not(any(nanobind, dart, js)), disable)]
         pub fn received(
             status: u16,
@@ -791,7 +791,7 @@ pub mod ffi {
                 .map_err(core_error)
             })
         }
-        // The limits, for the languages that send the requests themselves.
+        // Expose client limits to bindings with their own HTTP transport.
         #[diplomat::attr(not(any(nanobind, dart, js)), disable)]
         pub fn timeout_ms(&self) -> u32 {
             saturating_u32(self.0.timeout().as_millis())
