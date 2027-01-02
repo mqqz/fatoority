@@ -10,7 +10,7 @@ language that can call C functions can use it.
 
 - Standard and simplified invoices, credit notes, debit notes and prepayments, as UBL 2.1 XML
 - VAT and totals, calculated with exact decimals
-- Checks on your own machine: the UBL schema and all 257 business rules of ZATCA's SDK 238-R3.4.8
+- Offline UBL 2.1 validation and ZATCA SDK 238-R3.4.8 business rules (257 assertion sites, 245 distinct rule IDs)
 - Signatures, invoice hashes and QR codes, with the key in memory or in an HSM or KMS
 - CSRs, and the compliance and production credentials (CSIDs) of a device
 - Reporting and clearance, with the built-in client or your own
@@ -231,8 +231,8 @@ final credentials with `fatoora_zatca_client_request_production_csid`. [API requ
 | Threads | Do not use an object in two threads if one of the calls changes it, uses it up or frees it. |
 | C++ | Results are `diplomat::result`, objects are `std::unique_ptr`, and optional text is `std::optional<std::string>`. The names are those of the C functions, in the namespace `fatoora`. |
 | Timeout | The API calls block. A request can take 60 seconds. Use `fatoora_zatca_client_with_timeout` for another limit. |
-| No clear result | After a timeout or a server error, send the same signed XML again. Do not sign or build the invoice again. The library never repeats a request by itself. |
-| Local checks | They cannot tell if ZATCA trusts your certificate or will accept the invoice. The signature and QR checks do not apply to standard invoices, because ZATCA adds its own stamp when it clears them. |
+| No clear result | A timeout or server error can leave submission status unknown. The client does not retry automatically. Retry the same operation with the exact signed XML, without rebuilding or signing again. |
+| Local checks | The ZATCA validation profile skips signature and QR stages for standard invoices. Local checks cannot establish certificate trust or predict acceptance. |
 
 ## Build from source
 
@@ -251,7 +251,7 @@ headers again. After a change to the bridge, follow the
 
 These tools run in your browser, and nothing you paste is uploaded:
 
-- [ZATCA XML validator](https://fatoority.com/tools/xml-validator/): the UBL schema and all 257 business rules
+- [ZATCA XML validator](https://fatoority.com/tools/xml-validator/): UBL schema and ZATCA business rule checks
 - [ZATCA QR code decoder](https://fatoority.com/tools/qr-decoder/): the seller, VAT number, totals, hash and signature
 - [Invoice hash calculator](https://fatoority.com/tools/invoice-hash/): compare the hash with the one in the XML
 - [All tools](https://fatoority.com/tools/): also sample invoices, an XML viewer, and CSR and certificate inspectors

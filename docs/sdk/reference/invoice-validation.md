@@ -15,32 +15,28 @@ For a walkthrough, see the [validation guide](../guides/validation.md).
 | Step | What it tells you |
 | --- | --- |
 {% if slug != "cli" %}
-| Build an invoice | The fields are present and in range, and the amounts add up |
+| Build an invoice | Checks required builder fields, ranges and selected amount relationships |
 {% endif %}
 | Check the schema | The XML has the structure of UBL 2.1 |
-| Run the ZATCA check | The XML also passes the European and Saudi business rules, and its signature, QR code and previous invoice hash are right |
+| Run the ZATCA check | Reports schema, European and Saudi business rule findings, applicable signature and QR checks, and the previous hash comparison |
 {% if slug != "cli" %}
 | Read a signed invoice | Its signature, hashes and QR code match its content |
-| [Run the strict check](#issuance) | A signed invoice passes the ZATCA check, and fits its place in the chain and its certificate |
+| [Run the strict check](#issuance) | Requires a valid ZATCA report, the expected chain position and no certificate errors |
 {% endif %}
 
-Signing an invoice does not check it against the business rules. No local check proves that
-ZATCA will accept the invoice, or that the certificate is trusted or still in force.
+Signing does not run the business rules. Local validation cannot establish certificate trust,
+check revocation or guarantee acceptance by ZATCA.
 
 {% if slug != "cli" %}
-Before you send an invoice, use the [strict check](#issuance). It is the only one that fails
-when the invoice does not pass. The ZATCA check returns a report for a rejected invoice too, so you
-have to read it, and the schema check says nothing about the business rules.
-{% endif %}
+Use the [strict check](#issuance) before submission. The ZATCA check can return a report
+even if the invoice fails validation. Inspect the report's validity before proceeding.
 
-{% if slug != "cli" %}
 ## The strict check { #issuance }
 
 {% set strict = {"rust": "Validator::validate_for_issuance", "python": "SignedInvoice.validate_for_issuance", "csharp": "SignedInvoice.ValidateForIssuance", "c": "fatoora_signed_invoice_validate_for_issuance"}.get(slug, "SignedInvoice.validateForIssuance") %}
 
-**New in 0.9**{ .fy-new } `{{ strict }}` is the last step before you store and send an invoice. It gives you a
-locally validated invoice, or an error, so you cannot forget to look at a report. It needs the
-[chain position](invoice-model.md#chain-position) that the invoice must have, from your own records.
+**New in 0.9**{ .fy-new } `{{ strict }}` returns a locally validated invoice or an error.
+Pass the expected [chain position](invoice-model.md#chain-position) from your device records.
 
 === "CLI"
 
@@ -222,18 +218,19 @@ locally validated invoice, or an error, so you cannot forget to look at a report
 
 For a program, see the [guide](../guides/validation.md#before-you-send-an-invoice).
 
-Success means that:
+The strict check requires all applicable stages of the ZATCA profile to complete without
+errors. It also checks the following conditions.
 
-- every stage of the ZATCA check that applies to the invoice ran to the end, without errors
-- the invoice has the counter and the previous hash of the chain position
-- the certificate in the invoice has the seller's VAT number, permits this type of invoice (standard
-  or simplified), and has not expired. For a self-billed invoice, it needs the *buyer's* VAT number.
+- The invoice counter and previous hash match the expected chain position.
+- The evaluation time falls within the signing certificate's validity period.
+- The certificate's VAT number matches the seller's, or the buyer's for self-billing.
+- The certificate permits the invoice type (standard or simplified).
 
-The signature, the invoice hash and the QR code were already checked when you signed or read the
-invoice, also for a standard one.
+An unreadable or absent VAT number or invoice-type restriction produces a **warning**.
+A known mismatch is an error. Review the warnings even when validation succeeds.
 
-**It is still only a local check.** ZATCA can reject the invoice, and the check cannot tell whether
-the certificate is trusted or revoked, or whether you used the chain position twice.
+Signing or importing the signed invoice establishes signature, hash and QR consistency,
+including for standard invoices. The chain check cannot detect reuse of the same position.
 
 ### The issuance report { #issuance-report }
 
@@ -579,14 +576,15 @@ The details of the error can hold a partial report. See
 
 ## Limits { #limits }
 
-A document made on purpose could keep a check busy for a long time, so there are limits. An ordinary invoice
-does not come near them.
+These library limits bound CPU and memory use. Large attachments can hit the byte limit
+even on an invoice with few lines.
 
-- XML has at most 8 MiB, 100,000 elements, 200,000 attributes, 256 attributes on one element, and a depth of 128
-  elements. The number of namespaces has a limit too.
-- A value that is a whole number has at most 10,000 digits. Base64, such as an embedded PDF, is not a number.
-- The values that state their type with `xsi:type` have at most 1,000,000 words together. An ordinary invoice has
-  no such values, so the length of its texts does not matter.
+- XML documents can contain up to 8 MiB, 100,000 elements and 200,000 attributes, with at most
+  256 attributes per element and 128 levels of nesting. Namespace processing has a separate budget.
+- Canonicalization limits the invoice to 100,000 nodes, including text and comments. Indentation
+  contributes text nodes.
+- Integer values are limited to 10,000 digits. This limit does not apply to Base64 attachments.
+- The schema validator limits values with an explicit `xsi:type` to 1,000,000 words in total.
 - The schema check stops after 1,000 errors, or after 8 MiB of messages. Its last error then says so. Correct the
   errors that you have and check again.
 - The ZATCA check stops with `capacity_exceeded` after 10,000 findings, when the rules have to compare too many elements

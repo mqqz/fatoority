@@ -5,11 +5,11 @@ description: Check an invoice against ZATCA's business rules in {{ language }}, 
 
 # Validate an invoice
 
-Find mistakes before ZATCA does. Every check works offline. Which one you run depends on what you want to know:
+Choose an offline check based on the result your application needs.
 
 | You want to | Use |
 | --- | --- |
-| Send an invoice | {{ "[Two commands](#before-you-send-an-invoice) that must both succeed" if slug == "cli" else "[The strict check](#before-you-send-an-invoice), which fails unless the invoice passes" }} |
+| Send an invoice | {{ "[Two commands](#before-you-send-an-invoice) that must both succeed" if slug == "cli" else "[The strict check](#before-you-send-an-invoice) for a signed invoice and its expected chain position" }} |
 | See what is wrong with an invoice | [The ZATCA check](#run-the-zatca-check), which gives you a report |
 | Know only that the XML has the right structure | [The schema check](#check-only-the-schema) |
 

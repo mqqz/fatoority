@@ -98,7 +98,7 @@ rules inside it [keep their own terms](reference/xml-and-schemas.md#licenses).
 - [How e-invoicing works](concepts/e-invoicing.md)  
   Devices, credentials and the invoice chain, in five minutes.
 - [Validate an invoice](guides/validation.md)  
-  Run all of ZATCA's business rules on a file.
+  Check an XML file against the bundled ZATCA business rules.
 - [Create a CSR and private key](guides/csr.md)  
   The first step to register a device with ZATCA.
 - [Send an invoice to ZATCA](guides/api.md)  

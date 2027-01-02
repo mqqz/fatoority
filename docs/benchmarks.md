@@ -5,8 +5,8 @@ description: How fast fatoority hashes, signs and validates ZATCA e-invoices nex
 
 # Benchmarks
 
-fatoority validates an invoice in about 1.2 ms. ZATCA's official SDKs need more than 100 ms for the same invoice on the
-same computer.
+On two signed UBL invoices, warm validation took 1.2–1.3 ms per call with fatoority 0.9.0.
+The official ZATCA SDK took about 269 ms in .NET and 106–123 ms in Java on the same Linux x64 host.
 
 | Operation | fatoority | Official .NET SDK | Official Java SDK |
 | --- | ---: | ---: | ---: |
@@ -14,15 +14,17 @@ same computer.
 | Sign | 1.0 to 1.5 ms | 14 to 16 ms (12 to 15×) | 4 to 5 ms (3 to 4×) |
 | Hash | 0.2 to 0.4 ms | 2.5 to 2.9 ms (9 to 14×) | 0.5 to 0.7 ms (2 to 3×) |
 
-The numbers in brackets say how many times faster fatoority is. Each value is for one call in a program that is already
-running, for one simplified and one standard invoice. We measured
-them on 30 December 2026 with fatoority 0.9.0 and SDK `238-R3.4.8` on an AMD Ryzen 7 7800X3D with Linux.
+Each range covers the medians for one simplified and one standard invoice. Ratios compare
+the official SDK time with the corresponding fatoority time for each fixture.
+The tests ran on 30 December 2026 with SDK `238-R3.4.8` on an AMD Ryzen 7 7800X3D.
 
-In fatoority 0.8.0 and earlier, a validation takes about 6 ms: about 44× as fast as the official .NET SDK and 18× as fast
-as the official Java SDK. Hashing and signing are nearly the same.
+Earlier [Java](https://github.com/mqqz/fatoority/blob/main/bench/java/results/2026-12-24/report.md)
+and [.NET](https://github.com/mqqz/fatoority/blob/main/bench/dotnet/results/2026-10-12/report.md)
+runs measured about 6 ms per validation (roughly 18× and 44× faster than the respective SDKs).
+Through 0.8.0 the validator rebuilt UBL content models for every document. Version 0.9 reuses them.
 
-The numbers describe these invoices on this machine. Large invoices, many threads, HTTP, memory and other platforms were
-not measured.
+The harnesses use sequential calls on a shared workstation. They do not measure concurrent
+throughput, large invoices, HTTP latency, memory consumption or other platforms.
 
 ## C# / .NET
 
@@ -71,9 +73,6 @@ The first call of a new process, with startup of the JVM, for the simplified inv
 | Sign | 575 ms | 146 ms |
 | Validate | 1,196 ms | 201 ms |
 
-The official Java SDK is much faster than the official .NET SDK, which runs the same Java code through IKVM. So the
-speedups are smaller here.
-
 ## Command line
 
 The time of one command that calculates an invoice hash, with startup:
@@ -90,7 +89,7 @@ Ryzen 7 7800X3D with Linux.
 
 ## How we measured
 
-Both languages:
+The .NET and Java harnesses use the following methodology.
 
 - The times are the median of seven batches after a warm-up, in milliseconds for each call. The .NET warm-up is 15 calls,
   and the Java one at least 15 calls and 3 seconds.
@@ -99,13 +98,13 @@ Both languages:
   the same signed documents.
 - We used release builds, .NET SDK 8.0.428, and OpenJDK 11.0.25 for both Java implementations.
 
-C#:
+**C#**
 
 - The timings include the cost of the public API: XML parsing, reading the credentials in the official signing method, and
   reading the validation result. Our signer reads the credentials once.
-- The official SDK's external CEN and KSA rules are the same files as ours.
+- The official SDK used the CEN and KSA rule files that the Rust implementation translates.
 
-Java:
+**Java**
 
 - The official SDK documents only its command line, so the harness calls the hashing, signing and validation classes of its
   jar directly. Its command line and the official .NET SDK use the same classes.

@@ -7,8 +7,8 @@ languages: [python, javascript, csharp, kotlin, java, dart, rust, c]
 {% set folder = {"javascript": "typescript"}.get(slug, slug) %}
 # Send your first sandbox invoice
 
-You run one program that creates an invoice for SAR 115, signs it, checks it and
-sends it to ZATCA's test system. First you run it offline, then for real.
+Build, sign and validate a SAR 115 invoice offline. Then run the same program with sandbox
+credentials to report it to ZATCA's Integration Sandbox.
 
 ## 1. Download the project
 

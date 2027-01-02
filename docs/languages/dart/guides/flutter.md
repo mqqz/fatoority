@@ -92,11 +92,11 @@ problems instead, use `Xml.validateZatcaAsync`.
 
 ## Questions
 
-**Can I sell while the device is offline?** Yes. Creating, signing and validating need no
-connection. Report the invoices within 24 hours.
+**Can I sell while the device is offline?** The app can create, sign and validate simplified invoices
+with a local key. Queue the signed XML for reporting within 24 hours.
 
-**Do I need a server, or ZATCA's own SDK?** No. The package has the schemas and all 257 business
-rules inside.
+**Do I need a server, or ZATCA's own SDK?** Local validation needs neither. The package includes
+the UBL schemas and ZATCA business rules (257 assertion sites, 245 distinct rule IDs).
 
 **Does it work in a Flutter web app?** No. The package uses a native library.
 

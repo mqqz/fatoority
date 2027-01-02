@@ -6,9 +6,8 @@ languages: [python, javascript, csharp, kotlin, java, dart, rust, c]
 
 # {{ lang.title }}
 
-Create, sign and validate a Saudi e-invoice (ZATCA Phase 2, Fatoora) in a few
-minutes. This runs on your computer. You need no ZATCA account and no internet
-connection after the install.
+Build, sign and validate a Saudi e-invoice (ZATCA Phase 2, Fatoora) in {{ language }}.
+Once the dependencies and sample files are installed, the example runs offline without a ZATCA account.
 
 ## Set up a project
 
@@ -121,29 +120,28 @@ connection after the install.
 
     For C++, see [the C++ headers](reference/cpp.md).
 
-Then download a practice certificate and key. They are public, so use them only
-for testing:
+Download the public test certificate and private key. Never use these credentials in production.
 
 {{ files("certificate.pem", "private-key.pem") }}
 
 ## Your first invoice
 
-This sells two notebooks at SAR 50 each, plus 15% VAT.
+The example invoices two notebooks at SAR 50 each, plus 15% VAT.
 
 {{ quickstart() }}
 
-`signed.xml` is a complete Phase 2 invoice, with its signature, hash and QR code.
-Your hash will be different, because every invoice has its own ID and time.
+`signed.xml` contains the invoice, signature, hash and QR code. The hash depends on the
+invoice content, including its UUID and issue time.
 
 ## What happened
 
-1. You gave the seller and the items, and fatoority calculated the VAT and wrote the XML.
-2. Signing added the signature, the hash and the QR code.
-3. The strict check ran all of ZATCA's business rules on your computer. It also compared the
-   invoice with the certificate and with its place in the chain.
+1. The builder calculated SAR 15 in VAT on a net amount of SAR 100.
+2. The signer generated the invoice hash, signature and QR code.
+3. The strict check validated the XML against the bundled schema and applicable business
+   rules, then checked the expected chain position and signing certificate.
 
-Nothing was sent to ZATCA. [How e-invoicing works](concepts/e-invoicing.md) explains the
-signature, the chain and the two kinds of invoice in five minutes.
+The example makes no requests to ZATCA. [How e-invoicing works](concepts/e-invoicing.md)
+explains signatures, invoice chains and the differences between standard and simplified invoices.
 
 ## Add it to your application
 
@@ -199,12 +197,18 @@ sending. For a ZATCA code such as `BR-KSA-98`, see
 
 ## Questions
 
-**Do I need Java or ZATCA's own SDK?** No. The rules and schemas are built in.
+{% if slug in ["java", "kotlin"] %}
+**Do I need Java or ZATCA's own SDK?** Use your application's JVM or Android runtime. You do not need ZATCA's SDK.
+{% else %}
+**Do I need Java or ZATCA's own SDK?** No. The package includes the validation rules and schemas.
+{% endif %}
 
-**Does it work offline?** Yes. Only getting credentials and sending invoices use the network.
+**Does it work offline?** You can build, sign with a local key and validate invoices offline.
+Onboarding, reporting and clearance require a connection to ZATCA.
 
-**If it passes here, will ZATCA accept it?** Usually. The library checks the schema and all 257
-business rules of ZATCA's SDK, but ZATCA has the final word. See
+**If it passes here, will ZATCA accept it?** Local validation checks the UBL schema and the
+business rules in ZATCA SDK `238-R3.4.8` (257 assertion sites, 245 distinct rule IDs).
+ZATCA can still reject an invoice, for example if the certificate has been revoked. See
 [what local validation proves](concepts/validation.md).
 
 **Which invoices can it create?** Standard (B2B) and simplified (B2C) tax invoices, credit notes,
@@ -237,8 +241,8 @@ debit notes and prepayments.
     **Does it run in Docker?** Yes, on a Debian image for x86-64, such as
     `mcr.microsoft.com/dotnet/aspnet:8.0`. Alpine is not supported.
 
-    **How fast is it?** In [our benchmarks](/benchmarks/), validation was over 200 times as fast
-    as ZATCA's own .NET SDK, and signing 11 to 15 times.
+    **How fast is it?** In [Linux x64 benchmarks](/benchmarks/) with two invoices, warm validation
+    was 217–229× faster and signing 12–15× faster than ZATCA's .NET SDK.
 
 === "Kotlin, Java"
 
@@ -248,8 +252,8 @@ debit notes and prepayments.
     **Does it run in Docker?** Yes, on an x86-64 image with glibc, such as Debian or Ubuntu. Alpine
     is not supported.
 
-    **How fast is it?** In [our benchmarks](/benchmarks/), validation was over 85 times as fast
-    as ZATCA's own Java SDK, and signing 3 to 4 times.
+    **How fast is it?** In [Linux x64 benchmarks](/benchmarks/) with two invoices, warm validation
+    was 88–95× faster and signing 3–4× faster than ZATCA's Java SDK.
 
 === "Dart"
 

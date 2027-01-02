@@ -9,7 +9,7 @@ and submits ZATCA invoices, and it needs neither Java nor ZATCA's own SDK.
 
 - Standard and simplified invoices, credit notes, debit notes and prepayments, as UBL 2.1 XML
 - VAT and totals, calculated with `decimal`
-- Checks on your own machine: the UBL schema and all 257 business rules of ZATCA's SDK 238-R3.4.8
+- Offline UBL 2.1 validation and ZATCA SDK 238-R3.4.8 business rules (257 assertion sites, 245 distinct rule IDs)
 - Signatures, invoice hashes and QR codes, with the key in memory or in an HSM or KMS
 - CSRs, and the compliance and production credentials (CSIDs) of a device
 - Reporting and clearance, with the built-in client or your own `HttpClient`
@@ -72,7 +72,7 @@ using (var totals = invoice.Totals())
 using var signer = InvoiceSigner.FromPem(File.ReadAllText("certificate.pem"), File.ReadAllText("private-key.pem"));
 using var signed = signer.Sign(invoice);
 
-// The strict check throws an IssuanceValidationException if anything is wrong.
+// The strict check throws IssuanceValidationException on failure. Warnings allow issuance.
 using var validated = signed.ValidateForIssuance(position);
 foreach (var warning in validated.Warnings)
     Console.WriteLine($"{warning.Code} {warning.Message}");
@@ -149,8 +149,8 @@ final credentials with `RequestProductionCsid`. [API requests](https://docs.fato
 | Threads | Several threads can sign with one `InvoiceSigner`. Give each thread its own builder and invoice. |
 | Errors | Each kind has a subclass of `FatooraException`, such as `InvalidInputException` or `NetworkException`, with `Code`, `Kind` and `DetailsJson`. |
 | Timeout | A request can take 60 seconds. Pass `new ZatcaClientOptions { Timeout = TimeSpan.FromSeconds(30) }` for another limit. |
-| No clear result | After a timeout or a server error, send the same signed XML again. Do not sign or build the invoice again. The library never repeats a request by itself. |
-| Local checks | They cannot tell if ZATCA trusts your certificate or will accept the invoice. The signature and QR checks do not apply to standard invoices, because ZATCA adds its own stamp when it clears them. |
+| No clear result | A timeout or server error can leave submission status unknown. The client does not retry automatically. Retry the same operation with the exact signed XML, without rebuilding or signing again. |
+| Local checks | The ZATCA validation profile skips signature and QR stages for standard invoices. Local checks cannot establish certificate trust or predict acceptance. |
 
 In the project's [benchmarks](https://docs.fatoority.com/benchmarks/) of version 0.9, a warm validation took about 1.2 ms
 and was over 200 times faster than ZATCA's .NET SDK. Signing was 12 to 15 times faster. The numbers
@@ -160,7 +160,7 @@ are for two invoices on one Linux computer.
 
 These tools run in your browser, and nothing you paste is uploaded:
 
-- [ZATCA XML validator](https://fatoority.com/tools/xml-validator/): the UBL schema and all 257 business rules
+- [ZATCA XML validator](https://fatoority.com/tools/xml-validator/): UBL schema and ZATCA business rule checks
 - [ZATCA QR code decoder](https://fatoority.com/tools/qr-decoder/): the seller, VAT number, totals, hash and signature
 - [Invoice hash calculator](https://fatoority.com/tools/invoice-hash/): compare the hash with the one in the XML
 - [All tools](https://fatoority.com/tools/): also sample invoices, an XML viewer, and CSR and certificate inspectors
