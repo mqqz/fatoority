@@ -2,12 +2,14 @@
 from pathlib import Path
 import re
 import runpy
+import shlex
 import subprocess
 import unittest
 
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
+PACKAGES = ('dart', 'kotlin', 'dotnet', 'python', 'javascript')
 WORKFLOWS = {
     path.stem: yaml.load(path.read_text(), Loader=yaml.BaseLoader)
     for path in (ROOT / '.github/workflows').glob('*.yml')
@@ -32,9 +34,9 @@ def event_paths(workflow, event):
         return trigger['paths']
     if event == 'pull_request':
         for job, key in (('changes', 'rust'), ('plan', 'run')):
-            for step in workflow.get('jobs', {}).get(job, {}).get('steps', []):
-                if step.get('uses', '').startswith('dorny/paths-filter@'):
-                    return yaml.load(step['with']['filters'], Loader=yaml.BaseLoader)[key]
+            filters = job_filters(workflow, job)
+            if filters:
+                return filters[key]
     return []
 
 
@@ -54,12 +56,12 @@ def included(path, patterns):
     return result
 
 
-def job_filter(name, job, key):
-    """The paths of one dorny/paths-filter entry."""
-    for step in WORKFLOWS[name]['jobs'][job]['steps']:
+def job_filters(workflow, job):
+    """Read the named filters from the job's paths-filter step, if present."""
+    for step in workflow.get('jobs', {}).get(job, {}).get('steps', []):
         if step.get('uses', '').startswith('dorny/paths-filter@'):
-            return yaml.load(step['with']['filters'], Loader=yaml.BaseLoader)[key]
-    raise KeyError((name, job))
+            return yaml.load(step['with']['filters'], Loader=yaml.BaseLoader)
+    return {}
 
 
 class WorkflowPaths(unittest.TestCase):
@@ -204,9 +206,10 @@ class WorkflowPaths(unittest.TestCase):
                 # Keep matching semantics limited to this test's supported subset.
                 self.assertFalse(any(re.search(r'[!?+\[\]]', p.removeprefix('!').replace('!(*.md)', '')) for p in paths))
             if 'push' in events and 'pull_request' in events and name != 'release':
-                # paths-filter has no exclusion, so it spells the same rule inline.
-                push = [re.sub(r'^(bindings/.*)/\*\*$', r'\1/**/!(*.md)', p) if '!bindings/**/*.md' in event_paths(workflow, 'push') else p
-                        for p in event_paths(workflow, 'push') if not p.startswith('!')]
+                push = event_paths(workflow, 'push')
+                # Package pushes exclude Markdown last. PR filters express it inline.
+                if push[-1] == '!bindings/**/*.md':
+                    push = [re.sub(r'^(bindings/.*)/\*\*$', r'\1/**/!(*.md)', p) for p in push[:-1]]
                 self.assertEqual(push, event_paths(workflow, 'pull_request'), name)
 
     def test_required_rust_checks_report_on_every_pull_request(self):
@@ -224,7 +227,7 @@ class WorkflowPaths(unittest.TestCase):
                 self.assertIn(f"needs.changes.outputs.{output} != 'false'", rust['jobs'][job]['if'])
 
     def test_required_package_checks_cover_every_job(self):
-        for name in ('dart', 'kotlin', 'dotnet', 'python', 'javascript'):
+        for name in PACKAGES:
             with self.subTest(workflow=name):
                 workflow = WORKFLOWS[name]
                 self.assertNotIn('paths', workflow['on']['pull_request'] or {})
@@ -241,12 +244,33 @@ class WorkflowPaths(unittest.TestCase):
                         self.assertTrue(needs, (name, job))
 
     def test_required_check_script(self):
-        script = WORKFLOWS['dart']['jobs']['dart-ok']['steps'][0]['run']
-        for results, code in {'success': 0, 'success skipped': 0, 'success failure skipped': 1,
-                              'cancelled success': 1, 'failure': 1}.items():
-            with self.subTest(results=results):
-                done = subprocess.run(['bash', '-e', '-c', script], env={'RESULTS': results}, capture_output=True)
-                self.assertEqual(done.returncode, code)
+        # Use the variable wired to all dependency results, regardless of its name.
+        joined = re.compile(r"\$\{\{\s*join\(\s*needs\.\*\.result\s*,\s*' '\s*\)\s*\}\}")
+        for name in PACKAGES:
+            with self.subTest(workflow=name):
+                gate = WORKFLOWS[name]['jobs'][f'{name}-ok']
+                inputs = [(step, key) for step in gate['steps']
+                          for key, value in step.get('env', {}).items() if joined.fullmatch(value)]
+                self.assertEqual(len(inputs), 1)
+                step, variable = inputs[0]
+                self.assertNotIn('if', step)
+                for definition in (gate, step):
+                    self.assertEqual(definition.get('continue-on-error', 'false'), 'false')
+
+                count = len(gate['needs'])
+                cases = {' '.join(['success'] * count): 0, 'success': 0, 'success skipped': 0, 'success failure skipped': 1,
+                         'cancelled success': 1, 'failure': 1}
+                # GitHub doesn't guarantee the order of needs.*.result.
+                for index in range(count):
+                    results = ['success'] * count
+                    for status in ('skipped', 'failure', 'cancelled'):
+                        results[index] = status
+                        cases[' '.join(results)] = 0 if status == 'skipped' else 1
+                for results, code in cases.items():
+                    with self.subTest(results=results):
+                        done = subprocess.run(['bash', '-e', '-c', step['run']], env={variable: results},
+                                              capture_output=True, timeout=5)
+                        self.assertEqual(done.returncode, code, done.stderr)
 
     def test_every_job_has_a_time_limit(self):
         for name, workflow in WORKFLOWS.items():
@@ -256,7 +280,7 @@ class WorkflowPaths(unittest.TestCase):
     def test_rust_steps_run_for_every_crate_input(self):
         rust = WORKFLOWS['rust']['jobs']
         self.assertIn("steps.filter.outputs.crates != 'false'", rust['changes']['outputs']['crates'])
-        crates = job_filter('rust', 'changes', 'crates')
+        crates = job_filters(WORKFLOWS['rust'], 'changes')['crates']
         for path in crates:
             sample = path.replace('**', 'file').replace('*', 'x')
             self.assertIn('rust', selected(sample), path)
@@ -280,7 +304,7 @@ class WorkflowPaths(unittest.TestCase):
                 self.assertIn("!(github.event_name == 'push' && github.ref == 'refs/heads/main')", full)
                 self.assertIn("steps.filter.outputs.platform != 'false'", full)
                 self.assertIn("startsWith(github.head_ref, 'release/')", full)
-                platform = job_filter(name, 'plan', 'platform')
+                platform = job_filters(workflow, 'plan')['platform']
                 self.assertIn(f'.github/workflows/{name}.yml', platform)
                 for path in platform:
                     sample = path.replace('**', 'file').replace('*', 'x')
@@ -313,13 +337,20 @@ class WorkflowPaths(unittest.TestCase):
 
     def test_shared_library_key_covers_every_rust_input(self):
         steps = yaml.load((ROOT / '.github/actions/linux-library/action.yml').read_text(), Loader=yaml.BaseLoader)['runs']['steps']
-        hashed = re.findall(r"'([^']+)'", steps[0]['with']['key'])
+        cache, = (step for step in steps if step.get('uses', '').startswith('actions/cache@'))
+        hashed = re.findall(r"'([^']+)'", cache['with']['key'])
+        # Only tests compile the fixtures into the library.
         rust = [path for path in event_paths(WORKFLOWS['dart'], 'push')
                 if path.startswith(('Cargo', '.cargo', 'rust-toolchain', 'fatoora-')) and 'fixtures' not in path]
         self.assertEqual(set(hashed), {*rust, '.github/actions/linux-library/action.yml'})
-        # Fixtures are the one omission: only tests compile them in.
-        for step in steps[1:4]:
-            self.assertEqual(step['if'], "steps.library.outputs.cache-hit != 'true'")
+        miss = f"steps.{cache['id']}.outputs.cache-hit != 'true'"
+        build, = (step for step in steps if 'cargo build' in step.get('run', ''))
+        self.assertEqual(build['if'], miss)
+        for action in ('dtolnay/rust-toolchain', 'Swatinem/rust-cache'):
+            step, = (step for step in steps if step.get('uses', '').startswith(action + '@'))
+            self.assertLess(steps.index(cache), steps.index(step))
+            self.assertLess(steps.index(step), steps.index(build))
+            self.assertEqual(step['if'], miss)
 
     def test_actions_are_pinned_to_commits(self):
         for path in [*(ROOT / '.github/workflows').glob('*.yml'), *(ROOT / '.github/actions').rglob('*.yml')]:
@@ -355,9 +386,17 @@ class WorkflowPaths(unittest.TestCase):
         job = WORKFLOWS['docs']['jobs']['local-examples']
         self.assertEqual(job['if'], "github.event_name == 'workflow_dispatch' || startsWith(github.head_ref, 'release/')")
         namespace = runpy.run_path(str(ROOT / 'scripts/check_docs_examples.py'))
-        command = job['steps'][-1]['run'].split('--language ')
-        self.assertIn('--local', command[0])
-        self.assertEqual(set(command[1].split()), set(namespace['LANGUAGES']))
+        commands = [shlex.split(step['run']) for step in job['steps']
+                    if 'scripts/check_docs_examples.py' in step.get('run', '')]
+        self.assertEqual(len(commands), 1)
+        command = commands[0]
+        self.assertIn(command[0], ('python', 'python3'))
+        self.assertEqual(command[1], 'scripts/check_docs_examples.py')
+        args = command[2:]
+        self.assertIn('--local', args)
+        args.remove('--local')
+        self.assertEqual(args[0], '--language')
+        self.assertCountEqual(args[1:], namespace['LANGUAGES'])
 
     def test_docs_deploy_is_not_available_to_pull_requests(self):
         workflow = WORKFLOWS['docs']
