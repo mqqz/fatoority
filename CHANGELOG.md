@@ -1,5 +1,7 @@
 # Changelog
 
+- JavaScript enum values now serialize to their string value and display correctly with `String()`.
+
 ## [0.9.0] - 2026-12-30
 
 **Breaking changes.** Review the [0.9 migration guide for your language](https://docs.fatoority.com/guides/migrate-0.9/).

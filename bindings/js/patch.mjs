@@ -130,6 +130,8 @@ for (const [className, value] of Object.entries(generated)) {
   if (typeof value !== 'function' || value === BindingError) continue;
   if (typeof value.getAllEntries === 'function') { // an enum class, such as `InvoiceFlag.bit`
     adaptMembers(value.prototype, prototypeSkip, { properties: properties[className] ?? [] });
+    value.prototype.toString = function () { return this.value; };
+    value.prototype.toJSON = function () { return this.value; };
     continue;
   }
   checkArguments(className, value);

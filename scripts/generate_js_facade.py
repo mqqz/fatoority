@@ -287,6 +287,7 @@ def facade():
         if not variants or body.count(value_getter) != 1:
             raise SystemExit(f"{name}: unexpected enum declaration")
         body = body.replace(value_getter, f"    get value(): {name}Value;")
+        body += "\n    toString(): string;\n    toJSON(): string;"
         for member in [m for m in map(MEMBER.match, body.splitlines()) if m]:
             if is_property(member["name"], bool(member["static"]), member["params"], member["ret"], enums):
                 properties.setdefault(name, []).append(member["name"])
