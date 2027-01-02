@@ -6,6 +6,7 @@ use super::{
 };
 use crate::Decimal;
 use crate::Timestamp;
+use crate::invoice::line_builder::amount_out_of_range;
 use crate::invoice::sign::SignedProperties;
 use crate::invoice::validation::integrity::IntegrityError;
 use crate::invoice::xml::constants::{DS_NS, XADES_NS};
@@ -422,7 +423,7 @@ fn parse_finalized_invoice_doc(doc: &Document<'_>) -> Result<FinalizedInvoice, P
                 });
             }
         }
-        if amount < Decimal::ZERO || amount.scale() > 2 {
+        if amount_out_of_range(amount) {
             return Err(ParseError::InvalidValue {
                 field: "AdjustmentAmount",
                 value: amount.to_string(),
@@ -476,7 +477,7 @@ fn parse_finalized_invoice_doc(doc: &Document<'_>) -> Result<FinalizedInvoice, P
             }
             let amount =
                 decimal_required(totals[0].basic("TaxAmount").content(), "TaxCurrencyAmount")?;
-            if amount.scale() > 2 || amount < Decimal::ZERO {
+            if amount_out_of_range(amount) {
                 return Err(ParseError::InvalidValue {
                     field: "TaxCurrencyAmount",
                     value: amount.to_string(),
@@ -492,7 +493,7 @@ fn parse_finalized_invoice_doc(doc: &Document<'_>) -> Result<FinalizedInvoice, P
     {
         Some(value) => {
             let amount = decimal_required(Some(value.clone()), "PrepaidAmount")?;
-            if amount < Decimal::ZERO || amount.scale() > 2 {
+            if amount_out_of_range(amount) {
                 return Err(ParseError::InvalidValue {
                     field: "PrepaidAmount",
                     value,

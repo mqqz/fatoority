@@ -68,6 +68,44 @@ macro_rules! deserialize_validated_string {
     };
 }
 
+macro_rules! validated_string_conversions {
+    ($($wrapper:ident),+ $(,)?) => {
+        $(
+            impl FromStr for $wrapper {
+                type Err = InvoiceError;
+                fn from_str(s: &str) -> Result<Self> {
+                    Self::parse(s)
+                }
+            }
+
+            impl TryFrom<String> for $wrapper {
+                type Error = InvoiceError;
+                fn try_from(value: String) -> Result<Self> {
+                    Self::parse(value)
+                }
+            }
+
+            impl TryFrom<&str> for $wrapper {
+                type Error = InvoiceError;
+                fn try_from(value: &str) -> Result<Self> {
+                    Self::parse(value)
+                }
+            }
+        )+
+    };
+}
+
+validated_string_conversions!(
+    CountryCode,
+    CurrencyCode,
+    InvoiceDate,
+    InvoiceTime,
+    VatId,
+    InvoiceUuid,
+    InvoiceHash,
+    IssueTimestamp,
+);
+
 deserialize_validated_string!(
     CountryCode,
     CurrencyCode,
@@ -410,27 +448,6 @@ impl std::fmt::Display for CountryCode {
     }
 }
 
-impl FromStr for CountryCode {
-    type Err = InvoiceError;
-    fn from_str(s: &str) -> Result<Self> {
-        CountryCode::parse(s)
-    }
-}
-
-impl TryFrom<String> for CountryCode {
-    type Error = InvoiceError;
-    fn try_from(value: String) -> Result<Self> {
-        CountryCode::parse(value)
-    }
-}
-
-impl TryFrom<&str> for CountryCode {
-    type Error = InvoiceError;
-    fn try_from(value: &str) -> Result<Self> {
-        CountryCode::parse(value)
-    }
-}
-
 /// Currency code wrapper with ISO validation.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 pub struct CurrencyCode(String);
@@ -462,27 +479,6 @@ impl AsRef<str> for CurrencyCode {
 impl std::fmt::Display for CurrencyCode {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(self.as_str())
-    }
-}
-
-impl FromStr for CurrencyCode {
-    type Err = InvoiceError;
-    fn from_str(s: &str) -> Result<Self> {
-        CurrencyCode::parse(s)
-    }
-}
-
-impl TryFrom<String> for CurrencyCode {
-    type Error = InvoiceError;
-    fn try_from(value: String) -> Result<Self> {
-        CurrencyCode::parse(value)
-    }
-}
-
-impl TryFrom<&str> for CurrencyCode {
-    type Error = InvoiceError;
-    fn try_from(value: &str) -> Result<Self> {
-        CurrencyCode::parse(value)
     }
 }
 
@@ -611,27 +607,6 @@ impl From<Timestamp> for IssueTimestamp {
     }
 }
 
-impl FromStr for IssueTimestamp {
-    type Err = InvoiceError;
-    fn from_str(s: &str) -> Result<Self> {
-        IssueTimestamp::parse(s)
-    }
-}
-
-impl TryFrom<String> for IssueTimestamp {
-    type Error = InvoiceError;
-    fn try_from(value: String) -> Result<Self> {
-        IssueTimestamp::parse(value)
-    }
-}
-
-impl TryFrom<&str> for IssueTimestamp {
-    type Error = InvoiceError;
-    fn try_from(value: &str) -> Result<Self> {
-        IssueTimestamp::parse(value)
-    }
-}
-
 /// Invoice date in `YYYY-MM-DD` format.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 pub struct InvoiceDate(String);
@@ -678,27 +653,6 @@ impl From<Timestamp> for InvoiceDate {
     }
 }
 
-impl FromStr for InvoiceDate {
-    type Err = InvoiceError;
-    fn from_str(s: &str) -> Result<Self> {
-        InvoiceDate::parse(s)
-    }
-}
-
-impl TryFrom<String> for InvoiceDate {
-    type Error = InvoiceError;
-    fn try_from(value: String) -> Result<Self> {
-        InvoiceDate::parse(value)
-    }
-}
-
-impl TryFrom<&str> for InvoiceDate {
-    type Error = InvoiceError;
-    fn try_from(value: &str) -> Result<Self> {
-        InvoiceDate::parse(value)
-    }
-}
-
 /// Invoice/reference time in `HH:MM:SS` (AST) or `HH:MM:SSZ` (UTC) format.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 pub struct InvoiceTime(String);
@@ -733,27 +687,6 @@ impl std::fmt::Display for InvoiceTime {
 impl AsRef<str> for InvoiceTime {
     fn as_ref(&self) -> &str {
         self.as_str()
-    }
-}
-
-impl FromStr for InvoiceTime {
-    type Err = InvoiceError;
-    fn from_str(s: &str) -> Result<Self> {
-        InvoiceTime::parse(s)
-    }
-}
-
-impl TryFrom<String> for InvoiceTime {
-    type Error = InvoiceError;
-    fn try_from(value: String) -> Result<Self> {
-        InvoiceTime::parse(value)
-    }
-}
-
-impl TryFrom<&str> for InvoiceTime {
-    type Error = InvoiceError;
-    fn try_from(value: &str) -> Result<Self> {
-        InvoiceTime::parse(value)
     }
 }
 
@@ -817,27 +750,6 @@ impl AsRef<str> for InvoiceUuid {
 impl std::fmt::Display for InvoiceUuid {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(self.as_str())
-    }
-}
-
-impl FromStr for InvoiceUuid {
-    type Err = InvoiceError;
-    fn from_str(s: &str) -> Result<Self> {
-        InvoiceUuid::parse(s)
-    }
-}
-
-impl TryFrom<String> for InvoiceUuid {
-    type Error = InvoiceError;
-    fn try_from(value: String) -> Result<Self> {
-        InvoiceUuid::parse(value)
-    }
-}
-
-impl TryFrom<&str> for InvoiceUuid {
-    type Error = InvoiceError;
-    fn try_from(value: &str) -> Result<Self> {
-        InvoiceUuid::parse(value)
     }
 }
 
@@ -909,27 +821,6 @@ impl AsRef<str> for InvoiceHash {
 impl std::fmt::Display for InvoiceHash {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(self.as_str())
-    }
-}
-
-impl FromStr for InvoiceHash {
-    type Err = InvoiceError;
-    fn from_str(s: &str) -> Result<Self> {
-        InvoiceHash::parse(s)
-    }
-}
-
-impl TryFrom<String> for InvoiceHash {
-    type Error = InvoiceError;
-    fn try_from(value: String) -> Result<Self> {
-        InvoiceHash::parse(value)
-    }
-}
-
-impl TryFrom<&str> for InvoiceHash {
-    type Error = InvoiceError;
-    fn try_from(value: &str) -> Result<Self> {
-        InvoiceHash::parse(value)
     }
 }
 
@@ -1157,25 +1048,6 @@ impl std::fmt::Display for VatId {
         f.write_str(self.as_str())
     }
 }
-impl FromStr for VatId {
-    type Err = InvoiceError;
-    fn from_str(s: &str) -> Result<Self> {
-        VatId::parse(s)
-    }
-}
-impl TryFrom<String> for VatId {
-    type Error = InvoiceError;
-    fn try_from(value: String) -> Result<Self> {
-        VatId::parse(value)
-    }
-}
-impl TryFrom<&str> for VatId {
-    type Error = InvoiceError;
-    fn try_from(value: &str) -> Result<Self> {
-        VatId::parse(value)
-    }
-}
-
 /// Additional party identifier.
 ///
 /// # Examples
@@ -1568,6 +1440,12 @@ pub enum VatCategory {
     Zero,
     /// Not subject to VAT / out of scope (code `O`).
     OutOfScope,
+}
+
+impl VatCategory {
+    fn allows_omitted_rate(self, rate: Decimal) -> bool {
+        self == Self::OutOfScope && rate == Decimal::ZERO
+    }
 }
 /// Independent optional exemption code and description for a tax category.
 ///
@@ -2966,8 +2844,7 @@ impl VatBreakdown {
     }
     /// Only an out-of-scope breakdown with a zero rate can leave its rate out of the XML.
     fn omits_a_needed_rate(&self) -> bool {
-        self.omitted_rate
-            && (self.category != VatCategory::OutOfScope || self.rate != Decimal::ZERO)
+        self.omitted_rate && !self.category.allows_omitted_rate(self.rate)
     }
     /// Replaces the subtotal's VAT exemption code and reason.
     pub fn with_exemption(mut self, exemption: TaxExemption) -> Self {

@@ -404,3 +404,28 @@ fn issue_timestamp_accepts_riyadh_time_and_utc_only() {
         );
     }
 }
+
+#[test]
+fn owned_and_borrowed_conversions_follow_the_domain_parser() {
+    macro_rules! check {
+        ($ty:ty, $input:expr) => {
+            for input in [$input, ""] {
+                let expected = <$ty>::parse(input).map_err(|e| e.to_string());
+                assert_eq!(input.parse::<$ty>().map_err(|e| e.to_string()), expected);
+                assert_eq!(<$ty>::try_from(input).map_err(|e| e.to_string()), expected);
+                assert_eq!(
+                    <$ty>::try_from(input.to_owned()).map_err(|e| e.to_string()),
+                    expected
+                );
+            }
+        };
+    }
+    check!(CountryCode, "sau");
+    check!(CurrencyCode, "sar");
+    check!(InvoiceDate, "2024-02-29");
+    check!(InvoiceTime, " 12:00:00Z ");
+    check!(IssueTimestamp, "2024-02-29T12:00:00Z");
+    check!(InvoiceUuid, UUID);
+    check!(InvoiceHash, HASH);
+    check!(VatId, "399999999900003");
+}
