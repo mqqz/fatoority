@@ -403,26 +403,20 @@ fn parse_finalized_invoice_doc(doc: &Document<'_>) -> Result<FinalizedInvoice, P
                 });
             }
         }
-        let indicator = text_required(
+        let is_charge = text_required(
             adjustment.basic("ChargeIndicator").content(),
             "ChargeIndicator",
         )?;
-        let kind = match indicator.as_str() {
-            "true" | "1" => {
-                charge = charge.add(amount).map_err(ParseError::from)?;
-                crate::invoice::AdjustmentKind::Charge
-            }
-            "false" | "0" => {
-                discount = discount.add(amount).map_err(ParseError::from)?;
-                crate::invoice::AdjustmentKind::Allowance
-            }
+        match is_charge.as_str() {
+            "true" | "1" => charge = charge.add(amount).map_err(ParseError::from)?,
+            "false" | "0" => discount = discount.add(amount).map_err(ParseError::from)?,
             _ => {
                 return Err(ParseError::InvalidValue {
                     field: "ChargeIndicator",
-                    value: indicator,
+                    value: is_charge,
                 });
             }
-        };
+        }
         if amount < Decimal::ZERO || amount.scale() > 2 {
             return Err(ParseError::InvalidValue {
                 field: "AdjustmentAmount",
@@ -442,7 +436,10 @@ fn parse_finalized_invoice_doc(doc: &Document<'_>) -> Result<FinalizedInvoice, P
                 .map(|v| decimal_required(Some(v), "AdjustmentPercentage"))
                 .transpose()?,
             tax_category_count,
-            kind,
+            kind: crate::invoice::AdjustmentKind::from_charge_indicator(matches!(
+                is_charge.as_str(),
+                "true" | "1"
+            )),
             amount,
             reason: adjustment.basic("AllowanceChargeReason").content(),
             reason_code: adjustment.basic("AllowanceChargeReasonCode").content(),
