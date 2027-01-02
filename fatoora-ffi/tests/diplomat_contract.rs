@@ -423,6 +423,20 @@ fn an_identifier_belongs_to_the_party_that_is_set() {
         assert!(written(|out| error.message(out)).contains("before adding an identifier"));
     }
 
+    let mut b = configured(b);
+    ok(b.add_seller_identifier(b"after-error", None));
+    assert!(b.build().is_err()); // no lines
+    let seller = b.add_seller_identifier(b"late", None).unwrap_err();
+    assert_eq!(
+        written(|out| seller.message(out)),
+        "builder has been consumed"
+    );
+    let buyer = b.add_buyer_identifier(b"late", None).unwrap_err();
+    assert_eq!(
+        written(|out| buyer.message(out)),
+        "set the buyer before adding an identifier to it"
+    );
+
     // Setting a party again replaces it with the identifiers that were added to it.
     let mut b = builder();
     ok(b.add_line_item(b"Item", b"1", b"PCE", b"100", b"15", VatCategory::Standard));
@@ -437,6 +451,11 @@ fn an_identifier_belongs_to_the_party_that_is_set() {
     let data = ok(invoice.data());
     assert_eq!(ids(ok(data.seller())), ["B1", "B2"]);
     assert_eq!(ids(ok(data.buyer()).unwrap()), ["D1", "D2"]);
+    let buyer = b.add_buyer_identifier(b"late", None).unwrap_err();
+    assert_eq!(
+        written(|out| buyer.message(out)),
+        "builder has been consumed"
+    );
 }
 
 #[test]

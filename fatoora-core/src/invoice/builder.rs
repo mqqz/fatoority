@@ -144,10 +144,32 @@ impl std::fmt::Debug for InvoiceBuilder {
 }
 
 impl InvoiceBuilder {
+    /// Seller and buyer presence at consumption, for binding error precedence.
+    #[doc(hidden)]
+    pub fn party_presence(&self) -> (bool, bool) {
+        (self.seller.is_some(), self.buyer.is_some())
+    }
+
+    /// Append to the current seller for bindings with flat party setters.
+    /// Returns the missing party without changing the builder.
+    #[doc(hidden)]
+    pub fn try_add_seller_identifier(&mut self, value: super::OtherId) -> Result<(), InvoiceField> {
+        let party = self.seller.as_mut().ok_or(InvoiceField::Seller)?;
+        party.identifiers.push(value);
+        Ok(())
+    }
+
+    /// Append to the current buyer for bindings with flat party setters.
+    /// Returns the missing party without changing the builder.
+    #[doc(hidden)]
+    pub fn try_add_buyer_identifier(&mut self, value: super::OtherId) -> Result<(), InvoiceField> {
+        let party = self.buyer.as_mut().ok_or(InvoiceField::Buyer)?;
+        party.identifiers.push(value);
+        Ok(())
+    }
+
     // COMPAT(1.0): callers of 0.8 use these four identifier methods; remove them and
-    // `identifier_without_party`. `add_seller_identifier` and `add_buyer_identifier` of the bridge
-    // stay, so they must then change the party themselves. Tests: `builder_additions.rs` and
-    // `zatca_fields.rs`.
+    // `identifier_without_party`. Keep the fallible operations for the bridge.
     /// Append an additional identifier to the seller that is set.
     ///
     /// The identifier belongs to that seller, so [`seller`](Self::seller) replaces
@@ -157,12 +179,8 @@ impl InvoiceBuilder {
         note = "add the identifier to the seller with `Party::identifier` before `seller`"
     )]
     pub fn seller_identifier(mut self, value: super::OtherId) -> Self {
-        match self.seller.take() {
-            Some(seller) => self.seller = Some(seller.identifier(value)),
-            None => {
-                self.identifier_without_party
-                    .get_or_insert(InvoiceField::Seller);
-            }
+        if let Err(field) = self.try_add_seller_identifier(value) {
+            self.identifier_without_party.get_or_insert(field);
         }
         self
     }
@@ -175,12 +193,8 @@ impl InvoiceBuilder {
         note = "add the identifier to the buyer with `Party::identifier` before `buyer`"
     )]
     pub fn buyer_identifier(mut self, value: super::OtherId) -> Self {
-        match self.buyer.take() {
-            Some(buyer) => self.buyer = Some(buyer.identifier(value)),
-            None => {
-                self.identifier_without_party
-                    .get_or_insert(InvoiceField::Buyer);
-            }
+        if let Err(field) = self.try_add_buyer_identifier(value) {
+            self.identifier_without_party.get_or_insert(field);
         }
         self
     }
